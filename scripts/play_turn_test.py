@@ -31,6 +31,35 @@ pub struct TurnLab.State {
     pub label: str = "3 × 13 tiles · ok"
     pub tags: Vec<i64> = []
     pub big: Vec<i64> = []
+    pub a01_buf: Vec<i64> = []
+    pub a02_buf: Vec<i64> = []
+    pub a03_buf: Vec<i64> = []
+    pub a04_buf: Vec<i64> = []
+    pub a05_buf: Vec<i64> = []
+    pub a06_buf: Vec<i64> = []
+    pub a07_buf: Vec<i64> = []
+    pub a08_buf: Vec<i64> = []
+    pub a09_buf: Vec<i64> = []
+    pub a10_buf: Vec<i64> = []
+    pub a11_buf: Vec<i64> = []
+    pub a12_buf: Vec<i64> = []
+    pub a13_buf: Vec<i64> = []
+    pub a14_buf: Vec<i64> = []
+    pub a15_buf: Vec<i64> = []
+    pub a16_buf: Vec<i64> = []
+    pub a17_buf: Vec<i64> = []
+    pub a18_buf: Vec<i64> = []
+    pub a19_buf: Vec<i64> = []
+    pub a20_buf: Vec<i64> = []
+    pub a21_buf: Vec<i64> = []
+    pub a22_buf: Vec<i64> = []
+    pub a23_buf: Vec<i64> = []
+    pub a24_buf: Vec<i64> = []
+    pub a25_buf: Vec<i64> = []
+    pub a26_buf: Vec<i64> = []
+    pub a27_note: str = ""
+    pub walk_pos: gdblood.Vector2 = gdblood.Vector2 { x: 0.0, y: 0.0 }
+    pub walking: bool = false
 }
 
 pub fn TurnLab._ready(me: TurnLab) needs { gdblood.Godot } {
@@ -38,6 +67,34 @@ pub fn TurnLab._ready(me: TurnLab) needs { gdblood.Godot } {
         for i in 0i64..12i64 {
             s.tags.push(i)
         }
+    }
+}
+
+fn fill_ten(mut v: Vec<i64>, seed: i64) {
+    v.clear()
+    for i in 0i64..10i64 {
+        v.push(seed + i)
+    }
+}
+
+/// @method
+pub fn TurnLab.on_walk_storm(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        let next = s.steps + 1
+        fill_ten(mut s.a01_buf, next); fill_ten(mut s.a02_buf, next); fill_ten(mut s.a03_buf, next); fill_ten(mut s.a04_buf, next)
+        fill_ten(mut s.a05_buf, next); fill_ten(mut s.a06_buf, next); fill_ten(mut s.a07_buf, next); fill_ten(mut s.a08_buf, next)
+        fill_ten(mut s.a09_buf, next); fill_ten(mut s.a10_buf, next); fill_ten(mut s.a11_buf, next); fill_ten(mut s.a12_buf, next)
+        fill_ten(mut s.a13_buf, next); fill_ten(mut s.a14_buf, next); fill_ten(mut s.a15_buf, next); fill_ten(mut s.a16_buf, next)
+        fill_ten(mut s.a17_buf, next); fill_ten(mut s.a18_buf, next); fill_ten(mut s.a19_buf, next); fill_ten(mut s.a20_buf, next)
+        fill_ten(mut s.a21_buf, next); fill_ten(mut s.a22_buf, next); fill_ten(mut s.a23_buf, next); fill_ten(mut s.a24_buf, next)
+        fill_ten(mut s.a25_buf, next); fill_ten(mut s.a26_buf, next)
+        s.a27_note = "long_summary_text_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789_0123456789_end_$next"
+        if !s.big.is_empty() {
+            s.big[0] = s.big[0] + 1
+        }
+        s.steps = next
+        s.walk_pos = gdblood.Vector2 { x: 3.0, y: 4.0 }
+        s.walking = !s.walking
     }
 }
 
@@ -123,6 +180,7 @@ func _ready() -> void:
 	$"../ResetTraceBtn".pressed.connect(func(): lab.on_reset_trace_click())
 	$"../FillBigBtn".pressed.connect(func(): lab.on_fill_big())
 	$"../MutateBigOnlyBtn".pressed.connect(func(): lab.on_mutate_big_only())
+	$"../WalkStormBtn".pressed.connect(func(): lab.on_walk_storm())
 	$"../NoopBtn".pressed.connect(func(): pass)
 	$"../VpContainer/InnerVp/ContainerVpBtn".pressed.connect(func(): lab.on_container_vp_hit())
 	$"../StandaloneVp/StandaloneVpBtn".pressed.connect(func(): lab.on_standalone_vp_hit())
@@ -221,6 +279,13 @@ offset_top = 340.0
 offset_right = 880.0
 offset_bottom = 380.0
 text = "Mutate Big Only"
+
+[node name="WalkStormBtn" type="Button" parent="."]
+offset_left = 720.0
+offset_top = 220.0
+offset_right = 880.0
+offset_bottom = 260.0
+text = "Walk Storm"
 
 [node name="NoopBtn" type="Button" parent="."]
 offset_left = 720.0
@@ -498,6 +563,10 @@ def main() -> int:
                "50k Vec Turn Delta did not summarize big field compactly", big_changes)
         expect(not any("[0,1,2,3,4,5,6,7,8,9" in s for s in big_changes),
                "50k Vec Turn Delta dumped raw array elements!", big_changes)
+        idx_steps = next((i for i, s in enumerate(big_changes) if s.startswith("TurnLab.steps:")), -1)
+        idx_big = next((i for i, s in enumerate(big_changes) if s.startswith("TurnLab.big:")), -1)
+        expect(idx_steps != -1 and idx_big != -1 and idx_steps < idx_big,
+               "scalar `steps` did not appear BEFORE summarized `big` field", big_changes)
 
         # Second click of Fill Big skips heavy `big` (0 FFI reads) and immediately reports scalar `steps`!
         rc, answers, err = run_play("click", "Fill Big")
@@ -531,6 +600,24 @@ def main() -> int:
         expect(rc_ds == 0 and "__gdblood_summary" not in raw_ds
                and any(c.get("field") == "big" and c.get("after") == "50000 items" for c in answers_ds[0].get("value", {}).get("changes", [])),
                "`diff --since start` leaked __gdblood_summary or failed to format 50k summary cleanly", (rc_ds, answers_ds))
+
+        # 8. Scalars-first ordering under cap pressure: 27 summarized fields (`a01_buf`..`a26_buf`, `a27_note`)
+        #    all sort alphabetically BEFORE `steps`, `walk_pos`, and `walking`, exceeding the 24-entry cap.
+        #    All 3 scalar changes MUST appear FIRST before ANY summarized container/string entry!
+        rc_ws, answers_ws, err_ws = run_play("click", "Walk Storm")
+        expect(rc_ws == 0 and not answers_ws[0].get("error"), "`click Walk Storm` failed", (rc_ws, answers_ws, err_ws))
+        storm_changes = answers_ws[0].get("turn", {}).get("state_changes", [])
+        storm_bytes = sum(len(s.encode("utf-8")) for s in storm_changes)
+        expect(storm_bytes <= 4096 and len(storm_changes) == 25 and storm_changes[-1] == ".. (truncated)",
+               "Walk Storm Turn Delta did not enforce 24-entry / 4 KB cap with truncation marker", (storm_bytes, storm_changes))
+        idx_s_steps = next((i for i, s in enumerate(storm_changes) if s == "TurnLab.steps: 2 -> 3"), -1)
+        idx_s_pos = next((i for i, s in enumerate(storm_changes) if s.startswith("TurnLab.walk_pos:") and "3" in s and "4" in s), -1)
+        idx_s_walk = next((i for i, s in enumerate(storm_changes) if s == "TurnLab.walking: false -> true"), -1)
+        first_summary = next((i for i, s in enumerate(storm_changes) if ": changed, " in s or ": changed (" in s), -1)
+        expect(idx_s_steps != -1 and idx_s_pos != -1 and idx_s_walk != -1
+               and first_summary != -1
+               and max(idx_s_steps, idx_s_pos, idx_s_walk) < first_summary,
+               "scalar changes (`steps`, `walk_pos`, `walking`) were truncated or ordered after summarized fields!", storm_changes)
 
         # `gdblood play run` on a `.play` script with multi-byte UTF-8 (`×`, `·`) and 50k-element mutation!
         play_script = GAME / "big_utf8.play"
