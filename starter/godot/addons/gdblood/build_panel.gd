@@ -8,6 +8,7 @@ signal reopening_chosen(is_told: bool)
 signal tools_chosen
 signal setup_guide_chosen
 signal check_and_build_chosen
+signal replace_library_chosen
 
 const NOT_SAVED := "Not saved:"
 const OLD_BUILD := "gdblood:old-build"
@@ -16,6 +17,7 @@ const REOPEN_ANYWAY := "gdblood:reopen-anyway"
 const TOOLS := "gdblood:tools"
 const OPEN_SETUP := "gdblood:open-setup"
 const CHECK_AND_BUILD := "gdblood:check-and-build"
+const REPLACE_LIBRARY := "gdblood:replace-and-rebuild"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
 const WINDOWS_INSTALL_COMMAND := "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
@@ -57,10 +59,16 @@ func _init() -> void:
 
 
 ## Shows the first mistake large, and below it all that the build said. `folder` is where its paths begin.
-func show_failure(headline: String, said: String, folder: String, has_old_build := false) -> void:
+func show_failure(headline: String, said: String, folder: String, has_old_build := false, can_replace_library := false) -> void:
 	clear()
 	_add_headline(headline, folder)
 	_add_code_around(_place.search(headline), folder)
+	if can_replace_library:
+		push_meta(REPLACE_LIBRARY)
+		add_text("Replace existing library and rebuild")
+		pop()
+		add_text("  (moves the unrecognized library in bin/ aside and builds a fresh one)")
+		newline()
 	if has_old_build:
 		push_meta(OLD_BUILD)
 		add_text("Use the last build, without your changes since")
@@ -378,6 +386,8 @@ func _open(meta: String) -> void:
 		setup_guide_chosen.emit()
 	elif meta == CHECK_AND_BUILD:
 		check_and_build_chosen.emit()
+	elif meta == REPLACE_LIBRARY:
+		replace_library_chosen.emit()
 	elif meta == COPY_COMMAND:
 		if not _copy_command.is_empty():
 			DisplayServer.clipboard_set(_copy_command)

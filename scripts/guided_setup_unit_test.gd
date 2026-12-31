@@ -331,6 +331,23 @@ func _initialize() -> void:
 		if FileAccess.file_exists(pid_file):
 			DirAccess.remove_absolute(pid_file)
 
+		# move_library_aside must refuse symlinks and remove regular library + .made-from cleanly.
+		var real_target := tmp_dir.path_join("real_lib.so")
+		var link_target := tmp_dir.path_join("link_lib.so")
+		var rf := FileAccess.open(real_target, FileAccess.WRITE)
+		rf.store_string("real")
+		rf.close()
+		OS.execute("/bin/ln", ["-sf", real_target, link_target])
+		var link_err: String = plugin_script.move_library_aside(link_target)
+		_expect(link_err.contains("symbolic link"), "move_library_aside refuses symbolic links")
+		_expect(FileAccess.file_exists(real_target), "symlink target untouched")
+		DirAccess.remove_absolute(link_target)
+		var mf := FileAccess.open(real_target + ".made-from", FileAccess.WRITE)
+		mf.store_string("Written by gdblood.\r\nlibrary deadbeef\r\n")
+		mf.close()
+		var ok_err: String = plugin_script.move_library_aside(real_target)
+		_expect(ok_err.is_empty() and not FileAccess.file_exists(real_target) and not FileAccess.file_exists(real_target + ".made-from"), "move_library_aside removes regular library and .made-from")
+
 	dialog.queue_free()
 
 	if _failures == 0:

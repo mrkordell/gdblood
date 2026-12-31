@@ -27,7 +27,7 @@ priv struct LibraryNotes {
 
 priv fn LibraryNotes.read(library: str) -> LibraryNotes needs { std.sys.Fs } {
     let bytes = (try std.sys.Fs.read("$library.made-from")).ok() ?? return LibraryNotes {}
-    let lines = std.text.from_utf8_lossy(bytes.view_of()).split("\n")
+    let lines = std.text.from_utf8_lossy(bytes.view_of()).replace("\r\n", "\n").replace("\r", "").split("\n")
     LibraryNotes { is_there: true, is_marked: lines[0].contains(OWN_MARK), lines }
 }
 
@@ -90,7 +90,7 @@ pub fn version_among(tools: str, blood: str) -> str needs { std.sys.Env, std.sys
     let file = if tools != "" && with_slashes(blood).starts_with("$tools/blood/") { size_and_time(blood) } else { "" }
     let note = "$tools/blood.version"
     if file != "" {
-        let lines = ((try std.sys.Fs.read_text(note)).ok() ?? "").split("\n")
+        let lines = ((try std.sys.Fs.read_text(note)).ok() ?? "").replace("\r\n", "\n").replace("\r", "").split("\n")
         if lines.len() == 3 && lines[0] == file && lines[1].starts_with("blood ") { return lines[1].clone() }
     }
     let output = std.sys.Process.run_status(command_in(".", blood, ["--version"])) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }

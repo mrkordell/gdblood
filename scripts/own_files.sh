@@ -9,7 +9,7 @@ is_own_library() {
   local library="$1" notes="$1.made-from" hash=""
   if [[ ! -L "$library" && ! -L "$notes" ]]; then
     if [[ -f "$library" ]]; then hash="$(hash_of_file "$library")"; fi
-    if [[ -n "$hash" && -f "$notes" ]] && grep -qxE "(library|next) $hash" "$notes"; then return 0; fi
+    if [[ -n "$hash" && -f "$notes" ]] && tr -d '\r' <"$notes" | grep -qxE "(library|next) $hash"; then return 0; fi
     if [[ ! -e "$library" ]] && { [[ ! -e "$notes" ]] || is_marked "$notes"; }; then return 0; fi
   fi
   if is_marked "$notes"; then
@@ -39,13 +39,13 @@ list_own_files() {
 # was made, so one that was copied elsewhere proves nothing.
 remove_own_folder() {
   local folder="$1" list="$1/$OWN_LIST" name
-  if [[ -L "$folder" || -L "$list" ]] || ! is_marked "$list" || ! grep -qxF -- "folder $(realpath "$folder")" "$list"; then
+  if [[ -L "$folder" || -L "$list" ]] || ! is_marked "$list" || ! tr -d '\r' <"$list" | grep -qxF -- "folder $(realpath "$folder")"; then
     echo "Nothing shows that gdblood made $folder, so it stays." >&2
     return 1
   fi
   while IFS= read -r name; do
     if [[ -n "$name" && "$name" != */* && "$name" != .. ]]; then rm -f -- "${folder:?}/${name:?}"; fi
-  done < <(sed -n 's/^file //p' "$list")
+  done < <(tr -d '\r' <"$list" | sed -n 's/^file //p')
   rm -f -- "${folder:?}/${OWN_LIST:?}"
   rmdir -- "${folder:?}" 2>/dev/null || echo "$folder has files that gdblood did not write, so it stays." >&2
 }
