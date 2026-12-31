@@ -21,6 +21,8 @@ const NON_RECORDED_VERBS := {
 	"say": true,
 	"log": true,
 	"shot": true,
+	"pin": true,
+	"pins": true,
 }
 
 var play: SceneTree              # play_server.gd
@@ -30,6 +32,8 @@ var last_diff_snapshot := {}     # baseline for incremental `diff`
 var dvr_ring: Array = []         # rolling ring of {"frame", "command", "snapshot"}
 var is_recording := false
 var recording := {}              # active take being recorded
+var record_shots := false        # whether active recording captures per-step baseline PNGs
+var record_shots_dir := ""       # absolute `.gdblood/takes/<name>/shots` directory during recording
 var record_prev_state := {}      # previous step snapshot during recording
 var overlay_layer: CanvasLayer = null
 var overlay_canvas: Control = null
@@ -527,14 +531,78 @@ func _is_valid_take_name(name: String) -> bool:
 	return true
 
 
+func capture_clean_png(path: String) -> String:
+	if DisplayServer.get_name() == "headless":
+		return "a game started with --headless draws nothing. Start it without that for pictures"
+	var prev_visible := false
+	var hid_overlay := false
+	if overlay_layer != null and is_instance_valid(overlay_layer) and overlay_layer.visible:
+		prev_visible = overlay_layer.visible
+		overlay_layer.visible = false
+		hid_overlay = true
+	play.draw()
+	if play.root.find_children("*", "SubViewport", true, false):
+		play.draw()
+		play.draw()
+	var image := play.root.get_texture().get_image()
+	if hid_overlay and overlay_layer != null and is_instance_valid(overlay_layer):
+		overlay_layer.visible = prev_visible
+		play.draw()
+	if image == null or image.is_empty():
+		return "cannot capture viewport image for %s" % path
+	var err := image.save_png(path)
+	if err != OK:
+		return "cannot write %s: %s" % [path, error_string(err)]
+	return ""
+
+
+func _clean_stale_step_shots(shots_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(shots_dir):
+		return
+	var d := DirAccess.open(shots_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fname := d.get_next()
+	while not fname.is_empty():
+		if not d.current_is_dir() and fname.begins_with("step_") and fname.ends_with(".png"):
+			DirAccess.remove_absolute(shots_dir.path_join(fname))
+		fname = d.get_next()
+	d.list_dir_end()
+
+
 func cmd_record(rest: String) -> void:
-	var name := rest.strip_edges()
+	var tokens := _split_tokens(rest)
+	var name := ""
+	var want_shots := false
+	for tok in tokens:
+		if tok == "--shots":
+			want_shots = true
+		elif tok.begins_with("--"):
+			play.reply.error = "`record` has no option `%s`. Use `record NAME [--shots]`" % tok
+			return
+		elif name.is_empty():
+			name = tok
+		else:
+			play.reply.error = "`record` takes one take name, not `%s` and `%s`" % [name, tok]
+			return
 	if not _is_valid_take_name(name):
 		play.reply.error = "take name `%s` must use only letters, digits, `_`, `-`, or `.`" % name
 		return
 	if is_recording:
 		play.reply.error = "already recording take `%s`. Run `record-stop` first" % recording.name
 		return
+	if want_shots and DisplayServer.get_name() == "headless":
+		play.reply.error = "cannot capture visual checkpoints with --headless. Start without --headless for `record --shots`"
+		return
+	var shots_dir := ""
+	if want_shots:
+		shots_dir = _workspace_root().path_join(".gdblood/takes").path_join(name).path_join("shots")
+		var mk_err := DirAccess.make_dir_recursive_absolute(shots_dir)
+		if mk_err != OK:
+			play.reply.error = "cannot create shots directory %s: %s" % [shots_dir, error_string(mk_err)]
+			return
+		_clean_stale_step_shots(shots_dir)
 	var snap := capture_snapshot()
 	var seed_val := int(OS.get_environment("GDBLOOD_PLAY_SEED"))
 	var size_val := OS.get_environment("GDBLOOD_PLAY_SIZE")
@@ -544,14 +612,18 @@ func cmd_record(rest: String) -> void:
 		"scene": snap.scene,
 		"seed": seed_val,
 		"size": size_val,
+		"has_shots": want_shots,
 		"initial_frame": snap.frame,
 		"initial_state": snap.nodes,
 		"steps": [],
 	}
+	record_shots = want_shots
+	record_shots_dir = shots_dir
 	record_prev_state = snap
 	is_recording = true
-	play.reply.value = {"name": name, "recording": true, "frame": snap.frame, "scene": snap.scene}
-	play.reply.text = "recording take `%s` (frame %d, %d Blood nodes)" % [name, snap.frame, snap.nodes.size()]
+	play.reply.value = {"name": name, "recording": true, "shots": want_shots, "frame": snap.frame, "scene": snap.scene}
+	var shot_note := ", with visual checkpoints" if want_shots else ""
+	play.reply.text = "recording take `%s` (frame %d, %d Blood nodes%s)" % [name, snap.frame, snap.nodes.size(), shot_note]
 
 
 func after_command(ask: Dictionary, before_frame: int) -> void:
@@ -571,9 +643,10 @@ func after_command(ask: Dictionary, before_frame: int) -> void:
 	_push_dvr(cmd_text, snap)
 	if not is_recording:
 		return
+	var step_idx: int = recording.steps.size()
 	var step_diff := diff_snapshots(record_prev_state, snap)
-	recording.steps.append({
-		"index": recording.steps.size(),
+	var step_entry := {
+		"index": step_idx,
 		"command": cmd_text,
 		"words": Array(words),
 		"frames": frames_opt,
@@ -581,7 +654,16 @@ func after_command(ask: Dictionary, before_frame: int) -> void:
 		"frame_after": snap.frame,
 		"state": snap.nodes,
 		"diff": step_diff,
-	})
+	}
+	if record_shots and not record_shots_dir.is_empty():
+		var rel_shot := "shots/step_%03d.png" % step_idx
+		var abs_shot := record_shots_dir.path_join("step_%03d.png" % step_idx)
+		var cap_err := capture_clean_png(abs_shot)
+		if cap_err.is_empty():
+			step_entry["shot"] = rel_shot
+		else:
+			push_error("gdblood play record --shots: " + cap_err)
+	recording.steps.append(step_entry)
 	record_prev_state = snap
 
 
@@ -667,21 +749,29 @@ func cmd_record_stop() -> void:
 		play.reply.error = write_err
 		return
 	var step_count: int = recording.steps.size()
+	var shot_count := 0
+	for s in recording.steps:
+		if s is Dictionary and not str(s.get("shot", "")).is_empty():
+			shot_count += 1
 	is_recording = false
 	recording = {}
+	record_shots = false
+	record_shots_dir = ""
 	record_prev_state = {}
 	play.reply.value = {
 		"name": take_name,
 		"steps": step_count,
+		"shots": shot_count,
 		"dir": take_dir,
 		"take_json": json_path,
 		"take_play": play_path,
 	}
-	play.reply.text = "saved take `%s` (%d steps) to %s" % [take_name, step_count, take_dir]
+	var shots_suffix := ", %d shots" % shot_count if shot_count > 0 else ""
+	play.reply.text = "saved take `%s` (%d steps%s) to %s" % [take_name, step_count, shots_suffix, take_dir]
 
 
 # ---------------------------------------------------------------------------
-# 4. In-game callout overlay: `say "MESSAGE" [--at x,y] [--arrow x1,y1,x2,y2] [--clear]`
+# 4. In-game callout overlay: `say "MESSAGE" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] [--clear]`
 # ---------------------------------------------------------------------------
 
 func _parse_vec2_pair(text: String) -> Variant:
@@ -701,7 +791,108 @@ func _parse_arrow(text: String) -> Variant:
 	return [Vector2(float(parts[0]), float(parts[1])), Vector2(float(parts[2]), float(parts[3]))]
 
 
-func _clear_overlay() -> void:
+func _in_overlay_tree(node: Node) -> bool:
+	var cur: Node = node
+	while cur != null:
+		if cur.name == OVERLAY_NAME:
+			return true
+		cur = cur.get_parent()
+	return false
+
+
+func node_screen_rect(node: Node) -> Dictionary:
+	if node == null or not is_instance_valid(node):
+		return {"ok": false, "error": "node is no longer valid"}
+	if node is Control:
+		var ctrl: Control = node
+		var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
+		return {"ok": true, "rect": rect, "center": rect.get_center()}
+	if node is Node2D:
+		var pos: Vector2 = (node as Node2D).get_global_transform_with_canvas().origin
+		var rect2d := Rect2(pos - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
+		return {"ok": true, "rect": rect2d, "center": pos}
+	if node is Node3D:
+		var cam := play.root.get_camera_3d()
+		if cam != null:
+			var pos3d: Vector2 = cam.unproject_position((node as Node3D).global_position)
+			var rect3d := Rect2(pos3d - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
+			return {"ok": true, "rect": rect3d, "center": pos3d}
+	return {"ok": false, "error": "%s has no screen position" % play.short_path(node)}
+
+
+func _find_target_node_quiet(token: String) -> Node:
+	if token.is_empty():
+		return null
+	# 1. `@N` handle resolution when available (Pillar 1 unified handle registry).
+	if token.begins_with("@"):
+		if play.has_method("node_for"):
+			var h: Variant = play.call("node_for", token)
+			if h is Node and is_instance_valid(h) and not _in_overlay_tree(h):
+				return h
+		if play.player != null and play.player.has_method("node_for"):
+			var h2: Variant = play.player.call("node_for", token)
+			if h2 is Node and is_instance_valid(h2) and not _in_overlay_tree(h2):
+				return h2
+	# 2. Direct path from current_scene or /root.
+	if play.current_scene != null:
+		if token == str(play.current_scene.name) or token == ".":
+			return play.current_scene
+		var direct := play.current_scene.get_node_or_null(token)
+		if direct != null and not _in_overlay_tree(direct):
+			return direct
+	if token.begins_with("/root") and play.root.has_node(token):
+		var abs_node := play.root.get_node(token)
+		if abs_node != null and not _in_overlay_tree(abs_node):
+			return abs_node
+	# 3. Unique path-suffix match across scene tree (excluding overlay).
+	var suffix := "/" + token
+	var matches := play.root.find_children(token.get_file(), "", true, false).filter(
+		func(n): return not _in_overlay_tree(n) and ("/" + str(n.get_path())).ends_with(suffix)
+	)
+	if matches.size() == 1:
+		return matches[0]
+	# 4. Visible Control match by text / accessibility name / tooltip.
+	var controls := play.root.find_children("*", "Control", true, false).filter(func(n): return not _in_overlay_tree(n))
+	var by_name: Array[Node] = play.player.names.called(token, controls)
+	if not by_name.is_empty():
+		return by_name[0]
+	return null
+
+
+func resolve_target_point(token: String, verb_name: String) -> Dictionary:
+	var pair: Variant = _parse_vec2_pair(token)
+	if pair != null:
+		return {"ok": true, "pos": pair, "node": null, "target": "", "rect": null}
+	var node := _find_target_node_quiet(token)
+	if node == null:
+		return {"ok": false, "error": "`%s` cannot find target `%s` (expected x,y, @N handle, node path, or control text)" % [verb_name, token]}
+	var info := node_screen_rect(node)
+	if not info.get("ok", false):
+		return info
+	var r: Rect2 = info.rect
+	return {
+		"ok": true,
+		"pos": info.center,
+		"node": node,
+		"target": play.short_path(node),
+		"rect": [snappedf(r.position.x, 0.1), snappedf(r.position.y, 0.1), snappedf(r.size.x, 0.1), snappedf(r.size.y, 0.1)],
+	}
+
+
+func ensure_overlay_layer() -> void:
+	if overlay_layer != null and is_instance_valid(overlay_layer):
+		return
+	overlay_layer = CanvasLayer.new()
+	overlay_layer.name = OVERLAY_NAME
+	overlay_layer.layer = 128
+	play.root.add_child(overlay_layer)
+
+
+func maybe_free_overlay_layer() -> void:
+	var has_callout: bool = overlay_canvas != null and is_instance_valid(overlay_canvas) and not overlay_canvas.message.is_empty()
+	var has_pins: bool = bool(play.pins != null and play.pins.has_active_ui())
+	if has_callout or has_pins:
+		return
 	if overlay_layer != null and is_instance_valid(overlay_layer):
 		if overlay_layer.get_parent():
 			overlay_layer.get_parent().remove_child(overlay_layer)
@@ -710,18 +901,30 @@ func _clear_overlay() -> void:
 	overlay_canvas = null
 
 
-func _ensure_overlay() -> void:
+func _clear_overlay() -> void:
+	if overlay_canvas != null and is_instance_valid(overlay_canvas):
+		if overlay_canvas.get_parent():
+			overlay_canvas.get_parent().remove_child(overlay_canvas)
+		overlay_canvas.free()
+	overlay_canvas = null
 	if overlay_layer != null and is_instance_valid(overlay_layer):
+		overlay_layer.remove_meta("message")
+		overlay_layer.remove_meta("at")
+		overlay_layer.remove_meta("has_arrow")
+		overlay_layer.remove_meta("arrow_from")
+		overlay_layer.remove_meta("arrow_to")
+	maybe_free_overlay_layer()
+
+
+func _ensure_overlay() -> void:
+	ensure_overlay_layer()
+	if overlay_canvas != null and is_instance_valid(overlay_canvas):
 		return
-	overlay_layer = CanvasLayer.new()
-	overlay_layer.name = OVERLAY_NAME
-	overlay_layer.layer = 128
 	overlay_canvas = CalloutCanvas.new()
 	overlay_canvas.name = "Callout"
 	overlay_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay_layer.add_child(overlay_canvas)
-	play.root.add_child(overlay_layer)
 
 
 func cmd_say(rest: String) -> void:
@@ -729,9 +932,14 @@ func cmd_say(rest: String) -> void:
 	var clear := false
 	var has_at := false
 	var at_pos := Vector2(24.0, 24.0)
+	var at_target := ""
+	var at_rect: Variant = null
 	var has_arrow := false
 	var arrow_from := Vector2.ZERO
 	var arrow_to := Vector2.ZERO
+	var arrow_from_explicit := false
+	var arrow_target := ""
+	var arrow_rect: Variant = null
 	var msg_parts: Array[String] = []
 
 	var i := 0
@@ -746,29 +954,41 @@ func cmd_say(rest: String) -> void:
 			i += 1
 		elif accept_flags and tok == "--at":
 			if i + 1 >= tokens.size():
-				play.reply.error = "`say --at` needs `x,y`"
+				play.reply.error = "`say --at` needs `x,y` or a target"
 				return
-			var parsed: Variant = _parse_vec2_pair(tokens[i + 1])
-			if parsed == null:
-				play.reply.error = "`say --at` expects `x,y`, got `%s`" % tokens[i + 1]
+			var resolved := resolve_target_point(tokens[i + 1], "say --at")
+			if not resolved.get("ok", false):
+				play.reply.error = str(resolved.get("error", "`say --at` target not found"))
 				return
-			at_pos = parsed
+			at_pos = resolved.pos
+			at_target = str(resolved.target)
+			at_rect = resolved.rect
 			has_at = true
 			i += 2
 		elif accept_flags and tok == "--arrow":
 			if i + 1 >= tokens.size():
-				play.reply.error = "`say --arrow` needs `x1,y1,x2,y2`"
+				play.reply.error = "`say --arrow` needs `x1,y1,x2,y2` or a target"
 				return
-			var parsed: Variant = _parse_arrow(tokens[i + 1])
-			if parsed == null:
-				play.reply.error = "`say --arrow` expects `x1,y1,x2,y2`, got `%s`" % tokens[i + 1]
-				return
-			arrow_from = parsed[0]
-			arrow_to = parsed[1]
-			has_arrow = true
-			i += 2
+			var parsed_quad: Variant = _parse_arrow(tokens[i + 1])
+			if parsed_quad != null:
+				arrow_from = parsed_quad[0]
+				arrow_to = parsed_quad[1]
+				arrow_from_explicit = true
+				has_arrow = true
+				i += 2
+			else:
+				var resolved := resolve_target_point(tokens[i + 1], "say --arrow")
+				if not resolved.get("ok", false):
+					play.reply.error = str(resolved.get("error", "`say --arrow` target not found"))
+					return
+				arrow_to = resolved.pos
+				arrow_target = str(resolved.target)
+				arrow_rect = resolved.rect
+				arrow_from_explicit = false
+				has_arrow = true
+				i += 2
 		elif accept_flags and tok.begins_with("--"):
-			play.reply.error = "`say` has no option `%s`. Use `say \"MESSAGE\" [--at x,y] [--arrow x1,y1,x2,y2] [--clear]`" % tok
+			play.reply.error = "`say` has no option `%s`. Use `say \"MESSAGE\" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] [--clear]`" % tok
 			return
 		else:
 			msg_parts.append(tok)
@@ -784,11 +1004,21 @@ func cmd_say(rest: String) -> void:
 
 	var msg := " ".join(msg_parts).strip_edges()
 	if msg.is_empty():
-		play.reply.error = "write it as: say \"MESSAGE\" [--at x,y] [--arrow x1,y1,x2,y2] or say --clear"
+		play.reply.error = "write it as: say \"MESSAGE\" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] or say --clear"
 		return
 
-	if has_arrow and not has_at:
-		at_pos = Vector2(maxf(8.0, arrow_from.x - 16.0), maxf(8.0, arrow_from.y - 52.0))
+	if has_arrow:
+		if arrow_from_explicit:
+			if not has_at:
+				at_pos = Vector2(maxf(8.0, arrow_from.x - 16.0), maxf(8.0, arrow_from.y - 52.0))
+		else:
+			# Target-based arrow: position callout neatly offset from target unless `--at` was explicitly set.
+			if not has_at:
+				var vp_size := play.root.get_visible_rect().size
+				var box_x := clampf(arrow_to.x - 110.0, 12.0, maxf(12.0, vp_size.x - 260.0))
+				var box_y := arrow_to.y - 88.0 if arrow_to.y >= 104.0 else arrow_to.y + 44.0
+				at_pos = Vector2(box_x, box_y)
+			arrow_from = Vector2(at_pos.x + 64.0, at_pos.y + 20.0)
 
 	_ensure_overlay()
 	overlay_canvas.message = msg
@@ -809,13 +1039,21 @@ func cmd_say(rest: String) -> void:
 	var value := {
 		"active": true,
 		"message": msg,
-		"at": {"x": at_pos.x, "y": at_pos.y},
+		"at": {"x": snappedf(at_pos.x, 0.1), "y": snappedf(at_pos.y, 0.1)},
 	}
+	if not at_target.is_empty():
+		value["target"] = at_target
+	if at_rect != null:
+		value["rect"] = at_rect
 	if has_arrow:
 		value["arrow"] = {
-			"from": {"x": arrow_from.x, "y": arrow_from.y},
-			"to": {"x": arrow_to.x, "y": arrow_to.y},
+			"from": {"x": snappedf(arrow_from.x, 0.1), "y": snappedf(arrow_from.y, 0.1)},
+			"to": {"x": snappedf(arrow_to.x, 0.1), "y": snappedf(arrow_to.y, 0.1)},
 		}
+		if not arrow_target.is_empty():
+			value["arrow_target"] = arrow_target
+		if arrow_rect != null:
+			value["arrow_rect"] = arrow_rect
 	play.reply.value = value
 	play.reply.text = "showing callout at %.0f,%.0f: %s" % [at_pos.x, at_pos.y, msg]
 

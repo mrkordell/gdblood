@@ -33,6 +33,7 @@ var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
 var dvr: RefCounted
+var pins: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -88,6 +89,9 @@ func _initialize() -> void:
 	audit.play = self
 	dvr = load(get_script().resource_path.get_base_dir().path_join("play_dvr.gd")).new()
 	dvr.play = self
+	pins = load(get_script().resource_path.get_base_dir().path_join("play_pins.gd")).new()
+	pins.play = self
+	root.window_input.connect(pins.on_window_input)
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -379,6 +383,10 @@ func run(ask: Dictionary) -> void:
 			dvr.cmd_say(rest)
 		"trace":
 			dvr.cmd_trace(rest)
+		"pin":
+			pins.cmd_pin(rest)
+		"pins":
+			pins.cmd_pins(rest)
 		_:
 			reply.error = "there is no command `%s`" % words[0]
 

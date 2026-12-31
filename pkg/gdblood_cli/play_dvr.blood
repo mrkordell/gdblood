@@ -4,12 +4,14 @@ namespace gdblood_cli
 priv const REPLAY_TURN_TIMEOUT_MS: u64 = 600000
 priv const REPLAY_PLACE: str = ".gdblood/play/run"
 
-/// A single recorded command + expected post-command Blood state snapshot from `take.json`.
+/// A single recorded command + expected post-command Blood state snapshot (and optional visual checkpoint) from `take.json`.
 pub struct TakeStep {
     pub index: u64
     pub command: str
     pub frame_after: u64 = 0
     pub state: Map<str, Map<str, str>>
+    /// Relative path to baseline PNG inside the take directory (e.g. `shots/step_000.png`), or empty.
+    pub shot: str = ""
 }
 
 /// A recorded take loaded from `.gdblood/takes/<name>/take.json`.
@@ -24,6 +26,11 @@ pub struct TakeFile {
     pub steps: Vec<TakeStep> = []
 }
 
+/// Whether any step in `take` carries a baseline visual checkpoint PNG.
+pub fn TakeFile.has_shots(take: TakeFile) -> bool {
+    take.steps.any({ step => step.shot != "" })
+}
+
 /// One node/field divergence found while replaying a take.
 @derive(std.Json)
 pub struct FieldMismatch {
@@ -34,6 +41,31 @@ pub struct FieldMismatch {
     @std.Json(omit_empty) pub actual: str = ""
 }
 
+/// Bounding box of pixel differences returned by `play_audit.diff_images`.
+@derive(std.Json)
+pub struct DiffBbox {
+    pub x: u64 = 0
+    pub y: u64 = 0
+    pub width: u64 = 0
+    pub height: u64 = 0
+}
+
+/// First visual checkpoint divergence found while replaying a take with `--shots`.
+@derive(std.Json)
+pub struct VisualMismatch {
+    pub step: u64
+    @std.Json(omit_empty) pub command: str = ""
+    pub baseline_shot: str = ""
+    @std.Json(omit_empty) pub actual_shot: str = ""
+    @std.Json(omit_empty) pub diff_shot: str = ""
+    pub changed_pixels: u64 = 0
+    pub total_pixels: u64 = 0
+    pub changed_percent: f64 = 0.0
+    pub max_channel_delta: u64 = 0
+    pub size_mismatch: bool = false
+    @std.Json(omit_empty) pub bbox: Option<DiffBbox> = .None
+}
+
 /// Structured outcome of `gdblood play replay`.
 @derive(std.Json)
 pub struct ReplayResult {
@@ -41,6 +73,7 @@ pub struct ReplayResult {
     pub is_matched: bool = false
     pub steps_total: u64 = 0
     pub steps_replayed: u64 = 0
+    pub shots_checked: u64 = 0
     @std.Json(omit_empty) pub diverged_step: Option<u64> = .None
     @std.Json(omit_empty) pub diverged_command: str = ""
     @std.Json(omit_empty) pub first_node: str = ""
@@ -48,23 +81,26 @@ pub struct ReplayResult {
     @std.Json(omit_empty) pub expected: str = ""
     @std.Json(omit_empty) pub actual: str = ""
     @std.Json(omit_empty) pub diffs: Vec<FieldMismatch> = []
+    @std.Json(omit_empty) pub visual_diverged_step: Option<u64> = .None
+    @std.Json(omit_empty) pub visual_mismatch: Option<VisualMismatch> = .None
     @std.Json(omit_empty) pub error: str = ""
     @std.Json(omit_empty) pub problems: Vec<Problem> = []
     @std.Json(omit_empty) pub waits: Vec<Wait> = []
 }
 
-priv struct ReplayOptions {
+pub struct ReplayOptions {
     pub target: str = ""
     pub show_diff: bool = false
     pub max_fps: Option<u64> = .None
+    pub visual_threshold: u64 = 0
 }
 
-/// Formats `say` / `record` CLI words as one command string, quoting tokens that contain whitespace or quotes.
+/// Formats `say` / `record` / `pin` CLI words as one command string, quoting tokens that contain whitespace or quotes.
 /// Returns `.None` when `words` should be handled by normal `split_commands`.
 pub fn format_dvr_command(words: Vec<str>) -> Option<str> {
     if words.len() < 2 { return .None }
     let verb = words[0].clone()
-    if verb != "say" && verb != "record" { return .None }
+    if verb != "say" && verb != "record" && verb != "pin" { return .None }
     if verb.contains(" ") { return .None }
     let parts: Vec<str> = [verb]
     for i in 1..words.len() {
@@ -81,7 +117,7 @@ priv fn quote_dvr_token(token: str) -> str {
     "\"$escaped\""
 }
 
-priv fn read_replay_options(words: Vec<str>) -> ReplayOptions fails { Stopped } {
+pub fn read_replay_options(words: Vec<str>) -> ReplayOptions fails { Stopped } {
     let options = ReplayOptions {}
     let i: u64 = 0
     while i < words.len() {
@@ -98,8 +134,23 @@ priv fn read_replay_options(words: Vec<str>) -> ReplayOptions fails { Stopped } 
             i += 1
             continue
         }
+        if word == "--visual-threshold" {
+            if i == words.len() { fail Stopped { reason: "--visual-threshold needs a number (0..255)" } }
+            let thresh = number_in(words[i]) ?? fail Stopped { reason: "--visual-threshold needs an integer from 0 to 255" }
+            if thresh > 255 { fail Stopped { reason: "--visual-threshold must be between 0 and 255" } }
+            options.visual_threshold = thresh
+            i += 1
+            continue
+        }
+        if word.starts_with("--visual-threshold=") {
+            let raw = word["--visual-threshold=".len()..word.len()].clone()
+            let thresh = number_in(raw) ?? fail Stopped { reason: "--visual-threshold needs an integer from 0 to 255" }
+            if thresh > 255 { fail Stopped { reason: "--visual-threshold must be between 0 and 255" } }
+            options.visual_threshold = thresh
+            continue
+        }
         if word.starts_with("--") {
-            fail Stopped { reason: "`play replay` has no option $word. Use `gdblood play replay <take-dir> [--diff] [--json]`" }
+            fail Stopped { reason: "`play replay` has no option $word. Use `gdblood play replay <take-dir> [--diff] [--visual-threshold N] [--json]`" }
         }
         if options.target != "" {
             fail Stopped { reason: "`play replay` takes one take directory or take.json path, not `${options.target}` and `$word`" }
@@ -236,7 +287,8 @@ priv fn read_take_cursor(path: str, c: std.json.Cursor) -> TakeFile fails { std.
         } else {
             Map.new()
         }
-        steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state })
+        let shot = step_cur.str_or("shot", "")?
+        steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state, shot })
         fallback_idx += 1
     }
     TakeFile {
@@ -307,9 +359,10 @@ pub fn diff_state_maps(expected: Map<str, Map<str, str>>, actual: Map<str, Map<s
     diffs
 }
 
-priv fn ReplayResult.show(r: ReplayResult, show_diff: bool) -> str {
+pub fn ReplayResult.show(r: ReplayResult, show_diff: bool) -> str {
     if r.is_matched {
-        return "MATCH  ${r.take} (${r.steps_replayed}/${r.steps_total} steps verified)\n"
+        let shots_note = if r.shots_checked > 0 { ", ${r.shots_checked} visual ${if r.shots_checked == 1 { "checkpoint" } else { "checkpoints" }}" } else { "" }
+        return "MATCH  ${r.take} (${r.steps_replayed}/${r.steps_total} steps verified$shots_note)\n"
     }
     let out = "DIVERGED  ${r.take}"
     if r.diverged_step is .Some(step) {
@@ -328,6 +381,14 @@ priv fn ReplayResult.show(r: ReplayResult, show_diff: bool) -> str {
             out.push("    [${d.kind}] $loc: ${d.expected} -> ${d.actual}\n")
         }
     }
+    if r.visual_mismatch is .Some(vm) {
+        let bbox_str = if vm.bbox is .Some(b) { " bbox=${b.width}x${b.height}+${b.x}+${b.y}" } else { "" }
+        let size_note = if vm.size_mismatch { " (size mismatch)" } else { "" }
+        out.push("  visual divergence at step ${vm.step}: ${vm.changed_pixels}/${vm.total_pixels} px (${vm.changed_percent}%) changed$bbox_str$size_note\n")
+        if vm.diff_shot != "" {
+            out.push("    diff image: ${vm.diff_shot}\n")
+        }
+    }
     for problem in r.problems {
         out.push("  ${problem.show().replace("\n", "\n  ")}\n")
     }
@@ -338,8 +399,33 @@ priv fn has_replay_fault(problems: Vec<Problem>) -> bool {
     problems.any({ problem => problem.kind != "warning" && problem.kind != "note" })
 }
 
-/// Replays a recorded take headlessly and compares every step's Blood state against `take.json`.
-/// Returns exit code 0 on exact match, 1 on divergence or error.
+priv fn pad3(n: u64) -> str {
+    if n < 10 { "00$n" } else if n < 100 { "0$n" } else { "$n" }
+}
+
+@derive(std.Json)
+priv struct DiffImagePayload {
+    same: bool = false
+    size_mismatch: bool = false
+    total_pixels: u64 = 0
+    changed_pixels: u64 = 0
+    changed_percent: f64 = 0.0
+    max_channel_delta: u64 = 0
+    bbox: Option<DiffBbox> = .None
+    error: str = ""
+}
+
+/// Parses the JSON dictionary returned by `play_audit.diff_images` / `diff-shot`.
+pub fn parse_visual_diff_json(text: str) -> DiffImagePayload fails { Stopped } {
+    if text.trim() == "" { fail Stopped { reason: "visual diff returned empty payload" } }
+    std.json.decode<DiffImagePayload>(text) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "cannot parse visual diff payload: $text" }
+    }
+}
+
+/// Replays a recorded take and compares every step's Blood state (and visual checkpoints when present) against `take.json`.
+/// Takes without `shot` checkpoints run headlessly; takes with `shot` checkpoints automatically boot non-headless.
+/// Returns exit code 0 on exact match, 1 on logic or visual divergence or error.
 pub fn replay_take(
     workspace: GameWorkspace,
     plain: Option<str>,
@@ -351,6 +437,7 @@ pub fn replay_take(
     let options = read_replay_options(words)?
     let take_path = resolve_take_json(workspace.root, options.target)?
     let take = parse_take_json(take_path, read_file(take_path)?)?
+    let needs_screen = take.has_shots()
 
     let _ = own_folder(workspace.root, REPLAY_PLACE)?
     let turn = std.path.join(workspace.root, "$REPLAY_PLACE/turn")
@@ -369,11 +456,11 @@ pub fn replay_take(
         seed: take.seed
         size: take.size.clone()
         max_fps: options.max_fps ?? (chosen_fps()? ?? 60)
-        is_headless: true
+        is_headless: !needs_screen
     }
     let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
     let player = open_player(workspace, plain, here, gdblood, is_json, session, REPLAY_PLACE, generated_dir)?
-    let result = player.run_replay(take) catch {
+    let result = player.run_replay(take, options.visual_threshold) catch {
         Stopped { reason } => {
             let _ = player.stop()?
             fail Stopped { reason }
@@ -388,11 +475,12 @@ pub fn replay_take(
     if result.is_matched { 0 } else { 1 }
 }
 
-priv fn Player.run_replay(mut p: Player, take: TakeFile) -> ReplayResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn Player.run_replay(mut p: Player, take: TakeFile, visual_threshold: u64) -> ReplayResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let result = ReplayResult {
         take: take.name.clone()
         steps_total: take.steps.len()
     }
+    let take_dir = std.path.parent(take.path) catch { NotFound { .. } => "." }
     let first = p.start(mut result.waits)?
     if first.error != "" {
         result.diverged_step = .Some(0)
@@ -424,7 +512,7 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile) -> ReplayResult needs {
         return result
     }
 
-    // Replay each recorded step and compare post-step Blood state.
+    // Replay each recorded step and compare post-step Blood state + optional visual checkpoint.
     for i in 0..take.steps.len() {
         let step = take.steps[i]
         let step_num = i + 1
@@ -445,8 +533,80 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile) -> ReplayResult needs {
         }
         let actual_state = parse_state_json_text(state_ans.value)?
         let diffs = diff_state_maps(step.state, actual_state)
-        if !diffs.is_empty() {
+        let logic_failed = !diffs.is_empty()
+        if logic_failed {
             record_divergence(mut result, step_num, step.command, diffs)
+        }
+
+        let visual_failed = false
+        if step.shot != "" {
+            let baseline_abs = std.path.join(take_dir, step.shot)
+            if !exists(baseline_abs) {
+                if result.diverged_step is .None {
+                    result.diverged_step = .Some(step_num)
+                    result.diverged_command = step.command.clone()
+                }
+                result.error = "missing baseline visual checkpoint: $baseline_abs"
+                return result
+            }
+            let tag = pad3(step.index)
+            let actual_abs = std.path.join(p.session.workspace, "$REPLAY_PLACE/replay-actual-step-$tag.png")
+            let shot_ans = p.ask("shot $actual_abs")?
+            if shot_ans.error != "" {
+                if result.diverged_step is .None {
+                    result.diverged_step = .Some(step_num)
+                    result.diverged_command = step.command.clone()
+                }
+                result.error = "failed to capture replay screenshot at step $step_num: ${shot_ans.error}"
+                return result
+            }
+            let diff_ans = p.ask("diff-shot ${quote_dvr_token(baseline_abs)} ${quote_dvr_token(actual_abs)} --threshold $visual_threshold")?
+            if diff_ans.error != "" {
+                if result.diverged_step is .None {
+                    result.diverged_step = .Some(step_num)
+                    result.diverged_command = step.command.clone()
+                }
+                result.error = "visual diff failed at step $step_num: ${diff_ans.error}"
+                return result
+            }
+            let parsed = parse_visual_diff_json(diff_ans.value)?
+            if parsed.error != "" {
+                if result.diverged_step is .None {
+                    result.diverged_step = .Some(step_num)
+                    result.diverged_command = step.command.clone()
+                }
+                result.error = "visual diff error at step $step_num: ${parsed.error}"
+                return result
+            }
+            result.shots_checked += 1
+            if parsed.same {
+                let _ = try std.sys.Fs.remove(actual_abs)
+            } else {
+                visual_failed = true
+                let diff_out = std.path.join(take_dir, "replay-diff-step-$tag.png")
+                let _ = p.ask("diff-shot ${quote_dvr_token(baseline_abs)} ${quote_dvr_token(actual_abs)} --out ${quote_dvr_token(diff_out)} --threshold $visual_threshold")?
+                result.visual_diverged_step = .Some(step_num)
+                result.visual_mismatch = .Some(VisualMismatch {
+                    step: step_num
+                    command: step.command.clone()
+                    baseline_shot: baseline_abs
+                    actual_shot: actual_abs
+                    diff_shot: diff_out
+                    changed_pixels: parsed.changed_pixels
+                    total_pixels: parsed.total_pixels
+                    changed_percent: parsed.changed_percent
+                    max_channel_delta: parsed.max_channel_delta
+                    size_mismatch: parsed.size_mismatch
+                    bbox: parsed.bbox
+                })
+                if result.diverged_step is .None {
+                    result.diverged_step = .Some(step_num)
+                    result.diverged_command = step.command.clone()
+                }
+            }
+        }
+
+        if logic_failed || visual_failed {
             return result
         }
         result.steps_replayed = step_num
@@ -464,4 +624,171 @@ priv fn record_divergence(mut result: ReplayResult, step: u64, command: str, dif
     result.expected = diffs[0].expected.clone()
     result.actual = diffs[0].actual.clone()
     result.diffs = diffs.clone()
+}
+
+// ============================================================================
+// Bidirectional Human-to-Agent Pins: `gdblood play pins [--clear] [--json]`
+// ============================================================================
+
+priv struct PinSummary {
+    id: str = ""
+    node_path: str = ""
+    node_type: str = ""
+    handle: str = ""
+    note: str = ""
+    shot_path: str = ""
+    pos_x: f64 = 0.0
+    pos_y: f64 = 0.0
+    state_nodes: u64 = 0
+}
+
+priv fn parse_pin_summary(text: str) -> Option<PinSummary> {
+    let bytes = std.bytes.of_str(text)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let summary = try read_pin_summary(c)
+    match summary {
+        .Ok(opt) => opt
+        .Err(_) => .None
+    }
+}
+
+priv fn read_pin_summary(c: std.json.Cursor) -> Option<PinSummary> fails { std.json.Bad } {
+    if !(c.kind()? is .Object) { return .None }
+    let pos_x: f64 = 0.0
+    let pos_y: f64 = 0.0
+    if c.get_field("screen_pos")? is .Some(sp) {
+        if sp.kind()? is .Object {
+            if sp.get_field("x")? is .Some(xc) { pos_x = (try xc.as_f64()).ok() ?? 0.0 }
+            if sp.get_field("y")? is .Some(yc) { pos_y = (try yc.as_f64()).ok() ?? 0.0 }
+        }
+    }
+    let state_nodes: u64 = 0
+    if c.get_field("state_snapshot")? is .Some(st) {
+        if st.kind()? is .Object {
+            let at = st
+            while at.next_field()? is .Some(_) { state_nodes += 1 }
+        }
+    }
+    .Some(PinSummary {
+        id: c.str_or("id", "")?
+        node_path: c.str_or("node_path", "")?
+        node_type: c.str_or("node_type", "")?
+        handle: c.str_or("handle", "")?
+        note: c.str_or("note", "")?
+        shot_path: c.str_or("shot_path", "")?
+        pos_x
+        pos_y
+        state_nodes
+    })
+}
+
+/// Removes insignificant JSON whitespace outside string literals so `--json` output is always one single NDJSON line.
+pub fn compact_json_line(text: str) -> str {
+    let out: Vec<u8> = []
+    let in_str = false
+    let escaped = false
+    for b in std.bytes.of_str(text) {
+        if in_str {
+            out.push(b)
+            if escaped {
+                escaped = false
+            } else if b == 92 {
+                escaped = true
+            } else if b == 34 {
+                in_str = false
+            }
+        } else {
+            if b == 32 || b == 9 || b == 10 || b == 13 { continue }
+            out.push(b)
+            if b == 34 { in_str = true }
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Lists or clears saved human pins in `<workspace>/.gdblood/pins/`.
+/// Works both offline (after a session has stopped) and while a live `gdblood play` session is active.
+/// On `--clear`, removes disk pin records/screenshots and clears overlay markers in any live session.
+pub fn run_pins_command(
+    workspace: GameWorkspace,
+    is_json: bool,
+    words: Vec<str>,
+) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let clear = false
+    for word in words {
+        if word == "--clear" {
+            clear = true
+        } else {
+            fail Stopped { reason: "`play pins` has no option `$word`. Use `gdblood play pins [--clear] [--json]`" }
+        }
+    }
+
+    let pins_dir = std.path.join(workspace.root, ".gdblood/pins")
+    if clear {
+        let removed: u64 = 0
+        if exists(pins_dir) {
+            for entry in list_folder(pins_dir)? {
+                if !(entry.kind is .Dir) && (entry.name.ends_with(".json") || entry.name.ends_with(".png") || entry.name.ends_with(".json.new")) {
+                    let path = std.path.join(pins_dir, entry.name)
+                    if (try std.sys.Fs.remove(path)).is_ok() && entry.name.ends_with(".json") {
+                        removed += 1
+                    }
+                }
+            }
+        }
+        // Also clear live overlay markers if a `play` session is currently running.
+        if read_session(workspace.root, PLAYED)? is .Some(sess) {
+            if sess.folder != "" && !is_session_over(sess.folder) {
+                if (try read_play_endpoint(sess.folder)).ok() is .Some(ep) {
+                    let _: Option<str> = try send_to(ep, "{\"words\":[\"pins\",\"--clear\"],\"token\":${std.json.encode<str>(ep.token)},\"frames\":0}\n", 5000)
+                }
+            }
+        }
+        if is_json {
+            std.sys.Stdio.write_out("{\"cleared\":true,\"removed\":$removed}\n")?
+        } else {
+            std.sys.Stdio.write_out("cleared $removed ${if removed == 1 { "pin" } else { "pins" }}\n")?
+        }
+        return 0
+    }
+
+    let raw_pins: Vec<str> = []
+    let summaries: Vec<PinSummary> = []
+    if exists(pins_dir) {
+        let names: Vec<str> = []
+        for entry in list_folder(pins_dir)? {
+            if !(entry.kind is .Dir) && entry.name.ends_with(".json") {
+                names.push(entry.name.clone())
+            }
+        }
+        names.sort_by({ a, b => compare_str(a, b) })
+        for name in names {
+            let text = read_file(std.path.join(pins_dir, name))?.trim().clone()
+            if text == "" { continue }
+            if parse_pin_summary(text) is .Some(sum) {
+                raw_pins.push(compact_json_line(text))
+                summaries.push(sum)
+            }
+        }
+    }
+
+    if is_json {
+        std.sys.Stdio.write_out("{\"count\":${raw_pins.len()},\"pins\":[${std.text.join(raw_pins, ",")}]}\n")?
+        return 0
+    }
+    if summaries.is_empty() {
+        std.sys.Stdio.write_out("no saved pins\n")?
+        return 0
+    }
+    let out = ""
+    for p in summaries {
+        let where = if p.node_path != "" { p.node_path.clone() } else { "${p.pos_x.round().to_i64()},${p.pos_y.round().to_i64()}" }
+        let handle_note = if p.handle != "" { " ${p.handle}" } else { "" }
+        let type_note = if p.node_type != "" { " (${p.node_type})" } else { "" }
+        out.push("[${p.id}] $where$handle_note$type_note: ${p.note}\n")
+        if p.shot_path != "" { out.push("  shot: ${p.shot_path}\n") }
+        if p.state_nodes > 0 { out.push("  state: ${p.state_nodes} Blood ${if p.state_nodes == 1 { "node" } else { "nodes" }}\n") }
+    }
+    std.sys.Stdio.write_out(out)?
+    0
 }

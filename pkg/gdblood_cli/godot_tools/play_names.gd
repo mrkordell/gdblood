@@ -114,12 +114,23 @@ func readable(text: String, whole: String) -> String:
 	return JSON.stringify(text) if text.length() <= READABLE else "%s (%d letters, and `%s` has them all)" % [JSON.stringify(text.left(READABLE) + ".."), text.length(), whole]
 
 
+func _in_overlay(node: Node) -> bool:
+	var cur: Node = node
+	while cur != null:
+		if cur.name == "_GdBloodPlayOverlay":
+			return true
+		cur = cur.get_parent()
+	return false
+
+
 # Controls in sight whose words have this somewhere in them, as lines. A strip that the game draws may hold much more
 # than it says, and only a picture shows where.
 func with_part(wanted: String) -> PackedStringArray:
 	var low := clean(wanted).to_lower()
 	var found: PackedStringArray = []
 	for node in play.root.find_children("*", "Control", true, false):
+		if _in_overlay(node):
+			continue
 		if node.is_visible_in_tree() and low in words(node).to_lower() and found.size() < 8:
 			var line := "%s %s" % [play.short_path(node), quoted(words(node))]
 			if not text_of(node) and not node is BaseButton:
@@ -146,6 +157,8 @@ func on_screen(top: Node = null) -> PackedStringArray:
 		lines.append("%s is hidden" % label(top))
 	var away := 0
 	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
+		if _in_overlay(node):
+			continue
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
 			continue
 		var is_active: bool = node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree

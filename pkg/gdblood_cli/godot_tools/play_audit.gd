@@ -86,6 +86,8 @@ func ui_audit(rest: String) -> void:
 	var queue: Array[Node] = [top]
 	while not queue.is_empty():
 		var node: Node = queue.pop_back()
+		if node.name == "_GdBloodPlayOverlay":
+			continue
 		if node is Control and node.is_visible_in_tree():
 			controls.append(node)
 		var children := node.get_children()

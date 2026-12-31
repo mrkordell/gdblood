@@ -10,7 +10,8 @@ pub const PLAY_USAGE: str = """
            gdblood play again | log [LINES] | stop
            gdblood play run [--shot-on-fail DIR] [--max-fps 10] FILE ..
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
-           gdblood play replay <take-dir> [--diff] [--max-fps 60] [--json]
+           gdblood play replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]
+           gdblood play pins [--clear] [--json]
 
     Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
     `gdblood play --in FOLDER ..`. The game stands still between commands, so nothing happens while you think. Each COMMAND
@@ -40,9 +41,13 @@ pub const PLAY_USAGE: str = """
       "state [Node.field]"          reads Blood node state (targeted field via fast inspection, or all Blood nodes)
       "diff [--since LABEL]"        shows exact Blood field changes (`before -> after`); `--save LABEL` saves a snapshot
       "trace [--tag T] [--actor N]" reads the debug-only Blood trace/decision ring buffer (`--clear` resets it)
-      "say \"MSG\" [--at x,y] [--arrow x1,y1,x2,y2] [--clear]"
-                                    draws a temporary callout box and optional arrow overlay in the running window
-      "record NAME" / "record-stop" records inputs and per-step Blood state into `.gdblood/takes/NAME/take.json` + `.play`
+      "say \"MSG\" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] [--clear]"
+                                    draws a callout box and optional arrow on a node target (`@N`, path, or text) or pixel coords
+      "pin \"NOTE\" [--at TARGET|x,y]"
+                                    drops a visual pin marker and saves a pin record + screenshot + Blood state into `.gdblood/pins/`
+                                    (interactively in a live window: press F9 or Ctrl+Shift+Click; read with `gdblood play pins`)
+      "record NAME [--shots]" / "record-stop"
+                                    records inputs and per-step Blood state (plus baseline PNGs with `--shots`) into `.gdblood/takes/NAME/`
     Do
       "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
                                     and says why the button did not fire, or that a player could not press it
@@ -98,7 +103,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -216,6 +221,13 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
     if left[0] == "run" { return run_scripts(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))? }
     if left[0] == "replay" { return replay_take(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))? }
+    if left.len() == 1 && (left[0] == "pins" || left[0].starts_with("pins ")) {
+        let pin_args = split_quoted(left[0])
+        return run_pins_command(workspace, is_json, pin_args.slice(1, pin_args.len()))?
+    }
+    if left[0] == "pins" && left.slice(1, left.len()).all({ w => w.starts_with("--") }) {
+        return run_pins_command(workspace, is_json, left.slice(1, left.len()))?
+    }
     let earlier = read_session(workspace.root, PLAYED)?
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
@@ -409,7 +421,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say" || verb == "pin"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 

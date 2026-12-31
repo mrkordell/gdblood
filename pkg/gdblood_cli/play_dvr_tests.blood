@@ -1,30 +1,39 @@
 namespace gdblood_cli
 
-test "format_dvr_command quotes say and record arguments cleanly" {
+test "format_dvr_command quotes say, record, and pin arguments cleanly" {
     assert format_dvr_command(["say", "look at this bug", "--at", "100,120", "--arrow", "100,120,300,200"]) == .Some("say \"look at this bug\" --at 100,120 --arrow 100,120,300,200")
+    assert format_dvr_command(["say", "check button", "--at", "@14", "--arrow", "Click me"]) == .Some("say \"check button\" --at @14 --arrow \"Click me\"")
     assert format_dvr_command(["say", "--clear"]) == .Some("say --clear")
     assert format_dvr_command(["record", "boss_take"]) == .Some("record boss_take")
+    assert format_dvr_command(["record", "boss_take", "--shots"]) == .Some("record boss_take --shots")
+    assert format_dvr_command(["pin", "Button text clips", "--at", "Click me"]) == .Some("pin \"Button text clips\" --at \"Click me\"")
     assert format_dvr_command(["say hello", "status"]) is .None
     assert format_dvr_command(["state", "Walker.steps"]) is .None
     assert format_dvr_command(["record-stop"]) is .None
 }
 
-test "check_command accepts DVR verbs and rejects incomplete invocations" {
+test "check_command accepts DVR and pin verbs and rejects incomplete invocations" {
     assert (try check_command("state")).is_ok()
     assert (try check_command("state Walker.steps")).is_ok()
     assert (try check_command("diff")).is_ok()
     assert (try check_command("diff --since start")).is_ok()
     assert (try check_command("diff --save checkpoint")).is_ok()
     assert (try check_command("record smoke")).is_ok()
+    assert (try check_command("record smoke --shots")).is_ok()
     assert (try check_command("record-stop")).is_ok()
     assert (try check_command("say \"check hud\" --at 10,20")).is_ok()
+    assert (try check_command("say \"check hud\" --at @14 --arrow Counter/ClickMe")).is_ok()
     assert (try check_command("say --clear")).is_ok()
+    assert (try check_command("pin \"hud overlap\" --at 40,60")).is_ok()
+    assert (try check_command("pins")).is_ok()
+    assert (try check_command("pins --clear")).is_ok()
     assert (try check_command("trace")).is_ok()
     assert (try check_command("trace --tag ai --actor 42")).is_ok()
     assert (try check_command("trace --clear")).is_ok()
 
     assert (try check_command("record")).is_err()
     assert (try check_command("say")).is_err()
+    assert (try check_command("pin")).is_err()
     assert (try check_command("replay smoke")).is_err()
 }
 
@@ -102,4 +111,110 @@ test "parse_take_json and diff_state_maps pinpoint exact divergences" {
     assert diffs[0].actual == "2"
     assert diffs[1].kind == "node_missing"
     assert diffs[1].node == "Walker"
+}
+
+test "read_replay_options parses --visual-threshold and rejects invalid values" {
+    let basic = read_replay_options(["my_take"])?
+    assert basic.target == "my_take" && !basic.show_diff && basic.visual_threshold == 0
+
+    let full = read_replay_options(["my_take", "--diff", "--visual-threshold", "12", "--max-fps", "30"])?
+    assert full.show_diff && full.visual_threshold == 12 && full.max_fps == .Some(30)
+
+    let eq = read_replay_options(["my_take", "--visual-threshold=4"])?
+    assert eq.visual_threshold == 4
+
+    assert (try read_replay_options(["my_take", "--visual-threshold"])).is_err()
+    assert (try read_replay_options(["my_take", "--visual-threshold", "256"])).is_err()
+    assert (try read_replay_options(["my_take", "--visual-threshold", "-1"])).is_err()
+    assert (try read_replay_options(["my_take", "--bogus"])).is_err()
+}
+
+test "parse_take_json reads visual shot checkpoints and detects has_shots" {
+    let with_shots = """
+    {
+      "version": 1,
+      "name": "hud_take",
+      "scene": "res://main.tscn",
+      "seed": 1,
+      "initial_state": {},
+      "steps": [
+        { "index": 0, "command": "press Start", "shot": "shots/step_000.png", "state": {} },
+        { "index": 1, "command": "step 2", "shot": "shots/step_001.png", "state": {} }
+      ]
+    }
+    """
+    let take = parse_take_json("takes/hud_take/take.json", with_shots)?
+    assert take.has_shots()
+    assert take.steps[0].shot == "shots/step_000.png"
+    assert take.steps[1].shot == "shots/step_001.png"
+
+    let no_shots = """
+    { "version": 1, "name": "logic_only", "steps": [{ "index": 0, "command": "step 1", "state": {} }] }
+    """
+    let plain = parse_take_json("takes/logic_only/take.json", no_shots)?
+    assert !plain.has_shots() && plain.steps[0].shot == ""
+}
+
+test "parse_visual_diff_json and ReplayResult.show report visual and combined divergences" {
+    let diff = parse_visual_diff_json("{\"same\":false,\"size_mismatch\":false,\"total_pixels\":10000,\"changed_pixels\":412,\"changed_percent\":4.12,\"max_channel_delta\":180,\"bbox\":{\"x\":10,\"y\":20,\"width\":120,\"height\":48}}")?
+    assert !diff.same && diff.changed_pixels == 412
+    assert diff.bbox is .Some(b) && b.x == 10 && b.y == 20 && b.width == 120 && b.height == 48
+
+    let visual_only = ReplayResult {
+        take: "hud_take"
+        is_matched: false
+        steps_total: 2
+        steps_replayed: 0
+        shots_checked: 1
+        diverged_step: .Some(1)
+        diverged_command: "press Click me"
+        visual_diverged_step: .Some(1)
+        visual_mismatch: .Some(VisualMismatch {
+            step: 1
+            command: "press Click me"
+            baseline_shot: "shots/step_000.png"
+            actual_shot: "actual.png"
+            diff_shot: "takes/hud_take/replay-diff-step-000.png"
+            changed_pixels: 412
+            total_pixels: 10000
+            changed_percent: 4.12
+            max_channel_delta: 180
+            bbox: .Some(DiffBbox { x: 10, y: 20, width: 120, height: 48 })
+        })
+    }
+    let shown = visual_only.show(true)
+    assert shown.contains("DIVERGED  hud_take at step 1")
+    assert shown.contains("visual divergence at step 1: 412/10000 px")
+    assert shown.contains("bbox=120x48+10+20")
+    assert shown.contains("replay-diff-step-000.png")
+
+    let matched = ReplayResult { take: "hud_take", is_matched: true, steps_total: 2, steps_replayed: 2, shots_checked: 2 }
+    assert matched.show(false).contains("MATCH  hud_take (2/2 steps verified, 2 visual checkpoints)")
+}
+
+test "run_pins_command lists and clears .gdblood/pins offline" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-pins-test-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let pins_dir = std.path.join(root, ".gdblood/pins")
+        std.sys.Fs.make_dir_all(pins_dir)?
+        let sample = "{\n  \"id\": \"pin_1000_001\",\n  \"timestamp_ms\": 1000,\n  \"screen_pos\": {\n    \"x\": 120,\n    \"y\": 80\n  },\n  \"node_path\": \"Counter/ClickMe\",\n  \"node_type\": \"Button\",\n  \"node_text\": \"Click me\",\n  \"handle\": \"@3\",\n  \"rect\": [60, 60, 120, 40],\n  \"note\": \"Label \\\"clips\\\" here\",\n  \"shot_path\": \".gdblood/pins/pin_1000_001.png\",\n  \"state_snapshot\": {\n    \"Counter\": {\n      \"clicks\": 1\n    }\n  }\n}\n"
+        let compact = compact_json_line(sample)
+        assert !compact.contains("\n") && compact.contains("\"note\":\"Label \\\"clips\\\" here\"")
+        write_file(std.path.join(pins_dir, "pin_1000_001.json"), sample)?
+        write_file(std.path.join(pins_dir, "pin_1000_001.png"), "fake-png")?
+
+        let ws = GameWorkspace { root: root.clone() }
+        let code_list = run_pins_command(ws, true, [])?
+        assert code_list == 0
+        assert exists(std.path.join(pins_dir, "pin_1000_001.json"))
+
+        let code_clear = run_pins_command(ws, true, ["--clear"])?
+        assert code_clear == 0
+        assert !exists(std.path.join(pins_dir, "pin_1000_001.json"))
+        assert !exists(std.path.join(pins_dir, "pin_1000_001.png"))
+        let bad: Option<u8> = try run_pins_command(ws, false, ["--unknown"])
+        assert bad is .None
+    }
 }
