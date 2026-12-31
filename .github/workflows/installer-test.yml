@@ -1,0 +1,224 @@
+name: Installer E2E
+
+# End-to-end verification of the one-step Windows (PowerShell 5.1 & 7) and macOS (POSIX sh)
+# toolchain installers, including AST parsing, `irm | iex` execution, idempotent re-runs,
+# and a clean local native build of `starter/my_game` with zero prebuilt binaries.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/install.*"
+      - ".github/workflows/installer-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-installer:
+    name: Windows Installer (PS 5.1 + PS 7)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: AST-parse all scripts/**/*.ps1 under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -Path 'scripts' -Recurse -Filter '*.ps1' | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'No .ps1 files found under scripts/' }
+          $failed = $false
+          foreach ($f in $files) {
+              $tokens = $null
+              $errs = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errs)
+              if ($errs -and $errs.Count -gt 0) {
+                  $failed = $true
+                  foreach ($e in $errs) {
+                      Write-Error "$($f.FullName):$($e.Extent.StartLineNumber):$($e.Extent.StartColumnNumber): $($e.Message)"
+                  }
+              }
+          }
+          if ($failed) { exit 1 }
+          Write-Host "PS 5.1 AST parse passed for $($files.Count) PowerShell scripts."
+
+      - name: AST-parse all scripts/**/*.ps1 under PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -Path 'scripts' -Recurse -Filter '*.ps1' | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'No .ps1 files found under scripts/' }
+          $failed = $false
+          foreach ($f in $files) {
+              $tokens = $null
+              $errs = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errs)
+              if ($errs -and $errs.Count -gt 0) {
+                  $failed = $true
+                  foreach ($e in $errs) {
+                      Write-Error "$($f.FullName):$($e.Extent.StartLineNumber):$($e.Extent.StartColumnNumber): $($e.Message)"
+                  }
+              }
+          }
+          if ($failed) { exit 1 }
+          Write-Host "PS 7 AST parse passed for $($files.Count) PowerShell scripts."
+
+      - name: Run install.ps1 via Invoke-Expression (irm | iex path) in PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
+          if (Test-Path -LiteralPath $tools) { Remove-Item -LiteralPath $tools -Recurse -Force }
+          $env:GDBLOOD_TOOLS = $tools
+          $env:GDBLOOD_VERSION = 'v0.3.0'
+          $env:GDBLOOD_NO_PATH = '1'
+
+          $scriptText = Get-Content -LiteralPath 'scripts/install.ps1' -Raw
+          Invoke-Expression $scriptText
+
+          # Verify irm | iex scope isolation did not leak internal helpers.
+          if (Get-Command 'Write-Info' -CommandType Function -ErrorAction SilentlyContinue) {
+              throw 'install.ps1 leaked helper function Write-Info into caller scope'
+          }
+
+          $gdbloodExe = Join-Path $tools 'gdblood.exe'
+          $bloodExe = if (Test-Path -LiteralPath (Join-Path $tools 'blood\bin\blood.exe')) {
+              Join-Path $tools 'blood\bin\blood.exe'
+          } else {
+              Join-Path $tools 'blood\blood.exe'
+          }
+          $clangExe = Join-Path $tools 'llvm-mingw\bin\clang.exe'
+
+          foreach ($req in @($gdbloodExe, $bloodExe, $clangExe, (Join-Path $tools 'gdblood-clang.exe'))) {
+              if (-not (Test-Path -LiteralPath $req)) { throw "Missing expected installed file: $req" }
+          }
+
+          $gdVer = (& $gdbloodExe --version)
+          if ($LASTEXITCODE -ne 0) { throw "gdblood.exe --version failed (exit $LASTEXITCODE)" }
+          Write-Host "gdblood: $gdVer"
+
+          $bVer = ((& $bloodExe --version) -join ' ')
+          if ($LASTEXITCODE -ne 0 -or ($bVer -notmatch '0\.0\.28')) {
+              throw "Expected Blood 0.0.28, got: $bVer (exit $LASTEXITCODE)"
+          }
+          Write-Host "blood: $bVer"
+
+      - name: Build fresh starter/my_game natively using only installed gdblood.exe
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
+          $gameDir = Join-Path $env:RUNNER_TEMP 'starter-win-e2e'
+          if (Test-Path -LiteralPath $gameDir) { Remove-Item -LiteralPath $gameDir -Recurse -Force }
+          Copy-Item -LiteralPath 'starter' -Destination $gameDir -Recurse -Force
+
+          # Ensure zero prebuilt DLLs and zero Visual Studio env leakage.
+          $binDir = Join-Path $gameDir 'godot\bin'
+          if (Test-Path -LiteralPath $binDir) { Remove-Item -LiteralPath $binDir -Recurse -Force }
+          foreach ($v in @('BLOOD', 'BLOOD_CC', 'GDBLOOD_LLVM_MINGW', 'VSINSTALLDIR', 'VCToolsInstallDir', 'WindowsSdkDir', 'INCLUDE', 'LIB')) {
+              Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $env:GDBLOOD_TOOLS = $tools
+
+          $gdbloodExe = Join-Path $tools 'gdblood.exe'
+          & $gdbloodExe --gdblood $PWD.Path --in $gameDir build
+          if ($LASTEXITCODE -ne 0) { throw "gdblood.exe build failed (exit $LASTEXITCODE)" }
+
+          $dll = Join-Path $gameDir 'godot\bin\my_game.debug.dll'
+          $stamp = "$dll.made-from"
+          if (-not (Test-Path -LiteralPath $dll) -or (Get-Item -LiteralPath $dll).Length -le 0) {
+              throw "Expected non-empty built DLL at $dll"
+          }
+          if (-not (Test-Path -LiteralPath $stamp) -or -not (Get-Content -LiteralPath $stamp -Raw).Trim()) {
+              throw "Expected non-empty .made-from hash at $stamp"
+          }
+          Write-Host "Built $dll ($((Get-Item -LiteralPath $dll).Length) bytes) with .made-from hash."
+
+      - name: Verify idempotent re-run under PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
+          $global:LASTEXITCODE = 0
+          & ./scripts/install.ps1 -Version 'v0.3.0' -ToolsDir $tools -NoPath
+          if ($LASTEXITCODE -ne 0) { throw "PS 7 idempotent re-run failed (exit $LASTEXITCODE)" }
+
+          $gdbloodExe = Join-Path $tools 'gdblood.exe'
+          $bloodExe = if (Test-Path -LiteralPath (Join-Path $tools 'blood\bin\blood.exe')) {
+              Join-Path $tools 'blood\bin\blood.exe'
+          } else {
+              Join-Path $tools 'blood\blood.exe'
+          }
+          & $gdbloodExe --version
+          if ($LASTEXITCODE -ne 0) { throw "gdblood.exe --version failed after re-run" }
+          $bVer = ((& $bloodExe --version) -join ' ')
+          if ($LASTEXITCODE -ne 0 -or ($bVer -notmatch '0\.0\.28')) {
+              throw "Expected Blood 0.0.28 after re-run, got: $bVer"
+          }
+
+  macos-installer:
+    name: macOS Installer (arm64, POSIX sh)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Syntax-check scripts/install.sh
+        run: sh -n scripts/install.sh
+
+      - name: Install v0.3.0 into isolated HOME and verify binaries
+        run: |
+          set -eu
+          FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
+          rm -rf "$FAKE_HOME"
+          mkdir -p "$FAKE_HOME"
+
+          unset GDBLOOD_TOOLS GDBLOOD_BIN_DIR GDBLOOD_VERSION BLOOD BLOOD_CC XDG_DATA_HOME
+          export HOME="$FAKE_HOME"
+
+          sh scripts/install.sh --version v0.3.0
+
+          CACHE_GDBLOOD="$FAKE_HOME/Library/Caches/gdblood/tools/gdblood"
+          BIN_BLOOD="$FAKE_HOME/.local/bin/blood"
+
+          test -x "$CACHE_GDBLOOD"
+          test -x "$BIN_BLOOD"
+
+          "$CACHE_GDBLOOD" --version
+          BLOOD_VER="$("$BIN_BLOOD" --version)"
+          echo "blood: $BLOOD_VER"
+          echo "$BLOOD_VER" | grep -q '0\.0\.28'
+
+          # Verify idempotent re-run into the same isolated HOME.
+          sh scripts/install.sh --version v0.3.0
+
+      - name: Build fresh starter/my_game natively with installed gdblood and Apple Clang
+        run: |
+          set -eu
+          FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
+          GAME_DIR="$RUNNER_TEMP/starter-macos-e2e"
+          rm -rf "$GAME_DIR"
+          cp -R starter "$GAME_DIR"
+          rm -rf "$GAME_DIR/godot/bin"
+
+          unset BLOOD BLOOD_CC XDG_DATA_HOME
+          export HOME="$FAKE_HOME"
+          export GDBLOOD_TOOLS="$FAKE_HOME/Library/Caches/gdblood/tools"
+
+          "$GDBLOOD_TOOLS/gdblood" --gdblood "$PWD" --in "$GAME_DIR" build
+
+          DYLIB="$GAME_DIR/godot/bin/libmy_game.debug.dylib"
+          STAMP="$DYLIB.made-from"
+          test -s "$DYLIB"
+          test -s "$STAMP"
+          file "$DYLIB" | grep -qi 'arm64'
+          echo "Built $DYLIB ($(wc -c < "$DYLIB" | tr -d ' ') bytes) with .made-from hash."

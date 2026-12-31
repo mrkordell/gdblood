@@ -18,6 +18,7 @@ Enforces structural rules shared across local development and CI:
  10. While the box with a state is open, the runtime calls nothing in C that may allocate or let go of an object.
  11. All Blood toolchain version and SHA-256 pin files match `.github/toolchain.env` and `.github/workflows/release.yml`.
  12. Every `@export` and `extern service` C symbol in every package is admitted by its `package.blood` `ffi.symbols` (Blood 0.0.29 `pkg_symbols_gate`).
+ 13. Every PowerShell script under `scripts/` passes static syntax hygiene (no unbraced `$var:` in double-quoted strings, pure ASCII `scripts/install.ps1`) and PowerShell AST parsing when `pwsh` is on PATH.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ import hashlib
 import json
 import re
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -527,6 +529,142 @@ def check_ffi_symbols_declared(errors: list[str]) -> None:
         )
 
 
+VALID_PS_SCOPES = {
+    "env",
+    "script",
+    "global",
+    "local",
+    "private",
+    "using",
+    "variable",
+    "function",
+    "alias",
+}
+
+
+def _scan_ps_unbraced_colon_vars(text: str) -> list[tuple[int, str]]:
+    """Finds invalid unbraced `$ident:` inside PowerShell double-quoted strings and `@"..."@` here-strings."""
+    bad: list[tuple[int, str]] = []
+    var_colon_re = re.compile(r"(?<!`)\$([A-Za-z_][A-Za-z0-9_]*):")
+    in_dq_here = False
+    in_sq_here = False
+
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if in_dq_here:
+            if line.startswith('"@'):
+                in_dq_here = False
+                continue
+            for m in var_colon_re.finditer(line):
+                if m.group(1).lower() not in VALID_PS_SCOPES:
+                    bad.append((lineno, m.group(1)))
+            continue
+        if in_sq_here:
+            if line.startswith("'@"):
+                in_sq_here = False
+            continue
+
+        in_dq = False
+        in_sq = False
+        i = 0
+        n = len(line)
+        buf: list[str] = []
+        dq_chunks: list[str] = []
+        while i < n:
+            ch = line[i]
+            if not in_dq and not in_sq:
+                if ch == "#":
+                    break
+                if ch == "@" and i + 1 < n and line[i + 1] == '"' and line[i + 2 :].strip() == "":
+                    in_dq_here = True
+                    break
+                if ch == "@" and i + 1 < n and line[i + 1] == "'" and line[i + 2 :].strip() == "":
+                    in_sq_here = True
+                    break
+                if ch == "'":
+                    in_sq = True
+                elif ch == '"':
+                    in_dq = True
+                    buf = []
+            elif in_sq:
+                if ch == "'":
+                    if i + 1 < n and line[i + 1] == "'":
+                        i += 1
+                    else:
+                        in_sq = False
+            elif in_dq:
+                if ch == "`" and i + 1 < n:
+                    i += 1
+                elif ch == '"':
+                    if i + 1 < n and line[i + 1] == '"':
+                        i += 1
+                    else:
+                        in_dq = False
+                        dq_chunks.append("".join(buf))
+                else:
+                    buf.append(ch)
+            i += 1
+
+        if in_dq:
+            dq_chunks.append("".join(buf))
+        for chunk in dq_chunks:
+            for m in var_colon_re.finditer(chunk):
+                if m.group(1).lower() not in VALID_PS_SCOPES:
+                    bad.append((lineno, m.group(1)))
+    return bad
+
+
+def check_powershell_scripts(errors: list[str]) -> None:
+    """Checks PowerShell scripts under scripts/ for parser hazards, ASCII hygiene, and AST validity."""
+    ps1_files = sorted((ROOT / "scripts").rglob("*.ps1"))
+    if not ps1_files:
+        errors.append("no PowerShell scripts found under scripts/")
+        return
+
+    install_ps1 = ROOT / "scripts/install.ps1"
+    if install_ps1.is_file():
+        raw = install_ps1.read_bytes()
+        for lineno, line in enumerate(raw.splitlines(), 1):
+            if any(b > 127 for b in line):
+                errors.append(
+                    f"scripts/install.ps1:{lineno}: contains non-ASCII byte (Windows PowerShell 5.1 requires ASCII-only)"
+                )
+                break
+
+    for path in ps1_files:
+        rel = path.relative_to(ROOT)
+        text = path.read_text(encoding="utf-8")
+        for lineno, name in _scan_ps_unbraced_colon_vars(text):
+            errors.append(
+                f"{rel}:{lineno}: invalid unbraced `${name}:` inside double-quoted PowerShell string "
+                f"(use `${{{name}}}:`)"
+            )
+
+    pwsh = shutil.which("pwsh")
+    if pwsh:
+        ps_cmd = (
+            "$errs = $null; $toks = $null; $failed = $false; "
+            "foreach ($p in $args) { "
+            "  $null = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$toks, [ref]$errs); "
+            "  if ($errs -and $errs.Count -gt 0) { "
+            "    $failed = $true; "
+            "    foreach ($e in $errs) { "
+            "      [Console]::Error.WriteLine(\"$($p):$($e.Extent.StartLineNumber):$($e.Extent.StartColumnNumber): $($e.Message)\") "
+            "    } "
+            "  } "
+            "}; "
+            "if ($failed) { exit 1 }"
+        )
+        res = subprocess.run(
+            [pwsh, "-NoProfile", "-Command", ps_cmd, "--", *(str(p) for p in ps1_files)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            for line in (res.stderr.strip() or res.stdout.strip()).splitlines():
+                errors.append(f"pwsh AST parse error: {line}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_files(errors)
@@ -537,6 +675,7 @@ def main() -> int:
     check_extensions_are_blood_only(errors)
     check_blood_toolchain_pins(errors)
     check_ffi_symbols_declared(errors)
+    check_powershell_scripts(errors)
     dumps = load_godot_dumps(errors)
     check_built_for_minimum(errors, dumps)
     if MINIMUM_GODOT in dumps:
