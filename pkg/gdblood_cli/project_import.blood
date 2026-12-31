@@ -39,18 +39,23 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_
         let earlier = waits.len()
         let output = run_godot(root, quiet_godot(root, find_godot_for(required_godot)?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import", mut waits)?
         let still = missing_imports(root, project)?
+        let ended = if given_up(waits[earlier..waits.len()]) is .Some(_) { "The launcher in GODOT gave up" } else { "Godot ended" }
+        let last = last_lines("${output.stdout}\n${output.stderr}", 8)
+        let said = if last == "" { "" } else { ", and said last:\n$last" }
+        // A Godot that crashed or exited non-zero did not finish importing, even if files appeared before it ended.
+        if !(output.status is .Code { code: 0 }) {
+            let detail = if still.is_empty() {
+                "all expected import files appeared, but Godot did not exit cleanly"
+            } else {
+                "${still[0].made} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}"
+            }
+            fail Stopped { reason: "Godot did not finish importing the project: $detail. $ended ${how_it_ended(output.status)}$said" }
+        }
         if still.is_empty() {
             forget(left)?
             return
         }
-        let ended = if given_up(waits[earlier..waits.len()]) is .Some(_) { "The launcher in GODOT gave up" } else { "Godot ended" }
-        let last = last_lines("${output.stdout}\n${output.stderr}", 8)
-        let said = if last == "" { "" } else { ", and said last:\n$last" }
         let missing_text = "${still[0].made} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}"
-        // A Godot that crashed or exited non-zero did not finish importing.
-        if !(output.status is .Code { code: 0 }) {
-            fail Stopped { reason: "Godot did not finish importing the project: $missing_text. $ended ${how_it_ended(output.status)}$said" }
-        }
         write_file(left, tried(root, still))?
         tell("gdblood: warning: after the import $missing_text. $ended ${how_it_ended(output.status)}$said")
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }

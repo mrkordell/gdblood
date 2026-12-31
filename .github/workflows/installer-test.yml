@@ -6,13 +6,23 @@ name: Installer E2E
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to install (defaults to v0.4.0)"
+        type: string
+        required: false
+        default: ""
   pull_request:
     paths:
       - "scripts/install.*"
+      - "scripts/make_big_game.py"
       - ".github/workflows/installer-test.yml"
 
 permissions:
   contents: read
+
+env:
+  INSTALL_TEST_VERSION: ${{ inputs.version || 'v0.4.0' }}
 
 concurrency:
   group: installer-test-${{ github.ref }}
@@ -77,7 +87,7 @@ jobs:
           $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
           if (Test-Path -LiteralPath $tools) { Remove-Item -LiteralPath $tools -Recurse -Force }
           $env:GDBLOOD_TOOLS = $tools
-          $env:GDBLOOD_VERSION = 'v0.3.0'
+          $env:GDBLOOD_VERSION = $env:INSTALL_TEST_VERSION
           $env:GDBLOOD_NO_PATH = '1'
 
           $scriptText = Get-Content -LiteralPath 'scripts/install.ps1' -Raw
@@ -141,13 +151,83 @@ jobs:
           }
           Write-Host "Built $dll ($((Get-Item -LiteralPath $dll).Length) bytes) with .made-from hash."
 
+      - name: Build 5-package multi-class game (cold + warm incremental) and verify DLL hygiene
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
+          $scaleDir = Join-Path $env:RUNNER_TEMP 'scale_game'
+          if (Test-Path -LiteralPath $scaleDir) { Remove-Item -LiteralPath $scaleDir -Recurse -Force }
+
+          foreach ($v in @('BLOOD', 'BLOOD_CC', 'GDBLOOD_LLVM_MINGW', 'VSINSTALLDIR', 'VCToolsInstallDir', 'WindowsSdkDir', 'INCLUDE', 'LIB')) {
+              Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $env:GDBLOOD_TOOLS = $tools
+
+          $gdbloodExe = Join-Path $tools 'gdblood.exe'
+          $readobj = Join-Path $tools 'llvm-mingw\bin\llvm-readobj.exe'
+
+          & $gdbloodExe --gdblood $PWD.Path new $scaleDir
+          if ($LASTEXITCODE -ne 0) { throw "gdblood.exe new failed (exit $LASTEXITCODE)" }
+
+          & python scripts/make_big_game.py $scaleDir --units 12 --screens 6 --unit-packages 2 --acts 2 --marks 4 --methods 24 --leagues 3
+          if ($LASTEXITCODE -ne 0) { throw "make_big_game.py failed (exit $LASTEXITCODE)" }
+
+          $swCold = [Diagnostics.Stopwatch]::StartNew()
+          & $gdbloodExe --gdblood $PWD.Path --in $scaleDir build
+          $swCold.Stop()
+          if ($LASTEXITCODE -ne 0) { throw "5-package cold build failed (exit $LASTEXITCODE)" }
+
+          $dll = Join-Path $scaleDir 'godot\bin\scale_game.debug.dll'
+          $stamp = "$dll.made-from"
+          if (-not (Test-Path -LiteralPath $dll) -or (Get-Item -LiteralPath $dll).Length -le 0) {
+              throw "Expected non-empty built DLL at $dll"
+          }
+          $hash1 = (Get-Content -LiteralPath $stamp -Raw).Trim()
+          if (-not $hash1) { throw "Expected non-empty .made-from hash at $stamp" }
+
+          $exports = (& $readobj --coff-exports $dll) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "llvm-readobj --coff-exports failed (exit $LASTEXITCODE)" }
+          if ($exports -notmatch 'Name:\s+gdblood_library_init\b') {
+              throw "$dll does not export gdblood_library_init"
+          }
+          $imports = (& $readobj --coff-imports $dll) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "llvm-readobj --coff-imports failed (exit $LASTEXITCODE)" }
+          if ($imports -match 'VCRUNTIME140|MSVCP140') {
+              throw "$dll unexpectedly imports Visual C++ runtime DLLs"
+          }
+
+          $unit0 = Join-Path $scaleDir 'units0\unit0.blood'
+          [IO.File]::AppendAllText($unit0, "`n/// @method`npub fn Unit0.one_more(me: Unit0) -> i64 needs { gdblood.Godot } { me.score() + 1 }`n", [Text.UTF8Encoding]::new($false))
+
+          $swWarm = [Diagnostics.Stopwatch]::StartNew()
+          & $gdbloodExe --gdblood $PWD.Path --in $scaleDir build
+          $swWarm.Stop()
+          if ($LASTEXITCODE -ne 0) { throw "5-package warm incremental build failed (exit $LASTEXITCODE)" }
+
+          $hash2 = (Get-Content -LiteralPath $stamp -Raw).Trim()
+          if (-not $hash2 -or $hash2 -eq $hash1) {
+              throw "Expected .made-from hash to change after 1-line edit ($hash1 -> $hash2)"
+          }
+          $exports2 = (& $readobj --coff-exports $dll) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "llvm-readobj --coff-exports failed after warm rebuild (exit $LASTEXITCODE)" }
+          if ($exports2 -notmatch 'Name:\s+gdblood_library_init\b') {
+              throw "$dll lost gdblood_library_init after warm rebuild"
+          }
+          $imports2 = (& $readobj --coff-imports $dll) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "llvm-readobj --coff-imports failed after warm rebuild (exit $LASTEXITCODE)" }
+          if ($imports2 -match 'VCRUNTIME140|MSVCP140') {
+              throw "$dll unexpectedly imports Visual C++ runtime DLLs after warm rebuild"
+          }
+          Write-Host ("Built 5-package scale_game DLL ({0} bytes): cold={1:F1}s, warm={2:F1}s" -f (Get-Item -LiteralPath $dll).Length, $swCold.Elapsed.TotalSeconds, $swWarm.Elapsed.TotalSeconds)
+
       - name: Verify idempotent re-run under PowerShell 7
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
           $global:LASTEXITCODE = 0
-          & ./scripts/install.ps1 -Version 'v0.3.0' -ToolsDir $tools -NoPath
+          & ./scripts/install.ps1 -Version $env:INSTALL_TEST_VERSION -ToolsDir $tools -NoPath
           if ($LASTEXITCODE -ne 0) { throw "PS 7 idempotent re-run failed (exit $LASTEXITCODE)" }
 
           $gdbloodExe = Join-Path $tools 'gdblood.exe'
@@ -175,7 +255,7 @@ jobs:
       - name: Syntax-check scripts/install.sh
         run: sh -n scripts/install.sh
 
-      - name: Install v0.3.0 into isolated HOME and verify binaries
+      - name: Install release into isolated HOME and verify binaries
         run: |
           set -eu
           FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
@@ -185,7 +265,7 @@ jobs:
           unset GDBLOOD_TOOLS GDBLOOD_BIN_DIR GDBLOOD_VERSION BLOOD BLOOD_CC XDG_DATA_HOME
           export HOME="$FAKE_HOME"
 
-          sh scripts/install.sh --version v0.3.0
+          sh scripts/install.sh --version "$INSTALL_TEST_VERSION"
 
           CACHE_GDBLOOD="$FAKE_HOME/Library/Caches/gdblood/tools/gdblood"
           BIN_BLOOD="$FAKE_HOME/.local/bin/blood"
@@ -199,7 +279,7 @@ jobs:
           echo "$BLOOD_VER" | grep -q '0\.0\.28'
 
           # Verify idempotent re-run into the same isolated HOME.
-          sh scripts/install.sh --version v0.3.0
+          sh scripts/install.sh --version "$INSTALL_TEST_VERSION"
 
       - name: Build fresh starter/my_game natively with installed gdblood and Apple Clang
         run: |
@@ -222,3 +302,56 @@ jobs:
           test -s "$STAMP"
           file "$DYLIB" | grep -qi 'arm64'
           echo "Built $DYLIB ($(wc -c < "$DYLIB" | tr -d ' ') bytes) with .made-from hash."
+
+      - name: Build 5-package multi-class game (cold + warm incremental) and verify dylib hygiene
+        run: |
+          set -eu
+          FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
+          SCALE_DIR="$RUNNER_TEMP/scale_game"
+          rm -rf "$SCALE_DIR"
+
+          unset BLOOD BLOOD_CC XDG_DATA_HOME
+          export HOME="$FAKE_HOME"
+          export GDBLOOD_TOOLS="$FAKE_HOME/Library/Caches/gdblood/tools"
+
+          "$GDBLOOD_TOOLS/gdblood" --gdblood "$PWD" new "$SCALE_DIR"
+          python3 scripts/make_big_game.py "$SCALE_DIR" --units 12 --screens 6 --unit-packages 2 --acts 2 --marks 4 --methods 24 --leagues 3
+
+          t0="$(python3 -c 'import time; print(time.monotonic())')"
+          "$GDBLOOD_TOOLS/gdblood" --gdblood "$PWD" --in "$SCALE_DIR" build
+          cold_s="$(python3 -c "import time; print(f'{time.monotonic() - $t0:.1f}')")"
+
+          DYLIB="$SCALE_DIR/godot/bin/libscale_game.debug.dylib"
+          STAMP="$DYLIB.made-from"
+          test -s "$DYLIB"
+          test -s "$STAMP"
+          HASH1="$(tr -d '[:space:]' < "$STAMP")"
+          test -n "$HASH1"
+
+          lipo -archs "$DYLIB" | grep -qw 'arm64'
+          codesign --verify --strict "$DYLIB"
+          nm -gU "$DYLIB" | grep -qw '_gdblood_library_init'
+          deps="$(otool -L "$DYLIB")"
+          if echo "$deps" | grep -qE '/opt/homebrew|/usr/local'; then
+            echo "$DYLIB unexpectedly links against Homebrew or /usr/local" >&2
+            printf '%s\n' "$deps" >&2
+            exit 1
+          fi
+
+          printf '\n/// @method\npub fn Unit0.one_more(me: Unit0) -> i64 needs { gdblood.Godot } { me.score() + 1 }\n' >> "$SCALE_DIR/units0/unit0.blood"
+
+          t1="$(python3 -c 'import time; print(time.monotonic())')"
+          "$GDBLOOD_TOOLS/gdblood" --gdblood "$PWD" --in "$SCALE_DIR" build
+          warm_s="$(python3 -c "import time; print(f'{time.monotonic() - $t1:.1f}')")"
+
+          HASH2="$(tr -d '[:space:]' < "$STAMP")"
+          test -n "$HASH2"
+          test "$HASH1" != "$HASH2"
+          nm -gU "$DYLIB" | grep -qw '_gdblood_library_init'
+          deps2="$(otool -L "$DYLIB")"
+          if echo "$deps2" | grep -qE '/opt/homebrew|/usr/local'; then
+            echo "$DYLIB unexpectedly links against Homebrew or /usr/local after warm rebuild" >&2
+            printf '%s\n' "$deps2" >&2
+            exit 1
+          fi
+          echo "Built 5-package scale_game dylib ($(wc -c < "$DYLIB" | tr -d ' ') bytes): cold=${cold_s}s, warm=${warm_s}s"

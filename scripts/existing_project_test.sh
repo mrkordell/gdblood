@@ -257,6 +257,34 @@ if grep -q "ready\." "$folder/log"; then
   fail "\`setup\` said ready after Godot exited non-zero: $(cat "$folder/log")"
 fi
 [[ ! -e .gdblood/left-by-import-client ]] || fail "failed import wrote left-by-import"
+# Even if Godot wrote every expected import file before crashing on shutdown, setup must fail honestly.
+cat >"$folder/godot_crash_after_write" <<'END'
+#!/usr/bin/env bash
+case " $* " in
+  *" --version "*) echo "4.7.2.stable" ;;
+  *" --import "*)
+    proj=""
+    while (($# > 0)); do
+      if [[ "$1" == "--path" ]]; then proj="$2"; shift 2; else shift; fi
+    done
+    mkdir -p "$proj/.godot"
+    echo '&"Crop"' >"$proj/.godot/global_script_class_cache.cfg"
+    printf '[remap]\nimporter="keep"\n' >"$proj/fields/corn.svg.import"
+    echo "segfault during import shutdown" >&2
+    kill -11 $$
+    ;;
+esac
+END
+chmod +x "$folder/godot_crash_after_write"
+if GODOT="$folder/godot_crash_after_write" gdblood/gdblood setup >"$folder/log" 2>&1; then
+  fail "\`setup\` succeeded after Godot crashed post-write during import"
+fi
+if grep -q "ready\." "$folder/log"; then
+  fail "\`setup\` said ready after Godot crashed post-write during import: $(cat "$folder/log")"
+fi
+grep -q "signal 11" "$folder/log" || fail "\`setup\` did not report signal 11 after post-write crash: $(cat "$folder/log")"
+[[ ! -e .gdblood/left-by-import-client ]] || fail "post-write crashed import wrote left-by-import"
+rm -rf client/.godot client/fields/corn.svg.import
 
 echo "Rules without a game, and later in one"
 "$ROOT/gdblood" new --rules "$folder/yields"

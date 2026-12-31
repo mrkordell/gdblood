@@ -348,10 +348,11 @@ def write_package(game: pathlib.Path, name: str, uses: list[str], files: dict[st
     deps = "".join(f'        Dep {{ name: "{used}" }}\n' for used in uses)
     if not (folder / "package.blood").exists():
         (folder / "package.blood").write_text(
-            f'Package {{\n    name: "{name}"\n    deps: [\n        Dep {{ {binding} }}\n{deps}    ]\n}}\n'
+            f'Package {{\n    name: "{name}"\n    deps: [\n        Dep {{ {binding} }}\n{deps}    ]\n}}\n',
+            encoding="utf-8",
         )
     for file_name, text in files.items():
-        (folder / file_name).write_text(text)
+        (folder / file_name).write_text(text, encoding="utf-8")
 
 
 def main() -> None:
@@ -366,7 +367,7 @@ def main() -> None:
     parser.add_argument("--leagues", type=int, default=10)
     options = parser.parse_args()
     game: pathlib.Path = options.game
-    own = next(path.parent for path in game.glob("*/package.blood") if "ffi: Ffi" in path.read_text())
+    own = next(path.parent for path in game.glob("*/package.blood") if "ffi: Ffi" in path.read_text(encoding="utf-8"))
     # What follows deletes the code of the game, so it has to be a new one or one of ours.
     note = game / ".big_game"
     if not note.exists() and ({file.name for file in own.glob("*.blood")} != {"main.blood", "package.blood"} or (game / "model").exists()):
@@ -390,16 +391,16 @@ def main() -> None:
 
     added = ["model", *packages, "screens"]
     manifest = own / "package.blood"
-    text = manifest.read_text()
+    text = manifest.read_text(encoding="utf-8")
     if '"screens"' not in text:
         deps = "".join(f'        Dep {{ name: "{name}" }}\n' for name in added)
-        manifest.write_text(text.replace("    deps: [\n", f"    deps: [\n{deps}", 1))
+        manifest.write_text(text.replace("    deps: [\n", f"    deps: [\n{deps}", 1), encoding="utf-8")
         workspace = game / "workspace.blood"
         members = "".join(f'        "{name}"\n' for name in added)
-        workspace.write_text(workspace.read_text().replace(f'        "{own.name}"\n', f'{members}        "{own.name}"\n', 1))
+        workspace.write_text(workspace.read_text(encoding="utf-8").replace(f'        "{own.name}"\n', f'{members}        "{own.name}"\n', 1), encoding="utf-8")
     # The first scene had a class of the new game that is gone now.
-    (game / "godot/main.tscn").write_text('[gd_scene format=3]\n\n[node name="World" type="World"]\n')
-    (game / "godot/check_big_game.gd").write_text(check(options.units, options.acts, options.marks, options.screens, options.methods, options.leagues))
+    (game / "godot/main.tscn").write_text('[gd_scene format=3]\n\n[node name="World" type="World"]\n', encoding="utf-8")
+    (game / "godot/check_big_game.gd").write_text(check(options.units, options.acts, options.marks, options.screens, options.methods, options.leagues), encoding="utf-8")
 
 
 if __name__ == "__main__":
