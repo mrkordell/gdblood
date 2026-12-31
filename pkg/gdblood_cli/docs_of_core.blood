@@ -6,14 +6,14 @@ namespace gdblood_cli
 priv const CORE_WORDS: Vec<str> = ["service", "layer", "bundle", "trait"]
 
 /// `gdblood.Progress`, `gdblood.Progress.Quiet`, `gdblood.Progress.step` or `gdblood.Class`, with or without `gdblood.`.
-priv fn describe_core(gdblood: str, asked: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+priv fn describe_core(gdblood: str, asked: str, generated_dir: str = "") -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
     let is_of_state = asked.starts_with("$STATE_PACKAGE.")
-    if !is_of_state { if describe_core_of(gdblood, "gdblood", without_prefix(asked))? is .Some(answer) { return .Some(answer) } }
+    if !is_of_state { if describe_core_of(gdblood, "gdblood", without_prefix(asked), generated_dir)? is .Some(answer) { return .Some(answer) } }
     if asked.starts_with("gdblood.") { return .None }
-    describe_core_of(gdblood, STATE_PACKAGE, if is_of_state { asked[STATE_PACKAGE.len() + 1..asked.len()].clone() } else { asked.clone() })?
+    describe_core_of(gdblood, STATE_PACKAGE, if is_of_state { asked[STATE_PACKAGE.len() + 1..asked.len()].clone() } else { asked.clone() }, generated_dir)?
 }
 
-priv fn describe_core_of(gdblood: str, of: str, asked: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+priv fn describe_core_of(gdblood: str, of: str, asked: str, generated_dir: str = "") -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
     let name = asked.replace("()", "")
     let package = std.path.join(gdblood, "pkg/$of")
     let paths: Vec<str> = []
@@ -22,7 +22,8 @@ priv fn describe_core_of(gdblood: str, of: str, asked: str) -> Option<DocsAnswer
     }
     // `IsNode` stands beside its class.
     if name.starts_with("Is") && of == "gdblood" {
-        let of_class = std.path.join(package, "generated/classes/${name[2..name.len()].lower()}.blood")
+        let classes = if generated_dir == "" { std.path.join(package, "generated/classes") } else { std.path.join(generated_dir, "classes") }
+        let of_class = std.path.join(classes, "${name[2..name.len()].lower()}.blood")
         if exists(of_class) { paths.push(of_class) }
     }
     for path in paths {

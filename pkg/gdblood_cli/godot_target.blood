@@ -260,20 +260,26 @@ priv fn codegen_stamp(gdblood: str, version: str) -> str needs { std.sys.Fs } fa
     hex_of(sum.finish())
 }
 
+/// Environment for invoking `gdblood_codegen.main`: inherits `blood_environment()` (so Windows `GDBLOOD_TOOLS` gets
+/// `BLOOD_CC=gdblood-clang.exe`, macOS gets `/usr/bin` on `PATH`, and `BLOOD_DB` is stripped) with `BLOOD_TOOLCHAIN=local`.
+pub fn codegen_environment() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let env: Vec<str> = []
+    for entry in blood_environment() {
+        if entry.starts_with("BLOOD_TOOLCHAIN=") { continue }
+        env.push(entry.clone())
+    }
+    env.push("BLOOD_TOOLCHAIN=local")
+    env
+}
+
 /// Runs `blood run gdblood_codegen.main -- <api_json> <out_dir>` inside `gdblood` without inheriting `BLOOD_DB`.
 priv fn run_codegen(gdblood: str, api_json: str, out_dir: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let blood = blood_program()?
     let args: Vec<str> = ["--slot", CODEGEN_SLOT, "run", "gdblood_codegen.main", "--", api_json.clone(), out_dir.clone()]
-    let env: Vec<str> = []
-    for (name, value) in std.sys.Env.vars() {
-        if name == "BLOOD_DB" || name == "BLOOD_TOOLCHAIN" { continue }
-        env.push("$name=$value")
-    }
-    env.push("BLOOD_TOOLCHAIN=local")
     let command = std.sys.command(blood)
     command.cwd = gdblood.clone()
     command.args = args
-    command.env = .Some(env)
+    command.env = .Some(codegen_environment())
     let output = std.sys.Process.run_status(command) catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
