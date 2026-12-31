@@ -193,7 +193,7 @@ func _ready() -> void:
 	await _check_waiting()
 	await _check_shared_behaviour()
 	_check_signal_enums()
-	_check_fast_signals_and_buffers()
+	await _check_fast_signals_and_buffers()
 	await _check_v02_ergonomics()
 	_check_odd_layouts()
 	_check_repeated_calls()
@@ -2111,6 +2111,62 @@ func _check_fast_signals_and_buffers() -> void:
 	mm.instance_count = 16
 	_expect(fc.check_multimesh_buffer(mm), "MultiMesh.set_buffer repeated uploads and CoW isolation")
 	_expect_errors([], "float images and MultiMesh buffer")
+
+	# Zero-copy FloatBuffer: 3D/2D MultiMesh, CoW isolation, chunks, Image upload, and trap leak cleanup.
+	var mm3d := MultiMesh.new()
+	mm3d.transform_format = MultiMesh.TRANSFORM_3D
+	mm3d.instance_count = 4
+	var mm2d := MultiMesh.new()
+	mm2d.transform_format = MultiMesh.TRANSFORM_2D
+	mm2d.instance_count = 2
+	var fb_err: String = fc.check_float_buffer(mm3d, mm2d)
+	_expect(fb_err == "", "FloatBuffer MultiMesh3D/2D, CoW, chunks, and Image: %s" % fb_err)
+	_expect_errors([], "FloatBuffer normal path")
+	var before_live: int = fc.live_float_buffers()
+	fc.trap_with_float_buffer()
+	_expect_errors(["out of bounds for len 16"], "FloatBuffer out-of-bounds trap")
+	_expect(fc.live_float_buffers() == before_live, "FloatBuffer freed automatically on trap (live=%d)" % fc.live_float_buffers())
+
+	# Direct plain-state virtual fast path: State._process, State._physics_process, trap recovery, changed(), non-plain fallback.
+	var pt := PlainTicker.new()
+	add_child(pt)
+	await _frames(3)
+	var ticks_before: int = pt.process_ticks
+	_expect(ticks_before >= 3 and pt.delta_sum >= 0.0, "PlainTicker State._process ticked: %d" % ticks_before)
+	_expect(pt.physics_ticks >= 1, "PlainTicker State._physics_process ticked: %d" % pt.physics_ticks)
+	_expect_errors([], "PlainTicker normal ticks")
+	# Trap inside State._process preserves pre-tick state and does not poison subsequent ticks.
+	pt.should_trap = true
+	var saved_ticks: int = pt.process_ticks
+	await _frames(1)
+	pt.should_trap = false
+	var trap_errs := _log.take()
+	_expect(trap_errs.size() >= 1 and trap_errs[0].contains("PlainTicker"), "PlainTicker trap reported: %s" % [trap_errs])
+	_expect(pt.process_ticks == saved_ticks, "PlainTicker trap kept pre-tick state (%d == %d)" % [pt.process_ticks, saved_ticks])
+	await _frames(2)
+	_expect(pt.process_ticks >= saved_ticks + 2, "PlainTicker kept ticking after trap: %d" % pt.process_ticks)
+	_expect_errors([], "PlainTicker recovery")
+	pt.free()
+
+	var pst := PlainShownTicker.new()
+	add_child(pst)
+	await _frames(2)
+	_expect(String(pst.name) == "shown_0" and pst.ticks == 0, "PlainShownTicker initial shown name=%s" % pst.name)
+	pst.name = "untouched"
+	await _frames(2)
+	_expect(String(pst.name) == "untouched" and pst.ticks == 0, "PlainShownTicker silent when unchanged: %s" % pst.name)
+	pst.active = true
+	await _frames(3)
+	_expect(pst.ticks >= 2 and String(pst.name) == "shown_%d" % pst.ticks, "PlainShownTicker queued changed() on mutation: ticks=%d name=%s" % [pst.ticks, pst.name])
+	_expect_errors([], "PlainShownTicker")
+	pst.free()
+
+	var rt := RichTicker.new()
+	add_child(rt)
+	await _frames(4)
+	_expect(rt.ticks == 3 and Array(rt.tags) == ["t1", "t2", "t3"], "RichTicker non-plain State._process fallback")
+	_expect_errors([], "RichTicker")
+	rt.free()
 
 	fc.free()
 	_expect_errors([], "fast signals and buffers cleanup")

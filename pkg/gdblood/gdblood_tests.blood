@@ -1402,3 +1402,55 @@ test "TweenBuilder.from_tween preserves null handle" {
     let tb = TweenBuilder.from_tween(Tween.none())
     assert tb.tween().is_null()
 }
+
+test "run_plain_tick mutates plain cell directly, bumps version, and falls back when busy or non-plain" {
+    let plain_slot: Vec<TestPlainSmall.State> = Vec.with_capacity(1)
+    plain_slot.push(Class.create<TestPlainSmall.State>(Object.from_id(42)))
+    let cells: Vec<StateCell<TestPlainSmall.State>> = Vec.new_linear()
+    cells.push_linear(StateCell {
+        state: .None
+        last: .None
+        plain: move plain_slot
+        user: CellUser { guard: .None, owner: 42, has_plain: true }
+    })
+    let handle = match std.hot.try_box_new_shared_with_key<StateBlock<TestPlainSmall.State>>(
+        StateBlock { cells: move cells, first: 0 },
+        Class.box_key<TestPlainSmall.State>(),
+    ) {
+        .Ok(h) => h
+        .Err(refused) => {
+            release_block<TestPlainSmall.State>(move refused)
+            assert false
+            return
+        }
+    }
+
+    // Direct tick mutates state and bumps version.
+    let status = run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, dt =>
+        s.count += 3
+        s.speed += dt
+    }
+    assert status == 0
+
+    // Verify mutated state and version == 1.
+    let .Some(opened) = open_block<TestPlainSmall.State>(handle, 0) else { assert false; return }
+    assert opened.block.cells[0].plain[0].count == 3
+    assert opened.block.cells[0].plain[0].speed == 2.5
+    assert opened.block.cells[0].user.version == 1
+    // Busy editor causes run_plain_tick to return -1 (slow fallback).
+    opened.block.cells[0].user.editor = 99
+    opened.close()
+
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+
+    // Clear editor and verify !has_plain also returns -1.
+    let .Some(opened2) = open_block<TestPlainSmall.State>(handle, 0) else { assert false; return }
+    opened2.block.cells[0].user.editor = 0
+    opened2.block.cells[0].user.has_plain = false
+    opened2.close()
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+
+    free_block<TestPlainSmall.State>(handle)
+    // Non-plain class immediately returns -1.
+    assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5) { mut _s, _dt => } == -1
+}

@@ -1081,3 +1081,38 @@ test "raw Ref<T> in State and Keep<Node> are refused with clear advice" {
     let other_linear = "[check] rejected trait_bound: `shop.drop_it` requires `Discard` on type argument 1, but found a linear type at shop/icon.blood:9:5"
     assert explain_linear_ref_in_state(other_linear) is .None
 }
+
+test "State._process and State._physics_process generate direct plain-state tick dispatch" {
+    let tick_overrides = "type\tColor\nclass\tObject\t\nclass\tNode\tObject\nvirtual\t_process\tprocess\tdelta: f64\t()\nvirtual\t_physics_process\tphysics_process\tdelta: f64\t()\nclass\tButton\tNode\n"
+    let plain_ticks = """
+        pub fn Counter.State._process(mut s: Counter.State, delta: f64) {
+            if delta >= 0.0 { s.count += 1 }
+        }
+        pub fn Counter.State._physics_process(mut s: Counter.State, delta: f64) {
+            if delta >= 0.0 { s.count += 2 }
+        }
+        """
+    let plan = plan_generated(
+        [SourceFile.read("shop/counter.blood", "shop", "$COUNTER\n$plain_ticks")],
+        Bindings.parse(tick_overrides),
+        [GamePackages { packages: ["shop"] }],
+    )
+    assert problems_of(plan) == ""
+    let members = plan.files[0].text.clone()
+    assert members.contains("m.process_plain(Counter._process)")
+    assert members.contains("m.physics_process_plain(Counter._physics_process)")
+    assert members.contains("pub fn Counter.godot_tick(member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
+    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, Counter.State._process)")
+    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, Counter.State._physics_process)")
+    let entry = entry_of(plan, "shop")
+    assert entry.contains("@export(\"gdblood_dispatch_tick\")")
+    assert entry.contains("1 => shop.Counter.godot_tick(member, instance, object, cell, delta)")
+
+    let shown_plan = plan_generated(
+        [SourceFile.read("shop/counter.blood", "shop", "$COUNTER\n$plain_ticks\npub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot } {}")],
+        Bindings.parse(tick_overrides),
+        [GamePackages { packages: ["shop"] }],
+    )
+    assert problems_of(shown_plan) == ""
+    assert shown_plan.files[0].text.contains("gdblood.run_plain_shown_tick<Counter.State>(instance, object, cell, delta, Counter.State._process)")
+}

@@ -709,6 +709,25 @@ int32_t gdblood_sys_emit_fast(
     uint32_t count_and_tags, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3);
 int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type);
 
+// Zero-copy Godot PackedFloat32Array buffer handle (linear in Blood, frame-tracked on traps).
+void *gdblood_sys_float_buffer_new(uint64_t len);
+void *gdblood_sys_float_buffer_filled(uint64_t len, float value);
+void gdblood_sys_float_buffer_free(void *handle);
+uint64_t gdblood_sys_float_buffer_len(void *handle);
+uint8_t gdblood_sys_float_buffer_resize(void *handle, uint64_t new_len);
+void gdblood_sys_float_buffer_fill(void *handle, float value);
+float gdblood_sys_float_buffer_get(void *handle, uint64_t index);
+void gdblood_sys_float_buffer_set(void *handle, uint64_t index, float value);
+void gdblood_sys_float_buffer_set_slice(void *handle, uint64_t offset, const float *data, size_t len);
+uint8_t gdblood_sys_float_buffer_copy_into(void *handle, uint64_t offset, float *out, size_t len);
+void gdblood_sys_float_buffer_set_identity_transforms3d(void *handle, uint64_t count);
+void gdblood_sys_float_buffer_set_transform3d(void *handle, uint64_t instance, const void *transform3d);
+void gdblood_sys_float_buffer_set_transform2d(void *handle, uint64_t instance, const void *transform2d);
+void gdblood_sys_float_buffer_set_translations3d(void *handle, uint64_t start_instance, const void *positions, size_t count);
+void gdblood_sys_ptrcall_push_float_buffer(void *handle);
+void gdblood_sys_ptrcall_push_float_buffer_bytes(void *handle);
+int64_t gdblood_sys_live_float_buffers(void);
+
 // library_builds.c: which build serves a call of the entry symbol.
 enum {
     GDBLOOD_BUILD_IS_THIS = 0,  // Start the library this code is in.

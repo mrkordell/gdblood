@@ -504,9 +504,9 @@ written() { stat -c '%n %y %i' "$1"_race/gdblood_generated/* "$library" tank_pro
 exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
 gdblood/gdblood build --exports space_race
 gdblood/gdblood build --exports tank_race
-[[ "$(exports "$library")" == "gdblood_background gdblood_dispatch gdblood_library_init space_score " ]] ||
+[[ "$(exports "$library")" == "gdblood_background gdblood_dispatch gdblood_dispatch_tick gdblood_library_init space_score " ]] ||
   fail "space_race exports $(exports "$library")"
-[[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_background gdblood_dispatch gdblood_library_init tank_score " ]] ||
+[[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_background gdblood_dispatch gdblood_dispatch_tick gdblood_library_init tank_score " ]] ||
   fail "tank_race exports $(exports tank_project/bin/libtank_race.so)"
 both="$(written space; written tank)"
 gdblood/gdblood build --exports space_race

@@ -52,8 +52,11 @@
 #define GDBLOOD_NAME_PROBES 16
 
 #define GDBLOOD_LIKELY(x) __builtin_expect(!!(x), 1)
+#define GDBLOOD_UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define GDBLOOD_HOT static inline __attribute__((always_inline))
 #define GDBLOOD_COLD static __attribute__((cold, noinline))
+// Tagged on virtual member userdata returned by FindVirtual for pure plain-state _process/_physics_process.
+#define GDBLOOD_VIRTUAL_FAST_F64_BIT ((uintptr_t)1 << 30)
 
 // The steps of a call on the running object, and those of another thread that frees it and gives its record to a new
 // one. The mock tests stop both threads here, to run the steps in every order.
@@ -336,6 +339,7 @@ typedef enum {
     GDBLOOD_PTARG_BUILTIN = 11,
     GDBLOOD_PTARG_VARIANT = 12,
     GDBLOOD_PTARG_KNOWN_NAME = 13,
+    GDBLOOD_PTARG_BORROWED_BUILTIN = 14,
 } gdblood_ptarg_kind_t;
 
 // Scratch space for one plain value type, up to Projection (64 bytes).
@@ -362,6 +366,7 @@ typedef struct {
         gdblood_string_t str;
         gdblood_string_name_t sn;
         const void *known_name;  // Kept by g_sn_cache.
+        const void *borrowed_builtin;  // Owned by caller (e.g. gdblood_float_buffer_t); never destroyed by ptrcall.
         gdblood_pod_t pod;
         uint64_t builtin[2];
         gdblood_variant_t var;
@@ -412,6 +417,22 @@ static _Thread_local uint8_t g_makes_job_value;
 static _Thread_local gdblood_pod_t g_staged_pod;
 static _Thread_local gdblood_pod_t g_last_pod;
 static _Atomic int64_t g_live_variant_boxes;
+static _Atomic int64_t g_live_float_buffers;
+
+typedef struct gdblood_frame gdblood_frame_t;
+
+// Owns a live Godot PackedFloat32Array so Blood can mutate and upload GPU buffers
+// (MultiMesh.set_buffer, Image) with zero intermediate Vec<f32> copy.
+typedef struct gdblood_float_buffer {
+    uint64_t array[2];
+    uint64_t epoch;
+    int64_t len;
+    float *ptr;
+    uint8_t shared;
+    gdblood_frame_t *owner_frame;
+    struct gdblood_float_buffer *frame_prev;
+    struct gdblood_float_buffer *frame_next;
+} gdblood_float_buffer_t;
 static _Thread_local uint8_t *g_last_utf8_heap;
 static _Thread_local uint8_t g_last_utf8_stack[512];
 static _Thread_local size_t g_last_utf8_len;
@@ -526,6 +547,7 @@ typedef struct gdblood_frame {
     uint32_t virtual_hash;
     int32_t error;
     gdblood_references_t held;  // Given up by Blood, alive until the callback returns.
+    gdblood_float_buffer_t *float_buffers;  // Freed automatically if the callback traps before release().
     char *text;  // Why the callback is about to trap, or the name Blood was asked for.
     const void **filled_args;  // In place of the caller's, when some were left out.
     uint64_t traps_before;  // `gdblood_trap_count` as it began.
@@ -2340,6 +2362,7 @@ static void gdblood_ptrcall_build_arg_ptrs(
             case GDBLOOD_PTARG_KNOWN_NAME: out_ptrs[i] = arg->data.known_name; break;
             case GDBLOOD_PTARG_POD: out_ptrs[i] = &arg->data.pod; break;
             case GDBLOOD_PTARG_BUILTIN: out_ptrs[i] = arg->data.builtin; break;
+            case GDBLOOD_PTARG_BORROWED_BUILTIN: out_ptrs[i] = arg->data.borrowed_builtin; break;
             case GDBLOOD_PTARG_VARIANT: out_ptrs[i] = &arg->data.var; break;
         }
     }
@@ -4054,6 +4077,27 @@ void gdblood_sys_value_push_staged_pod(int32_t variant_type) {
     g_rt.from_type[variant_type](gdblood_value_slot(), &g_staged_pod);
 }
 
+static inline float *gdblood_packed_f32_at(void *array, GDExtensionInt index) {
+    GDExtensionInterfacePackedFloat32ArrayOperatorIndex fn =
+        (GDExtensionInterfacePackedFloat32ArrayOperatorIndex)(void (*)(void))
+            g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].at;
+    return fn ? fn(array, index) : NULL;
+}
+
+static inline const float *gdblood_packed_f32_at_const(const void *array, GDExtensionInt index) {
+    GDExtensionInterfacePackedFloat32ArrayOperatorIndexConst fn =
+        (GDExtensionInterfacePackedFloat32ArrayOperatorIndexConst)(void (*)(void))
+            g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].at_const;
+    return fn ? fn(array, index) : NULL;
+}
+
+static inline void *gdblood_packed_index_mut(int32_t variant_type, void *array, GDExtensionInt index) {
+    if (variant_type == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) {
+        return (void *)gdblood_packed_f32_at(array, index);
+    }
+    return g_rt.packed[variant_type].at ? (void *)g_rt.packed[variant_type].at(array, index) : NULL;
+}
+
 // Makes the array of `count` elements in `array`, which the caller destroys. If it returns 0, the array is empty.
 static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void *data, int64_t count) {
     int64_t current_len = 0;
@@ -4063,7 +4107,7 @@ static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void 
             const GDExtensionConstTypePtr args[1] = {&count};
             g_rt.packed[variant_type].resize(array, args, &error, 1);
         }
-        void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
+        void *first = error == 0 ? gdblood_packed_index_mut(variant_type, array, 0) : NULL;
         if (!first) {
             if (g_rt.destroy_type[variant_type]) {
                 g_rt.destroy_type[variant_type](array);
@@ -4081,7 +4125,7 @@ static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void 
     const GDExtensionConstTypePtr args[1] = {&count};
     int64_t error = 0;
     g_rt.packed[variant_type].resize(array, args, &error, 1);
-    void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
+    void *first = error == 0 ? gdblood_packed_index_mut(variant_type, array, 0) : NULL;
     if (!first) {
         return 0;
     }
@@ -4435,6 +4479,324 @@ void gdblood_sys_ptrcall_push_packed_f32(int32_t variant_type, const float *data
         return;
     }
     gdblood_ptrcall_push_packed(variant_type, data, len * sizeof(*data));
+}
+
+// ---------------------------------------------------------------------------
+// Zero-copy FloatBuffer (direct PackedFloat32Array handle)
+// ---------------------------------------------------------------------------
+
+static void gdblood_float_buffer_unlink(gdblood_float_buffer_t *buf) {
+    if (!buf->owner_frame) {
+        return;
+    }
+    if (buf->frame_prev) {
+        buf->frame_prev->frame_next = buf->frame_next;
+    } else if (buf->owner_frame->float_buffers == buf) {
+        buf->owner_frame->float_buffers = buf->frame_next;
+    }
+    if (buf->frame_next) {
+        buf->frame_next->frame_prev = buf->frame_prev;
+    }
+    buf->owner_frame = NULL;
+    buf->frame_prev = NULL;
+    buf->frame_next = NULL;
+}
+
+static void gdblood_float_buffer_destroy_and_free(gdblood_float_buffer_t *buf) {
+    if (!buf) {
+        return;
+    }
+    gdblood_float_buffer_unlink(buf);
+    if (buf->epoch == g_rt.epoch && g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+        if (!gdblood_park_packed_scratch(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, buf->array)) {
+            g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array);
+        }
+    }
+    free(buf);
+    atomic_fetch_sub_explicit(&g_live_float_buffers, 1, memory_order_relaxed);
+}
+
+static float *gdblood_float_buffer_ptrw(gdblood_float_buffer_t *buf) {
+    if (!buf || buf->epoch != g_rt.epoch || buf->len <= 0) {
+        return NULL;
+    }
+    if (buf->shared || !buf->ptr) {
+        buf->ptr = gdblood_packed_f32_at(buf->array, 0);
+        buf->shared = 0;
+    }
+    return buf->ptr;
+}
+
+static const float *gdblood_float_buffer_ptr(const gdblood_float_buffer_t *buf) {
+    if (!buf || buf->epoch != g_rt.epoch || buf->len <= 0) {
+        return NULL;
+    }
+    if (buf->ptr) {
+        return buf->ptr;
+    }
+    return gdblood_packed_f32_at_const(buf->array, 0);
+}
+
+void *gdblood_sys_float_buffer_new(uint64_t len) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)calloc(1, sizeof(*buf));
+    if (!buf) {
+        abort();
+    }
+    buf->epoch = g_rt.epoch;
+    int64_t current_len = 0;
+    const uint8_t reused = gdblood_take_packed_scratch(
+        GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, buf->array, &current_len);
+    if (!reused && g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+        g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array, NULL);
+    }
+    if (len > 0 && len <= (uint64_t)INT64_MAX && len <= SIZE_MAX / sizeof(float) &&
+        g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].resize &&
+        g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].at) {
+        const int64_t count = (int64_t)len;
+        int64_t error = 0;
+        if (!reused || current_len != count) {
+            const GDExtensionConstTypePtr args[1] = {&count};
+            g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].resize(buf->array, args, &error, 1);
+        }
+        float *first = error == 0 ? gdblood_packed_f32_at(buf->array, 0) : NULL;
+        if (first) {
+            memset(first, 0, (size_t)len * sizeof(float));
+            buf->len = count;
+            buf->ptr = first;
+        } else if (reused) {
+            if (g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+                g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array);
+            }
+            if (g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+                g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array, NULL);
+            }
+        }
+    } else if (reused) {
+        if (g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+            g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array);
+        }
+        if (g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+            g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](buf->array, NULL);
+        }
+    }
+    if (g_frame) {
+        buf->owner_frame = g_frame;
+        buf->frame_next = g_frame->float_buffers;
+        if (g_frame->float_buffers) {
+            g_frame->float_buffers->frame_prev = buf;
+        }
+        g_frame->float_buffers = buf;
+    }
+    atomic_fetch_add_explicit(&g_live_float_buffers, 1, memory_order_relaxed);
+    return buf;
+}
+
+void *gdblood_sys_float_buffer_filled(uint64_t len, float value) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)gdblood_sys_float_buffer_new(len);
+    if (value != 0.0f && buf && buf->ptr && buf->len > 0) {
+        float *dst = buf->ptr;
+        const int64_t n = buf->len;
+        for (int64_t i = 0; i < n; ++i) {
+            dst[i] = value;
+        }
+    }
+    return buf;
+}
+
+void gdblood_sys_float_buffer_free(void *handle) {
+    gdblood_float_buffer_destroy_and_free((gdblood_float_buffer_t *)handle);
+}
+
+uint64_t gdblood_sys_float_buffer_len(void *handle) {
+    const gdblood_float_buffer_t *buf = (const gdblood_float_buffer_t *)handle;
+    if (!buf || buf->epoch != g_rt.epoch || buf->len < 0) {
+        return 0;
+    }
+    return (uint64_t)buf->len;
+}
+
+uint8_t gdblood_sys_float_buffer_resize(void *handle, uint64_t new_len) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    if (!buf || buf->epoch != g_rt.epoch || new_len > (uint64_t)INT64_MAX || new_len > SIZE_MAX / sizeof(float) ||
+        !g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].resize) {
+        return 0;
+    }
+    const int64_t old_len = buf->len;
+    const int64_t count = (int64_t)new_len;
+    if (count == old_len) {
+        return 1;
+    }
+    const GDExtensionConstTypePtr args[1] = {&count};
+    int64_t error = 0;
+    g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].resize(buf->array, args, &error, 1);
+    if (error != 0) {
+        return 0;
+    }
+    buf->len = count;
+    buf->shared = 0;
+    if (count > 0 && g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].at) {
+        buf->ptr = gdblood_packed_f32_at(buf->array, 0);
+        if (buf->ptr && count > old_len) {
+            memset(buf->ptr + old_len, 0, (size_t)(count - old_len) * sizeof(float));
+        }
+    } else {
+        buf->ptr = NULL;
+    }
+    return 1;
+}
+
+void gdblood_sys_float_buffer_fill(void *handle, float value) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst) {
+        return;
+    }
+    if (value == 0.0f) {
+        memset(dst, 0, (size_t)buf->len * sizeof(float));
+        return;
+    }
+    const int64_t n = buf->len;
+    for (int64_t i = 0; i < n; ++i) {
+        dst[i] = value;
+    }
+}
+
+float gdblood_sys_float_buffer_get(void *handle, uint64_t index) {
+    const gdblood_float_buffer_t *buf = (const gdblood_float_buffer_t *)handle;
+    const float *src = gdblood_float_buffer_ptr(buf);
+    if (!src || index >= (uint64_t)buf->len) {
+        return 0.0f;
+    }
+    return src[index];
+}
+
+void gdblood_sys_float_buffer_set(void *handle, uint64_t index, float value) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst || index >= (uint64_t)buf->len) {
+        return;
+    }
+    dst[index] = value;
+}
+
+void gdblood_sys_float_buffer_set_slice(void *handle, uint64_t offset, const float *data, size_t len) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    if (!data || len == 0) {
+        return;
+    }
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst || offset > (uint64_t)buf->len || len > (uint64_t)buf->len - offset) {
+        return;
+    }
+    memcpy(dst + offset, data, len * sizeof(float));
+}
+
+uint8_t gdblood_sys_float_buffer_copy_into(void *handle, uint64_t offset, float *out, size_t len) {
+    const gdblood_float_buffer_t *buf = (const gdblood_float_buffer_t *)handle;
+    if (len == 0) {
+        return 1;
+    }
+    const float *src = gdblood_float_buffer_ptr(buf);
+    if (!src || !out || offset > (uint64_t)buf->len || len > (uint64_t)buf->len - offset) {
+        return 0;
+    }
+    memcpy(out, src + offset, len * sizeof(float));
+    return 1;
+}
+
+void gdblood_sys_float_buffer_set_identity_transforms3d(void *handle, uint64_t count) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst || count > (uint64_t)buf->len / 12) {
+        return;
+    }
+    memset(dst, 0, (size_t)(count * 12) * sizeof(float));
+    for (uint64_t i = 0; i < count; ++i) {
+        float *row = dst + i * 12;
+        row[0] = 1.0f;
+        row[5] = 1.0f;
+        row[10] = 1.0f;
+    }
+}
+
+void gdblood_sys_float_buffer_set_transform3d(void *handle, uint64_t instance, const void *transform3d) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst || !transform3d || instance >= (uint64_t)buf->len / 12) {
+        return;
+    }
+    const float *src = (const float *)transform3d;
+    float *row = dst + instance * 12;
+    // Transform3D in Blood: basis (row_x[0..2], row_y[3..5], row_z[6..8]), origin[9..11].
+    row[0] = src[0]; row[1] = src[1]; row[2] = src[2]; row[3] = src[9];
+    row[4] = src[3]; row[5] = src[4]; row[6] = src[5]; row[7] = src[10];
+    row[8] = src[6]; row[9] = src[7]; row[10] = src[8]; row[11] = src[11];
+}
+
+void gdblood_sys_float_buffer_set_transform2d(void *handle, uint64_t instance, const void *transform2d) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    if (!dst || !transform2d || instance >= (uint64_t)buf->len / 8) {
+        return;
+    }
+    const float *src = (const float *)transform2d;
+    float *row = dst + instance * 8;
+    // Transform2D in Blood: x[0..1], y[2..3], origin[4..5].
+    row[0] = src[0]; row[1] = src[2]; row[2] = 0.0f; row[3] = src[4];
+    row[4] = src[1]; row[5] = src[3]; row[6] = 0.0f; row[7] = src[5];
+}
+
+void gdblood_sys_float_buffer_set_translations3d(
+    void *handle, uint64_t start_instance, const void *positions, size_t count) {
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    if (!positions || count == 0) {
+        return;
+    }
+    float *dst = gdblood_float_buffer_ptrw(buf);
+    const uint64_t max_instances = dst ? (uint64_t)buf->len / 12 : 0;
+    if (!dst || start_instance > max_instances || count > max_instances - start_instance) {
+        return;
+    }
+    const gdblood_vec3_t *pos = (const gdblood_vec3_t *)positions;
+    float *row = dst + start_instance * 12;
+    for (size_t i = 0; i < count; ++i) {
+        row[3] = pos[i].x;
+        row[7] = pos[i].y;
+        row[11] = pos[i].z;
+        row += 12;
+    }
+}
+
+void gdblood_sys_ptrcall_push_float_buffer(void *handle) {
+    if (g_ptrcall_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS) {
+        g_ptrcall_stage.overflowed = 1;
+        return;
+    }
+    gdblood_float_buffer_t *buf = (gdblood_float_buffer_t *)handle;
+    if (buf && buf->epoch == g_rt.epoch && g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY].element_bytes) {
+        buf->shared = 1;
+        gdblood_ptarg_t *slot = &g_ptrcall_stage.args[g_ptrcall_stage.arg_count++];
+        slot->kind = GDBLOOD_PTARG_BORROWED_BUILTIN;
+        slot->builtin_type = GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY;
+        slot->data.borrowed_builtin = buf->array;
+        return;
+    }
+    gdblood_ptrcall_push_packed(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, NULL, 0);
+}
+
+void gdblood_sys_ptrcall_push_float_buffer_bytes(void *handle) {
+    const gdblood_float_buffer_t *buf = (const gdblood_float_buffer_t *)handle;
+    const float *src = gdblood_float_buffer_ptr(buf);
+    if (!src || !buf || buf->len <= 0 || (uint64_t)buf->len > SIZE_MAX / sizeof(float)) {
+        gdblood_ptrcall_push_packed(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, NULL, 0);
+        return;
+    }
+    gdblood_ptrcall_push_packed(
+        GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, src, (size_t)buf->len * sizeof(float));
+}
+
+int64_t gdblood_sys_live_float_buffers(void) {
+    return atomic_load_explicit(&g_live_float_buffers, memory_order_relaxed);
 }
 
 // Moves the top value into a slot Godot already initialized, such as a virtual method's
@@ -4841,6 +5203,8 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
 
 // Weak, because packages that only test or generate code link this file without an extension.
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell)
+    __attribute__((weak));
+extern int64_t gdblood_dispatch_tick(int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell, double delta)
     __attribute__((weak));
 extern uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box)
     __attribute__((weak));
@@ -5758,6 +6122,9 @@ static int64_t gdblood_run_frame(
     }
     if (frame->held.count > 0) {
         gdblood_references_release(&frame->held);
+    }
+    while (frame->float_buffers) {
+        gdblood_float_buffer_destroy_and_free(frame->float_buffers);
     }
     return result;
 }
@@ -9158,6 +9525,63 @@ static void *gdblood_blood_find_virtual(
     return (void *)(intptr_t)member;
 }
 
+GDBLOOD_COLD void gdblood_finish_fast_f64_trap(gdblood_instance_t *instance, int64_t real_member) {
+    gdblood_frame_t frame = {0};
+    frame.event = GDBLOOD_EVENT_CALL;
+    frame.class_id = instance->class_id;
+    frame.member = real_member;
+    frame.instance = instance;
+    frame.object_id = instance->object_id;
+    frame.traps_before = gdblood_trap_count();
+    gdblood_end_after_trap(&frame, g_held_count, g_values.count);
+    if (g_frame) {
+        g_frame->traps_before = gdblood_trap_count();
+    }
+    atomic_store(&g_states_need_mending, 1);
+    gdblood_mend_states();
+}
+
+// Fast path for pure plain-state `_process(mut s, delta)` and `_physics_process(mut s, delta)`:
+// bypasses `gdblood_frame_t` setup, 11-service `provide`, `frame_arg_f64`, and `state_hold`/`state_release`.
+// Returns 1 if handled (including traps), or 0 to fall back to the full `gdblood_run_frame` path.
+static uint8_t gdblood_call_fast_f64(gdblood_instance_t *instance, int64_t real_member, double delta) {
+    if (!gdblood_dispatch_tick || gdblood_is_stack_full(g_stack_floor)) {
+        return 0;
+    }
+#ifndef __OPTIMIZE__
+    gdblood_note_called(instance->class_id, real_member);
+#endif
+    const uint8_t is_elsewhere = !g_frame && !g_is_main_thread;
+    if (GDBLOOD_UNLIKELY(is_elsewhere)) {
+        atomic_fetch_add(&g_callbacks_elsewhere, 1);
+    }
+    gdblood_stack_forget_trap();
+    const int64_t status = gdblood_dispatch_tick(
+        instance->class_id, real_member, instance->handle, instance->object_id, instance->cell, delta);
+    const uint8_t has_trapped = blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap();
+    if (GDBLOOD_UNLIKELY(has_trapped)) {
+        atomic_fetch_add(&g_errors, 1);
+    }
+    if (GDBLOOD_UNLIKELY(is_elsewhere)) {
+        atomic_fetch_sub(&g_callbacks_elsewhere, 1);
+    }
+    if (GDBLOOD_UNLIKELY(has_trapped)) {
+        gdblood_finish_fast_f64_trap(instance, real_member);
+        return 1;
+    }
+    if (GDBLOOD_UNLIKELY(status < 0)) {
+        return 0;
+    }
+    if (status > 0) {
+        const gdblood_class_t *cls = &g_classes[instance->class_id];
+        if (cls->changed_member != 0 && !cls->is_dormant) {
+            atomic_fetch_add(&instance->changes, 1);
+            gdblood_list_change(instance);
+        }
+    }
+    return 1;
+}
+
 static void gdblood_blood_call_virtual(
     GDExtensionClassInstancePtr instance_ptr, GDExtensionConstStringNamePtr name,
     void *member, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
@@ -9166,13 +9590,22 @@ static void gdblood_blood_call_virtual(
     if (!gdblood_can_serve(instance)) {
         return;
     }
+    uintptr_t raw_member = (uintptr_t)member;
+    if (GDBLOOD_LIKELY((raw_member & GDBLOOD_VIRTUAL_FAST_F64_BIT) != 0)) {
+        const int64_t real_member = (int64_t)(raw_member & ~GDBLOOD_VIRTUAL_FAST_F64_BIT);
+        const double delta = (args && args[0]) ? *(const double *)args[0] : 0.0;
+        if (GDBLOOD_LIKELY(gdblood_call_fast_f64(instance, real_member, delta))) {
+            return;
+        }
+        raw_member = (uintptr_t)real_member;
+    }
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     frame.args = (const void *const *)args;
     frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // Godot does not say; the virtual's hash fixes it.
     frame.typed = 1;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)(intptr_t)member);
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)raw_member);
 }
 
 // `Node.NOTIFICATION_POST_ENTER_TREE`. Godot runs `_ready` before it tells an extension of `NOTIFICATION_READY`, so

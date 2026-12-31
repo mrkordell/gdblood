@@ -1,0 +1,225 @@
+namespace gdblood
+
+/// Zero-copy Godot `PackedFloat32Array` buffer owned directly in engine memory.
+///
+/// Use `FloatBuffer` for high-frequency GPU uploads (`MultiMesh.set_float_buffer`,
+/// `Image.create_from_float_buffer`, `Image.set_data_float_buffer`) without copying an
+/// intermediate `Vec<f32>` every frame.
+///
+/// `FloatBuffer` is `linear`, so Blood requires calling `buf.release()` (or `defer buf.release()`)
+/// before it leaves scope. If a callback traps before `release()`, the gdblood runtime frees the
+/// buffer automatically so neither memory nor Godot arrays leak. Writes automatically trigger
+/// Godot's copy-on-write detach whenever the engine retained a reference.
+pub linear struct FloatBuffer {
+    priv handle: std.ffi.MutPtr<u8>
+    priv length: u64
+}
+
+/// Creates a zero-initialized `FloatBuffer` of `len` `f32` elements.
+pub fn FloatBuffer.new(len: u64) -> FloatBuffer needs { Godot } {
+    let handle = gdblood_sys.GdExtensionDispatch.float_buffer_new(len)
+    let actual = gdblood_sys.GdExtensionDispatch.float_buffer_len(handle)
+    FloatBuffer { handle, length: actual }
+}
+
+/// Creates a `FloatBuffer` of `len` elements filled with `value`.
+pub fn FloatBuffer.filled(len: u64, value: f32) -> FloatBuffer needs { Godot } {
+    let handle = gdblood_sys.GdExtensionDispatch.float_buffer_filled(len, value)
+    let actual = gdblood_sys.GdExtensionDispatch.float_buffer_len(handle)
+    FloatBuffer { handle, length: actual }
+}
+
+/// Creates a `FloatBuffer` initialized from `values`.
+pub fn FloatBuffer.from_slice(values: [f32]) -> FloatBuffer needs { Godot } {
+    let buf = FloatBuffer.new(values.len())
+    if !values.is_empty() { buf.set_slice(0, values) }
+    buf
+}
+
+/// Number of `f32` elements in `buf`.
+pub fn FloatBuffer.len(buf: FloatBuffer) -> u64 { buf.length }
+
+/// Whether `buf` has zero elements.
+pub fn FloatBuffer.is_empty(buf: FloatBuffer) -> bool { buf.length == 0 }
+
+/// Resizes `buf` in place, zero-initializing any newly appended elements.
+pub fn FloatBuffer.resize(mut buf: FloatBuffer, new_len: u64) needs { Godot } {
+    if gdblood_sys.GdExtensionDispatch.float_buffer_resize(buf.handle, new_len) != 0 {
+        buf.length = gdblood_sys.GdExtensionDispatch.float_buffer_len(buf.handle)
+    }
+}
+
+/// Fills every element of `buf` with `value`.
+pub fn FloatBuffer.fill(mut buf: FloatBuffer, value: f32) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.float_buffer_fill(buf.handle, value)
+}
+
+/// Reads element `index`, trapping if `index >= buf.len()`.
+pub fn FloatBuffer.get(buf: FloatBuffer, index: u64) -> f32 needs { Godot } {
+    if index >= buf.length {
+        trap_with("FloatBuffer.get: index $index out of bounds for len ${buf.length}")
+    }
+    gdblood_sys.GdExtensionDispatch.float_buffer_get(buf.handle, index)
+}
+
+/// Writes `value` at `index`, trapping if `index >= buf.len()`.
+pub fn FloatBuffer.set(mut buf: FloatBuffer, index: u64, value: f32) needs { Godot } {
+    if index >= buf.length {
+        trap_with("FloatBuffer.set: index $index out of bounds for len ${buf.length}")
+    }
+    gdblood_sys.GdExtensionDispatch.float_buffer_set(buf.handle, index, value)
+}
+
+/// Copies `values` into `buf[offset .. offset + values.len()]`, trapping if out of bounds.
+pub fn FloatBuffer.set_slice(mut buf: FloatBuffer, offset: u64, values: [f32]) needs { Godot } {
+    if offset > buf.length || values.len() > buf.length - offset {
+        trap_with("FloatBuffer.set_slice: range $offset..${offset + values.len()} out of bounds for len ${buf.length}")
+    }
+    if !values.is_empty() {
+        gdblood_sys.GdExtensionDispatch.float_buffer_set_slice(buf.handle, offset, values)
+    }
+}
+
+/// Copies `buf[offset .. offset + out.len()]` into `out`, trapping if out of bounds.
+pub fn FloatBuffer.copy_into(buf: FloatBuffer, offset: u64, mut out: [f32]) needs { Godot } {
+    if offset > buf.length || out.len() > buf.length - offset {
+        trap_with("FloatBuffer.copy_into: range $offset..${offset + out.len()} out of bounds for len ${buf.length}")
+    }
+    if !out.is_empty() {
+        let _ = gdblood_sys.GdExtensionDispatch.float_buffer_copy_into(buf.handle, offset, mut out)
+    }
+}
+
+/// Returns a copy of `buf` as a Blood `Vec<f32>`.
+pub fn FloatBuffer.to_vec(buf: FloatBuffer) -> Vec<f32> needs { Godot } {
+    let out: Vec<f32> = Vec.filled(buf.length, 0.0f32)
+    if buf.length > 0 {
+        let _ = gdblood_sys.GdExtensionDispatch.float_buffer_copy_into(buf.handle, 0, mut out.items.slice_mut(0, buf.length))
+    }
+    out
+}
+
+/// Initializes `count` 3x4 identity 3D transforms (`count * 12` floats) at the start of `buf`.
+pub fn FloatBuffer.set_identity_transforms3d(mut buf: FloatBuffer, count: u64) needs { Godot } {
+    if count > buf.length / 12 {
+        trap_with("FloatBuffer.set_identity_transforms3d: $count instances need ${count * 12} floats, len is ${buf.length}")
+    }
+    gdblood_sys.GdExtensionDispatch.float_buffer_set_identity_transforms3d(buf.handle, count)
+}
+
+/// Writes one 3D transform (12 row-major floats) for `instance` (`instance * 12 .. instance * 12 + 12`).
+pub fn FloatBuffer.set_transform3d(mut buf: FloatBuffer, instance: u64, transform: Transform3D) needs { Godot } {
+    if instance >= buf.length / 12 {
+        trap_with("FloatBuffer.set_transform3d: instance $instance out of bounds for ${buf.length / 12} 3D instances")
+    }
+    GodotCalls.float_buffer_set_transform3d(buf.handle, instance, transform)
+}
+
+/// Writes one 2D transform (8 row-major floats) for `instance` (`instance * 8 .. instance * 8 + 8`).
+pub fn FloatBuffer.set_transform2d(mut buf: FloatBuffer, instance: u64, transform: Transform2D) needs { Godot } {
+    if instance >= buf.length / 8 {
+        trap_with("FloatBuffer.set_transform2d: instance $instance out of bounds for ${buf.length / 8} 2D instances")
+    }
+    GodotCalls.float_buffer_set_transform2d(buf.handle, instance, transform)
+}
+
+/// Updates the translation columns (`base + 3`, `base + 7`, `base + 11`) of `positions.len()` 3D
+/// transforms starting at `start_instance`, leaving basis rotations/scales untouched.
+pub fn FloatBuffer.set_translations3d(mut buf: FloatBuffer, start_instance: u64, positions: [Vector3]) needs { Godot } {
+    let cap = buf.length / 12
+    if start_instance > cap || positions.len() > cap - start_instance {
+        trap_with("FloatBuffer.set_translations3d: range $start_instance..${start_instance + positions.len()} out of bounds for $cap 3D instances")
+    }
+    if !positions.is_empty() {
+        GodotCalls.float_buffer_set_translations3d(buf.handle, start_instance, positions)
+    }
+}
+
+/// Streams writes into `buf` in L1-friendly chunks of at most `chunk_len` floats without allocating
+/// a full-size `Vec<f32>`. `body` receives `(offset, mut chunk)` and fills every element of `chunk`.
+pub fn FloatBuffer.write_chunks(mut buf: FloatBuffer, chunk_len: u64, body: |u64, mut [f32]| -> ()) needs { Godot } {
+    if buf.length == 0 { return }
+    let size = if chunk_len == 0 { 1024 } else if chunk_len > buf.length { buf.length } else { chunk_len }
+    let scratch: Vec<f32> = Vec.filled(size, 0.0f32)
+    let offset: u64 = 0
+    while offset < buf.length {
+        let take = std.num.min(size, buf.length - offset)
+        let slice = scratch.items.slice_mut(0, take)
+        body(offset, mut slice)
+        gdblood_sys.GdExtensionDispatch.float_buffer_set_slice(buf.handle, offset, scratch.items.slice(0, take))
+        offset += take
+    }
+}
+
+/// Like `write_chunks`, pre-loading the existing floats of each chunk before calling `body`.
+pub fn FloatBuffer.edit_chunks(mut buf: FloatBuffer, chunk_len: u64, body: |u64, mut [f32]| -> ()) needs { Godot } {
+    if buf.length == 0 { return }
+    let size = if chunk_len == 0 { 1024 } else if chunk_len > buf.length { buf.length } else { chunk_len }
+    let scratch: Vec<f32> = Vec.filled(size, 0.0f32)
+    let offset: u64 = 0
+    while offset < buf.length {
+        let take = std.num.min(size, buf.length - offset)
+        let _ = gdblood_sys.GdExtensionDispatch.float_buffer_copy_into(buf.handle, offset, mut scratch.items.slice_mut(0, take))
+        let slice = scratch.items.slice_mut(0, take)
+        body(offset, mut slice)
+        gdblood_sys.GdExtensionDispatch.float_buffer_set_slice(buf.handle, offset, scratch.items.slice(0, take))
+        offset += take
+    }
+}
+
+/// Releases the underlying Godot `PackedFloat32Array` immediately.
+pub fn FloatBuffer.release(move buf: FloatBuffer) needs { Godot } {
+    let FloatBuffer { handle, .. } = move buf
+    gdblood_sys.GdExtensionDispatch.float_buffer_free(handle)
+}
+
+/// Called by generated `MultiMesh.set_float_buffer` using the exact generated slot and hash for `MultiMesh.set_buffer`.
+priv fn set_multimesh_float_buffer_id(
+    slot: u32,
+    hash: i64,
+    object_id: u64,
+    buffer: FloatBuffer,
+) needs { Godot } {
+    GodotCalls.begin(slot, "MultiMesh.set_buffer", hash, object_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_float_buffer(buffer.handle)
+    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+}
+
+/// Called by generated `Image.create_from_float_buffer` using the exact generated slot and hash for `Image.create_from_data`.
+priv fn create_image_from_float_buffer_id(
+    slot: u32,
+    hash: i64,
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: i64,
+    buffer: FloatBuffer,
+) -> u64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(slot, "Image.create_from_data", hash))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_float_buffer_bytes(buffer.handle)
+    gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+}
+
+/// Called by generated `Image.set_data_float_buffer` using the exact generated slot and hash for `Image.set_data`.
+priv fn set_image_data_float_buffer_id(
+    slot: u32,
+    hash: i64,
+    object_id: u64,
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: i64,
+    buffer: FloatBuffer,
+) needs { Godot } {
+    GodotCalls.begin(slot, "Image.set_data", hash, object_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_float_buffer_bytes(buffer.handle)
+    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+}

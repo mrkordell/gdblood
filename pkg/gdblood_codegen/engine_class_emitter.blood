@@ -633,6 +633,8 @@ pub fn emit_engine_class(
     let image_create_hash: i64 = 0
     let image_set_slot: u64 = 0
     let image_set_hash: i64 = 0
+    let multimesh_set_slot: u64 = 0
+    let multimesh_set_hash: i64 = 0
     for m in spec.methods {
         if m.is_virtual {
             continue
@@ -654,14 +656,19 @@ pub fn emit_engine_class(
         } else if spec.name == "Image" && m.name == "set_data" {
             image_set_slot = coverage.method_count - 1
             image_set_hash = m.hash
+        } else if spec.name == "MultiMesh" && m.name == "set_buffer" {
+            multimesh_set_slot = coverage.method_count - 1
+            multimesh_set_hash = m.hash
         }
     }
     emit_show_text(mut out, spec)
     emit_packed_surfaces(mut out, spec)
     emit_image_float_helpers(mut out, spec, image_create_slot, image_create_hash, image_set_slot, image_set_hash)
+    emit_multimesh_float_buffer_helper(mut out, spec, multimesh_set_slot, multimesh_set_hash)
     emit_signal_connectors(mut out, api, allowlist, spec, mut coverage)
     emit_inherited_members(mut out, api, allowlist, spec)
     emit_get_node_as(mut out, api, allowlist, spec)
     emit_virtual_overrides(mut out, api, allowlist, spec, mut coverage)
+    emit_node_plain_tick_overrides(mut out, spec)
     out.into_str_lossy()
 }
