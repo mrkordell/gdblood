@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
 # answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
 # larger or smaller than that.
@@ -34,6 +35,7 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var _type_handle_re := RegEx.create_from_string("^(@[1-9]\\d*)\\s+([\\s\\S]+)$")
 var kept := {}                   # What `hold` keeps down: {"left": {"button"}, "W": {"key"}, "shift": {"modifier"}}.
 var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
@@ -67,8 +69,12 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 	# A mouse that only passes by lights things up, and nobody meant that.
 	var counts := not event is InputEventMouseMotion or held != 0 or is_hovering
 	if outlet:
-		event.position = at
-		event.global_position = at
+		var to_vp: Transform2D = outlet.get_final_transform()
+		event.position = to_vp * at
+		event.global_position = event.position
+		if event is InputEventMouseMotion:
+			event.relative = to_vp.basis_xform(event.relative)
+			event.screen_relative = event.relative
 		if counts:
 			play.proofs.around(outlet.push_input.bind(event, true), outlet, control_at(at, outlet))
 		else:
@@ -353,9 +359,10 @@ func way_to(control: Control, inside: Vector2) -> Dictionary:
 		if outside is Window and (outside as Window).is_embedded():
 			at = outside.get_final_transform() * at + Vector2((outside as Window).position)
 		elif holder is SubViewportContainer:
-			at = holder.get_global_transform_with_canvas() * (at * (holder.stretch_shrink if holder.stretch else 1))
+			outside.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+			at = holder.get_global_transform_with_canvas() * (at * (float(holder.stretch_shrink) if holder.stretch else 1.0))
 		else:
-			# Perhaps on a screen in a 3D world. Nobody but the game knows where that is.
+			# Standalone SubViewport (e.g. offscreen or 3D screen): route directly via push_input.
 			viewport.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
 			return {"at": control.get_global_transform_with_canvas() * inside, "outlet": viewport}
 		outside = holder.get_viewport()
@@ -397,8 +404,157 @@ func control_at(at: Vector2, outlet: Viewport) -> Control:
 	return hit
 
 
+# Structured diagnostics helpers (composes cleanly with Track 1's `play.handle_of(node)` when present).
+
+func handle_for(node: Node) -> String:
+	if node and is_instance_valid(node) and play.has_method("handle_of"):
+		return str(play.call("handle_of", node))
+	return ""
+
+
+func rect_array(node: Node) -> Array:
+	if node is Control:
+		var r: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+		return [roundi(r.position.x), roundi(r.position.y), roundi(r.size.x), roundi(r.size.y)]
+	if node is Window:
+		return [node.position.x, node.position.y, node.size.x, node.size.y]
+	return [0, 0, 0, 0]
+
+
+func node_diag(node: Node, idx := -1) -> Dictionary:
+	if not node or not is_instance_valid(node):
+		return {}
+	var text_val := ""
+	if node is Control:
+		text_val = names.words(node)
+	elif node is Window and "title" in node:
+		text_val = str(node.title)
+	var info := {
+		"handle": handle_for(node),
+		"path": play.short_path(node),
+		"type": node.get_class(),
+		"name": str(node.name),
+		"text": text_val,
+		"rect": rect_array(node),
+	}
+	if idx >= 0:
+		info["index"] = idx
+		info["disabled"] = node.disabled if node is BaseButton else false
+	return info
+
+
+func blocker_of(control: Control, way: Dictionary, hit: Control) -> Node:
+	var exclusive := taker()
+	if exclusive and not exclusive.is_ancestor_of(control):
+		return exclusive
+	if not control.can_process():
+		return null
+	var size: Vector2 = way.outlet.get_visible_rect().size if way.outlet else play.root.get_visible_rect().size
+	if not Rect2(Vector2.ZERO, size).has_point(way.at):
+		return null
+	for scroll in scrolls_around(control):
+		if not scroll.get_global_rect().intersects(control.get_global_rect()):
+			return null
+	if hit and is_instance_valid(hit) and hit != control and not control.is_ancestor_of(hit) and hit.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return hit
+	return null
+
+
+func set_blocked_error(target: Node, way: Dictionary, fmt := "a player cannot click %s: %s") -> void:
+	play.reply.error = fmt % [name_of(target), way.why]
+	var blk: Variant = way.get("blocker")
+	if blk is Node and is_instance_valid(blk):
+		var target_info := node_diag(target)
+		var blocker_info := node_diag(blk)
+		play.reply.error_kind = "blocked"
+		play.reply.target = target_info
+		play.reply.blocker = blocker_info
+		play.reply.value = {"error": "blocked", "target": target_info, "blocker": blocker_info}
+
+
+func row_diag(row: Array, idx: int) -> Dictionary:
+	var owner: Node = row[0]
+	var item_idx: int = int(row[1])
+	var text_val := ""
+	var is_off := false
+	if owner is PopupMenu:
+		text_val = owner.get_item_text(item_idx)
+		is_off = owner.is_item_disabled(item_idx)
+	elif owner is TabBar:
+		text_val = owner.get_tab_title(item_idx)
+		is_off = owner.is_tab_disabled(item_idx)
+	elif owner is ItemList:
+		text_val = owner.get_item_text(item_idx)
+		is_off = owner.is_item_disabled(item_idx)
+	return {
+		"index": idx,
+		"handle": handle_for(owner),
+		"path": str(row[2]),
+		"type": owner.get_class(),
+		"name": str(owner.name),
+		"text": text_val,
+		"disabled": is_off,
+		"rect": rect_array(owner),
+	}
+
+
+func candidates_of(entries: Array) -> Array:
+	var out := []
+	for i in entries.size():
+		if entries[i] is Node:
+			out.append(node_diag(entries[i], i))
+		elif entries[i] is Array and entries[i].size() >= 3 and entries[i][0] is Node:
+			out.append(row_diag(entries[i], i))
+	return out
+
+
+func set_ambiguous_error(nodes: Array, message: String) -> void:
+	var cands := candidates_of(nodes)
+	play.reply.error = message
+	play.reply.error_kind = "ambiguous"
+	play.reply.candidates = cands
+	play.reply.value = {"error": "ambiguous", "candidates": cands}
+
+
+# Strips `--index N` from a command argument string without disturbing quoted text.
+func extract_index(text: String) -> Dictionary:
+	var quote := ""
+	var escaped := false
+	var i := 0
+	var length := text.length()
+	while i < length:
+		var ch := text.substr(i, 1)
+		if escaped:
+			escaped = false
+			i += 1
+			continue
+		if quote != "":
+			if ch == "\\" and quote == "\"":
+				escaped = true
+			elif ch == quote:
+				quote = ""
+			i += 1
+			continue
+		if ch == "\"" or ch == "'":
+			quote = ch
+			i += 1
+			continue
+		if text.substr(i, 7) == "--index" and (i == 0 or text.substr(i - 1, 1) == " ") and (i + 7 == length or text.substr(i + 7, 1) == " "):
+			var before := text.left(i).strip_edges()
+			var after := text.substr(i + 7).strip_edges()
+			var parts := after.split(" ", false, 1)
+			if parts.is_empty() or not parts[0].is_valid_int() or int(parts[0]) < 0:
+				play.reply.error = "`--index` needs a non-negative integer, e.g. `--index 0`"
+				return {"error": true}
+			var rest_after := parts[1].strip_edges() if parts.size() > 1 else ""
+			var joined := before if rest_after.is_empty() else (rest_after if before.is_empty() else before + " " + rest_after)
+			return {"text": joined, "has_index": true, "index": int(parts[0])}
+		i += 1
+	return {"text": text, "has_index": false, "index": -1}
+
+
 # Moves the mouse to a free spot of a control, or of an area in it, the nearest to its middle. {"at", "outlet", "spot"},
-# or {"why"}.
+# or {"why", "blocker"}.
 func aim(control: Control, area := Rect2()) -> Dictionary:
 	if not area.has_area():
 		area = Rect2(Vector2.ZERO, control.size)
@@ -417,7 +573,7 @@ func aim(control: Control, area := Rect2()) -> Dictionary:
 			return way
 		if not first:
 			first = {"way": way, "hit": hit}
-	return {"why": why_out_of_reach(control, first.way, first.hit)}
+	return {"why": why_out_of_reach(control, first.way, first.hit), "blocker": blocker_of(control, first.way, first.hit)}
 
 
 func why_out_of_reach(control: Control, way: Dictionary, hit: Control) -> String:
@@ -476,8 +632,14 @@ func scroll_to(control: Control) -> String:
 	return ", after scrolling %s" % " and ".join(moved) if moved else ""
 
 
-# A place `320,200`, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
-func place_of(text: String) -> Dictionary:
+# A place `320,200`, a `@N` session handle, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
+func place_of(text: String, pick_index := -1, check_blocked := false) -> Dictionary:
+	if play.handles and play.handles.is_handle(text):
+		var target: Node = play.node_for(text)
+		if target == null:
+			play.reply.error = play.handles.why_missing(text)
+			return {}
+		return await _place_of_node(target, check_blocked)
 	var parts := text.split(",")
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
 		if play.proofs.is_asked and not play.proofs.is_anywhere:
@@ -496,28 +658,59 @@ func place_of(text: String) -> Dictionary:
 			return {}
 		return {"at": free.at, "outlet": null, "node": null}
 	var buttons := buttons_called(text)
+	var node: Node = null
 	if buttons.size() > 1:
-		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [buttons.size(), text, ", ".join(buttons.map(name_of))]
-		return {}
-	var node: Node = buttons[0] if buttons else play.find(text)
+		if pick_index >= 0:
+			if pick_index >= buttons.size():
+				set_ambiguous_error(buttons, "--index %d is out of range for %d buttons matching \"%s\" (0..%d)" % [pick_index, buttons.size(), text, buttons.size() - 1])
+				return {}
+			node = buttons[pick_index]
+		else:
+			set_ambiguous_error(buttons, "%d buttons match \"%s\". Use a path: %s" % [buttons.size(), text, ", ".join(buttons.map(name_of))])
+			return {}
+	elif buttons.size() == 1:
+		if pick_index > 0:
+			set_ambiguous_error(buttons, "--index %d is out of range for 1 button matching \"%s\" (0..0)" % [pick_index, text])
+			return {}
+		node = buttons[0]
+	else:
+		node = play.find(text)
+		if node and pick_index > 0:
+			set_ambiguous_error([node], "--index %d is out of range for 1 node matching \"%s\" (0..0)" % [pick_index, text])
+			return {}
 	if not node:
 		var unknown: String = play.reply.error
 		play.reply.erase("error")
 		var rows := parts_called(text)
 		var others := shown_called(text)
 		if others.size() + rows.size() > 1:
-			play.reply.error = "%d things are called \"%s\". Use a path: %s" % [others.size() + rows.size(), text, ", ".join(others.map(name_of) + rows.map(func(row): return row[2]))]
-			return {}
-		if rows:
-			return await place_of_part(rows[0][0], rows[0][1])
-		var thing: Dictionary = {} if others else things.place_of(text)
-		if thing:
-			if thing.has("error"):
-				play.reply.error = thing.error
+			var combined := []
+			combined.append_array(others)
+			combined.append_array(rows)
+			if pick_index >= 0:
+				if pick_index >= combined.size():
+					set_ambiguous_error(combined, "--index %d is out of range for %d things called \"%s\" (0..%d)" % [pick_index, combined.size(), text, combined.size() - 1])
+					return {}
+				var chosen: Variant = combined[pick_index]
+				if chosen is Array:
+					return await place_of_part(chosen[0], chosen[1])
+				node = chosen
+			else:
+				set_ambiguous_error(combined, "%d things are called \"%s\". Use a path: %s" % [combined.size(), text, ", ".join(others.map(name_of) + rows.map(func(row): return row[2]))])
 				return {}
-			thing.outlet = null
-			return thing
-		if not others:
+		elif rows:
+			if pick_index > 0:
+				set_ambiguous_error(rows, "--index %d is out of range for 1 item called \"%s\" (0..0)" % [pick_index, text])
+				return {}
+			return await place_of_part(rows[0][0], rows[0][1])
+		elif not others:
+			var thing: Dictionary = things.place_of(text)
+			if thing:
+				if thing.has("error"):
+					play.reply.error = thing.error
+					return {}
+				thing.outlet = null
+				return thing
 			var near: PackedStringArray = names.with_part(text)
 			var kinds: String = things.kinds()
 			if Array(parts).any(func(one): return one.strip_edges().is_valid_float()) and not near and not kinds:
@@ -531,7 +724,15 @@ func place_of(text: String) -> Dictionary:
 			elif things.askers():
 				play.reply.error += ". The game names nothing in sight now. What is smaller than 6 pixels needs `/// @places`"
 			return {}
-		node = others[0]
+		else:
+			if pick_index > 0:
+				set_ambiguous_error(others, "--index %d is out of range for 1 control called \"%s\" (0..0)" % [pick_index, text])
+				return {}
+			node = others[0]
+	return await _place_of_node(node, check_blocked)
+
+
+func _place_of_node(node: Node, check_blocked := false) -> Dictionary:
 	if node is Control:
 		if not node.is_visible_in_tree():
 			play.reply.error = "%s is hidden" % name_of(node)
@@ -539,6 +740,9 @@ func place_of(text: String) -> Dictionary:
 		await scroll_to(node)
 		var way := aim(node)
 		if way.has("why"):
+			if check_blocked and node.mouse_filter != Control.MOUSE_FILTER_IGNORE and way.get("blocker") != null:
+				set_blocked_error(node, way, "blocked: a player cannot click %s: %s")
+				return {}
 			# Something that ignores the mouse, such as a Label, is still a place.
 			way = way_to(node, node.size / 2)
 		way.node = node
@@ -920,12 +1124,41 @@ func beginning_with(words: String, frames: int) -> Array:
 
 
 func press(wanted: String, frames: int) -> void:
-	wanted = unquoted(wanted)
+	var idx_info := extract_index(wanted)
+	if idx_info.has("error"):
+		return
+	var pick_index: int = idx_info.index
+	wanted = unquoted(idx_info.text)
+	if play.handles and play.handles.is_handle(wanted):
+		var target: Node = play.node_for(wanted)
+		if target == null:
+			play.reply.error = play.handles.why_missing(wanted)
+			return
+		if target is BaseButton:
+			if can_press(target):
+				await with_changes(press_button.bind(target, frames))
+		elif target is Control:
+			await press_listener(target, frames)
+		else:
+			var place: Dictionary = await _place_of_node(target)
+			if place:
+				await with_changes(click_at.bind(place, read_hands([]), frames))
+		return
 	var found := buttons_called(wanted)
 	if found.size() > 1:
-		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [found.size(), wanted, ", ".join(found.map(name_of))]
+		if pick_index >= 0:
+			if pick_index >= found.size():
+				set_ambiguous_error(found, "--index %d is out of range for %d buttons matching \"%s\" (0..%d)" % [pick_index, found.size(), wanted, found.size() - 1])
+				return
+			if can_press(found[pick_index]):
+				await with_changes(press_button.bind(found[pick_index], frames))
+			return
+		set_ambiguous_error(found, "%d buttons match \"%s\". Use a path: %s" % [found.size(), wanted, ", ".join(found.map(name_of))])
 		return
 	if found:
+		if pick_index > 0:
+			set_ambiguous_error(found, "--index %d is out of range for 1 button matching \"%s\" (0..0)" % [pick_index, wanted])
+			return
 		if can_press(found[0]):
 			await with_changes(press_button.bind(found[0], frames))
 		return
@@ -933,9 +1166,18 @@ func press(wanted: String, frames: int) -> void:
 	if not items:
 		var listeners := listeners_called(wanted)
 		if listeners.size() > 1:
-			play.reply.error = "%d things are called \"%s\". Use a path: %s" % [listeners.size(), wanted, ", ".join(listeners.map(name_of))]
+			if pick_index >= 0:
+				if pick_index >= listeners.size():
+					set_ambiguous_error(listeners, "--index %d is out of range for %d things called \"%s\" (0..%d)" % [pick_index, listeners.size(), wanted, listeners.size() - 1])
+					return
+				await press_listener(listeners[pick_index], frames)
+				return
+			set_ambiguous_error(listeners, "%d things are called \"%s\". Use a path: %s" % [listeners.size(), wanted, ", ".join(listeners.map(name_of))])
 			return
 		if listeners:
+			if pick_index > 0:
+				set_ambiguous_error(listeners, "--index %d is out of range for 1 thing called \"%s\" (0..0)" % [pick_index, wanted])
+				return
 			await press_listener(listeners[0], frames)
 			return
 		var near := beginning_with(wanted, frames)
@@ -992,7 +1234,7 @@ func press_listener(control: Control, frames: int) -> void:
 		return
 	var way := aim(control)
 	if way.has("why"):
-		play.reply.error = "a player cannot click %s: %s" % [name, way.why]
+		set_blocked_error(control, way)
 		return
 	await with_changes(click_at.bind(way, read_hands([]), frames))
 
@@ -1038,7 +1280,7 @@ func press_button(button: BaseButton, frames := 0) -> void:
 		return
 	var way := aim(button)
 	if way.has("why"):
-		play.reply.error = "a player cannot click %s: %s" % [name, way.why]
+		set_blocked_error(button, way)
 		return
 	var index := MOUSE_BUTTON_LEFT
 	if not button.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -1183,10 +1425,13 @@ func area_of(control: Control, index: int) -> Rect2:
 
 # The mouse anywhere
 
-# `click Shop`, `click 320,200 right`, `click Shop shift`
+# `click Shop`, `click 320,200 right`, `click Shop shift`, `click "Buy" --index 1`
 func click(what: String, frames: int) -> void:
-	var split := split_hands(what)
-	var place: Dictionary = await place_of(split[0])
+	var idx_info := extract_index(what)
+	if idx_info.has("error"):
+		return
+	var split := split_hands(idx_info.text)
+	var place: Dictionary = await place_of(split[0], idx_info.index, true)
 	if place:
 		await with_changes(holding.bind(split[1].keys, click_at.bind(place, split[1], frames)))
 
@@ -1240,7 +1485,10 @@ func hover(what: String, frames: int) -> void:
 
 
 func hover_at(what: String, frames: int) -> void:
-	var place: Dictionary = await place_of(what)
+	var idx_info := extract_index(what)
+	if idx_info.has("error"):
+		return
+	var place: Dictionary = await place_of(unquoted(idx_info.text), idx_info.index, true)
 	if not place:
 		return
 	move(place.at, place.outlet)
@@ -1390,8 +1638,52 @@ func focused() -> Control:
 	return play.root.gui_get_focus_owner()
 
 
+func _unquote_type_payload(raw: String) -> String:
+	if raw.length() >= 2 and raw[0] in "\"'" and raw[-1] == raw[0]:
+		return raw.substr(1, raw.length() - 2).replace("\\\"", "\"")
+	return raw
+
+
 func type(text: String) -> void:
+	if play.handles:
+		var m := _type_handle_re.search(text)
+		if m != null:
+			var token := m.get_string(1)
+			var raw_rest := m.get_string(2)
+			var is_quoted := raw_rest.length() >= 2 and raw_rest[0] in "\"'" and raw_rest[-1] == raw_rest[0]
+			var cur_focus := focused()
+			var is_known: bool = play.handles.is_known_handle(token)
+			var as_target := (is_known and (is_quoted or cur_focus == null)) or (cur_focus == null and is_quoted)
+			if as_target:
+				var payload := _unquote_type_payload(raw_rest)
+				var target: Node = play.node_for(token)
+				if target == null:
+					play.reply.error = play.handles.why_missing(token)
+					return
+				if not (target is LineEdit or target is TextEdit):
+					play.reply.error = "%s (%s) is not a text input (LineEdit or TextEdit)" % [name_of(target), target.get_class()]
+					return
+				var place: Dictionary = await _place_of_node(target)
+				if not place:
+					return
+				await with_changes(type_into.bind(place, target, payload))
+				return
 	await with_changes(type_letters.bind(text))
+
+
+func type_into(place: Dictionary, target: Node, text: String) -> void:
+	move(place.at, place.outlet)
+	turn(MOUSE_BUTTON_LEFT, true, place.at, place.outlet)
+	await play.frames(1)
+	turn(MOUSE_BUTTON_LEFT, false, place.at, place.outlet)
+	await play.frames(1)
+	if is_instance_valid(target) and target is Control and target.is_inside_tree() and focused() != target:
+		(target as Control).grab_focus()
+		await play.frames(1)
+	if text.is_empty():
+		play.reply.text = "focused %s (empty text)" % name_of(target)
+		return
+	await type_letters(text)
 
 
 func type_letters(text: String) -> void:
@@ -1403,7 +1695,8 @@ func type_letters(text: String) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "text_changed" in ear.heard and is_instance_valid(control):
-		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(control.text)]
+		var shown_text: String = play.handles.text_of(control) if (play.handles and control is LineEdit and control.secret) else str(control.text)
+		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(shown_text)]
 	elif control is LineEdit or control is TextEdit:
 		var why := "`play` does not know why"
 		if not control.editable:

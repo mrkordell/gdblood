@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # Live Blood state inspection, rolling DVR snapshots, state diffs, take recording,
 # debug trace queries, and in-game callout overlays for `gdblood play`.
 
@@ -544,7 +545,8 @@ func capture_clean_png(path: String) -> String:
 	if play.root.find_children("*", "SubViewport", true, false):
 		play.draw()
 		play.draw()
-	var image := play.root.get_texture().get_image()
+	var tex := play.root.get_texture()
+	var image: Image = tex.get_image() if tex != null else null
 	if hid_overlay and overlay_layer != null and is_instance_valid(overlay_layer):
 		overlay_layer.visible = prev_visible
 		play.draw()
@@ -803,20 +805,34 @@ func _in_overlay_tree(node: Node) -> bool:
 func node_screen_rect(node: Node) -> Dictionary:
 	if node == null or not is_instance_valid(node):
 		return {"ok": false, "error": "node is no longer valid"}
+	if not node.is_inside_tree():
+		return {"ok": false, "error": "%s is detached (no longer in the scene tree)" % str(node.name)}
 	if node is Control:
 		var ctrl: Control = node
+		if not ctrl.is_visible_in_tree():
+			return {"ok": false, "error": "%s is hidden (not visible on screen)" % play.short_path(node)}
 		var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
 		return {"ok": true, "rect": rect, "center": rect.get_center()}
 	if node is Node2D:
-		var pos: Vector2 = (node as Node2D).get_global_transform_with_canvas().origin
+		var node2d: Node2D = node
+		if not node2d.is_visible_in_tree():
+			return {"ok": false, "error": "%s is hidden (not visible on screen)" % play.short_path(node)}
+		var pos: Vector2 = node2d.get_global_transform_with_canvas().origin
 		var rect2d := Rect2(pos - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
 		return {"ok": true, "rect": rect2d, "center": pos}
 	if node is Node3D:
+		var node3d: Node3D = node
+		if not node3d.is_visible_in_tree():
+			return {"ok": false, "error": "%s is hidden (not visible on screen)" % play.short_path(node)}
 		var cam := play.root.get_camera_3d()
-		if cam != null:
-			var pos3d: Vector2 = cam.unproject_position((node as Node3D).global_position)
-			var rect3d := Rect2(pos3d - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
-			return {"ok": true, "rect": rect3d, "center": pos3d}
+		if cam == null:
+			return {"ok": false, "error": "%s has no active 3D camera" % play.short_path(node)}
+		var world_pos: Vector3 = node3d.global_position
+		if cam.is_position_behind(world_pos):
+			return {"ok": false, "error": "%s is behind the 3D camera" % play.short_path(node)}
+		var pos3d: Vector2 = cam.unproject_position(world_pos)
+		var rect3d := Rect2(pos3d - Vector2(16.0, 16.0), Vector2(32.0, 32.0))
+		return {"ok": true, "rect": rect3d, "center": pos3d}
 	return {"ok": false, "error": "%s has no screen position" % play.short_path(node)}
 
 
@@ -863,7 +879,15 @@ func resolve_target_point(token: String, verb_name: String) -> Dictionary:
 	var pair: Variant = _parse_vec2_pair(token)
 	if pair != null:
 		return {"ok": true, "pos": pair, "node": null, "target": "", "rect": null}
-	var node := _find_target_node_quiet(token)
+	var node: Node = null
+	if play.handles != null and play.handles.is_handle(token):
+		node = play.node_for(token)
+		if node == null:
+			return {"ok": false, "error": play.handles.why_missing(token)}
+		if _in_overlay_tree(node):
+			return {"ok": false, "error": "`%s` cannot target overlay node `%s`" % [verb_name, token]}
+	else:
+		node = _find_target_node_quiet(token)
 	if node == null:
 		return {"ok": false, "error": "`%s` cannot find target `%s` (expected x,y, @N handle, node path, or control text)" % [verb_name, token]}
 	var info := node_screen_rect(node)

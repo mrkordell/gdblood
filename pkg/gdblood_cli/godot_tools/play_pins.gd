@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # Bidirectional Human-to-Agent Pinning for `gdblood play`.
 #
 # During a live interactive session:
@@ -215,12 +216,12 @@ func _hit_test_control(screen_pos: Vector2) -> Node:
 func _handle_for_node(node: Node) -> String:
 	if node == null or not is_instance_valid(node):
 		return ""
-	if play.has_method("handle_for"):
-		var h: Variant = play.call("handle_for", node)
+	if play.has_method("handle_of"):
+		var h: Variant = play.call("handle_of", node)
 		if h is String:
 			return h
-	if play.player != null and play.player.has_method("handle_for"):
-		var h2: Variant = play.player.call("handle_for", node)
+	if play.handles != null and play.handles.has_method("handle_of"):
+		var h2: Variant = play.handles.call("handle_of", node)
 		if h2 is String:
 			return h2
 	return ""
@@ -362,7 +363,7 @@ func cmd_pins(rest: String) -> void:
 				d.list_dir_begin()
 				var fname := d.get_next()
 				while not fname.is_empty():
-					if not d.current_is_dir() and (fname.ends_with(".json") or fname.ends_with(".png") or fname.ends_with(".json.new")):
+					if not d.current_is_dir() and fname.begins_with("pin_") and (fname.ends_with(".json") or fname.ends_with(".png") or fname.ends_with(".json.new")):
 						if DirAccess.remove_absolute(pins_dir.path_join(fname)) == OK and fname.ends_with(".json"):
 							removed += 1
 					fname = d.get_next()
@@ -382,7 +383,7 @@ func cmd_pins(rest: String) -> void:
 			d.list_dir_begin()
 			var fname := d.get_next()
 			while not fname.is_empty():
-				if not d.current_is_dir() and fname.ends_with(".json"):
+				if not d.current_is_dir() and fname.begins_with("pin_") and fname.ends_with(".json"):
 					names.append(fname)
 				fname = d.get_next()
 			d.list_dir_end()

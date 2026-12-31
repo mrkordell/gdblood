@@ -42,7 +42,7 @@ pub struct FieldMismatch {
 }
 
 /// Bounding box of pixel differences returned by `play_audit.diff_images`.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct DiffBbox {
     pub x: u64 = 0
     pub y: u64 = 0
@@ -252,6 +252,27 @@ pub fn parse_state_json_text(text: str) -> Map<str, Map<str, str>> fails { Stopp
     }
 }
 
+/// Validates that a `step.shot` path inside `take.json` is a clean relative path staying strictly inside `take_dir`.
+pub fn validate_shot_path(shot: str) fails { Stopped } {
+    if shot == "" { return }
+    for b in std.bytes.of_str(shot) {
+        if b < 32 || b == 127 {
+            fail Stopped { reason: "invalid `shot` path in take.json: control characters are not allowed" }
+        }
+        if b == 92 || b == 58 { // '\\' or ':'
+            fail Stopped { reason: "invalid `shot` path `$shot` in take.json: must be a relative POSIX path inside the take folder" }
+        }
+    }
+    if shot.starts_with("/") || shot.ends_with("/") {
+        fail Stopped { reason: "invalid `shot` path `$shot` in take.json: must be a relative file path inside the take folder" }
+    }
+    for seg in shot.split("/") {
+        if seg == "" || seg == "." || seg == ".." {
+            fail Stopped { reason: "invalid `shot` path `$shot` in take.json: path traversal or empty segments are not allowed" }
+        }
+    }
+}
+
 /// Parses a `take.json` file into a `TakeFile`.
 pub fn parse_take_json(path: str, text: str) -> TakeFile fails { Stopped } {
     let bytes = std.bytes.of_str(text)
@@ -288,6 +309,7 @@ priv fn read_take_cursor(path: str, c: std.json.Cursor) -> TakeFile fails { std.
             Map.new()
         }
         let shot = step_cur.str_or("shot", "")?
+        validate_shot_path(shot)?
         steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state, shot })
         fallback_idx += 1
     }
@@ -540,6 +562,7 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile, visual_threshold: u64) 
 
         let visual_failed = false
         if step.shot != "" {
+            validate_shot_path(step.shot)?
             let baseline_abs = std.path.join(take_dir, step.shot)
             if !exists(baseline_abs) {
                 if result.diverged_step is .None {
@@ -551,6 +574,12 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile, visual_threshold: u64) 
             }
             let tag = pad3(step.index)
             let actual_abs = std.path.join(p.session.workspace, "$REPLAY_PLACE/replay-actual-step-$tag.png")
+            let keep_actual = false
+            defer {
+                if !keep_actual {
+                    let _ = try std.sys.Fs.remove(actual_abs)
+                }
+            }
             let shot_ans = p.ask("shot $actual_abs")?
             if shot_ans.error != "" {
                 if result.diverged_step is .None {
@@ -579,10 +608,9 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile, visual_threshold: u64) 
                 return result
             }
             result.shots_checked += 1
-            if parsed.same {
-                let _ = try std.sys.Fs.remove(actual_abs)
-            } else {
+            if !parsed.same {
                 visual_failed = true
+                keep_actual = true
                 let diff_out = std.path.join(take_dir, "replay-diff-step-$tag.png")
                 let _ = p.ask("diff-shot ${quote_dvr_token(baseline_abs)} ${quote_dvr_token(actual_abs)} --out ${quote_dvr_token(diff_out)} --threshold $visual_threshold")?
                 result.visual_diverged_step = .Some(step_num)
@@ -590,7 +618,7 @@ priv fn Player.run_replay(mut p: Player, take: TakeFile, visual_threshold: u64) 
                     step: step_num
                     command: step.command.clone()
                     baseline_shot: baseline_abs
-                    actual_shot: actual_abs
+                    actual_shot: actual_abs.clone()
                     diff_shot: diff_out
                     changed_pixels: parsed.changed_pixels
                     total_pixels: parsed.total_pixels
@@ -630,30 +658,45 @@ priv fn record_divergence(mut result: ReplayResult, step: u64, command: str, dif
 // Bidirectional Human-to-Agent Pins: `gdblood play pins [--clear] [--json]`
 // ============================================================================
 
-priv struct PinSummary {
-    id: str = ""
-    node_path: str = ""
-    node_type: str = ""
-    handle: str = ""
-    note: str = ""
-    shot_path: str = ""
-    pos_x: f64 = 0.0
-    pos_y: f64 = 0.0
-    state_nodes: u64 = 0
+pub struct PinSummary {
+    pub id: str = ""
+    pub node_path: str = ""
+    pub node_type: str = ""
+    pub handle: str = ""
+    pub note: str = ""
+    pub shot_path: str = ""
+    pub pos_x: f64 = 0.0
+    pub pos_y: f64 = 0.0
+    pub state_nodes: u64 = 0
 }
 
-priv fn parse_pin_summary(text: str) -> Option<PinSummary> {
-    let bytes = std.bytes.of_str(text)
+priv fn is_pin_json_name(name: str) -> bool {
+    name.starts_with("pin_") && name.ends_with(".json")
+}
+
+priv fn is_pin_artifact_name(name: str) -> bool {
+    name.starts_with("pin_") && (name.ends_with(".json") || name.ends_with(".png") || name.ends_with(".json.new"))
+}
+
+/// Strictly validates a pin JSON file (single JSON object, zero trailing tokens) and returns
+/// its summary alongside canonical single-line JSON. Returns `.None` for malformed or trailing-garbage input.
+pub fn parse_pin_record(text: str) -> Option<(PinSummary, str)> {
+    let trimmed = text.trim()
+    if trimmed == "" { return .None }
+    let bytes = std.bytes.of_str(trimmed)
     let c = std.json.Cursor.new(bytes.view_of())
-    let summary = try read_pin_summary(c)
-    match summary {
+    let res = try read_pin_record(c, bytes.len())
+    match res {
         .Ok(opt) => opt
         .Err(_) => .None
     }
 }
 
-priv fn read_pin_summary(c: std.json.Cursor) -> Option<PinSummary> fails { std.json.Bad } {
+priv fn read_pin_record(c: std.json.Cursor, total_len: u64) -> Option<(PinSummary, str)> fails { std.json.Bad } {
     if !(c.kind()? is .Object) { return .None }
+    let raw = c.raw()?
+    if raw.len() != total_len { return .None }
+    let canonical = canonical_json(c)?
     let pos_x: f64 = 0.0
     let pos_y: f64 = 0.0
     if c.get_field("screen_pos")? is .Some(sp) {
@@ -669,7 +712,7 @@ priv fn read_pin_summary(c: std.json.Cursor) -> Option<PinSummary> fails { std.j
             while at.next_field()? is .Some(_) { state_nodes += 1 }
         }
     }
-    .Some(PinSummary {
+    .Some((PinSummary {
         id: c.str_or("id", "")?
         node_path: c.str_or("node_path", "")?
         node_type: c.str_or("node_type", "")?
@@ -679,31 +722,7 @@ priv fn read_pin_summary(c: std.json.Cursor) -> Option<PinSummary> fails { std.j
         pos_x
         pos_y
         state_nodes
-    })
-}
-
-/// Removes insignificant JSON whitespace outside string literals so `--json` output is always one single NDJSON line.
-pub fn compact_json_line(text: str) -> str {
-    let out: Vec<u8> = []
-    let in_str = false
-    let escaped = false
-    for b in std.bytes.of_str(text) {
-        if in_str {
-            out.push(b)
-            if escaped {
-                escaped = false
-            } else if b == 92 {
-                escaped = true
-            } else if b == 34 {
-                in_str = false
-            }
-        } else {
-            if b == 32 || b == 9 || b == 10 || b == 13 { continue }
-            out.push(b)
-            if b == 34 { in_str = true }
-        }
-    }
-    std.text.from_utf8_lossy(out.view_of())
+    }, canonical))
 }
 
 /// Lists or clears saved human pins in `<workspace>/.gdblood/pins/`.
@@ -728,9 +747,9 @@ pub fn run_pins_command(
         let removed: u64 = 0
         if exists(pins_dir) {
             for entry in list_folder(pins_dir)? {
-                if !(entry.kind is .Dir) && (entry.name.ends_with(".json") || entry.name.ends_with(".png") || entry.name.ends_with(".json.new")) {
+                if !(entry.kind is .Dir) && is_pin_artifact_name(entry.name) {
                     let path = std.path.join(pins_dir, entry.name)
-                    if (try std.sys.Fs.remove(path)).is_ok() && entry.name.ends_with(".json") {
+                    if (try std.sys.Fs.remove(path)).is_ok() && is_pin_json_name(entry.name) {
                         removed += 1
                     }
                 }
@@ -757,16 +776,16 @@ pub fn run_pins_command(
     if exists(pins_dir) {
         let names: Vec<str> = []
         for entry in list_folder(pins_dir)? {
-            if !(entry.kind is .Dir) && entry.name.ends_with(".json") {
+            if !(entry.kind is .Dir) && is_pin_json_name(entry.name) {
                 names.push(entry.name.clone())
             }
         }
         names.sort_by({ a, b => compare_str(a, b) })
         for name in names {
-            let text = read_file(std.path.join(pins_dir, name))?.trim().clone()
+            let text = ((try read_file(std.path.join(pins_dir, name))).ok() ?? continue).trim().clone()
             if text == "" { continue }
-            if parse_pin_summary(text) is .Some(sum) {
-                raw_pins.push(compact_json_line(text))
+            if parse_pin_record(text) is .Some((sum, canonical)) {
+                raw_pins.push(canonical)
                 summaries.push(sum)
             }
         }

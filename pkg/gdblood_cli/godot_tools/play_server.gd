@@ -5,6 +5,7 @@ extends SceneTree
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # Runs a game for `gdblood play`: it stands still between commands, and answers on loopback TCP authenticated with a per-session token.
 
 const IDLE_MS := 15 * 60 * 1000
@@ -29,13 +30,16 @@ var work_us := 0                 # What the last frame took, without the pause t
 var began_us := 0
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
+var handles: RefCounted
 var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
 var dvr: RefCounted
 var pins: RefCounted
+var turn: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
+var recent_errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
 var lock := Mutex.new()
 var catcher: Logger
@@ -62,7 +66,23 @@ func keep_error(error: Dictionary) -> void:
 		error.count = 1
 		error.frame = frame
 		errors.append(error)
+	var is_recent := false
+	for old in recent_errors:
+		if old.message == error.message and old.file == error.file and old.line == error.line and old.blood == error.blood and old.scripts == error.scripts:
+			old.count += 1
+			old.frame = frame
+			is_recent = true
+			break
+	if not is_recent:
+		var copy: Dictionary = error.duplicate()
+		copy.count = 1
+		copy.frame = frame
+		if recent_errors.size() >= MAX_ERRORS:
+			recent_errors.pop_front()
+		recent_errors.append(copy)
 	lock.unlock()
+	if turn:
+		turn.record_error(error)
 
 
 func _initialize() -> void:
@@ -73,6 +93,8 @@ func _initialize() -> void:
 	OS.add_logger(catcher)
 	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
 	watch.start()
+	handles = load(get_script().resource_path.get_base_dir().path_join("play_handles.gd")).new()
+	handles.play = self
 	player = load(get_script().resource_path.get_base_dir().path_join("play_input.gd")).new()
 	player.play = self
 	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
@@ -92,6 +114,8 @@ func _initialize() -> void:
 	pins = load(get_script().resource_path.get_base_dir().path_join("play_pins.gd")).new()
 	pins.play = self
 	root.window_input.connect(pins.on_window_input)
+	turn = load(get_script().resource_path.get_base_dir().path_join("play_turn.gd")).new()
+	turn.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -171,6 +195,12 @@ func _process(_delta: float) -> bool:
 
 
 func _finalize() -> void:
+	if pins != null and root != null and is_instance_valid(root) and root.window_input.is_connected(pins.on_window_input):
+		root.window_input.disconnect(pins.on_window_input)
+	if pins != null:
+		pins._clear_pin_ui()
+	if dvr != null:
+		dvr._clear_overlay()
 	if peer:
 		reply.ended = true
 		answer()
@@ -270,8 +300,10 @@ func start_command(ask: Dictionary) -> void:
 	is_busy = true
 	var dvr_before := frame
 	proofs.begin(ask)
+	turn.begin_turn(ask)
 	await run(ask)
 	dvr.after_command(ask, dvr_before)
+	turn.end_turn(ask)
 	proofs.tell()
 	player.release_all()
 	# Also after a command that failed: a button that goes up may build something, and only a player decides that.
@@ -295,9 +327,9 @@ func run(ask: Dictionary) -> void:
 		"stop":
 			reply.stops = true
 			reply.text = player.let_go(player.kept.keys())
-		"step":
+		"step", "frames":
 			if rest and (not rest.is_valid_int() or int(rest) < 1):
-				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
+				reply.error = "`%s` takes a number of frames, and `%s` is none" % [words[0], rest]
 				return
 			await player.changes.pass_time(int(rest) if rest else 1)
 		"keep":
@@ -311,12 +343,27 @@ func run(ask: Dictionary) -> void:
 		"wait":
 			await wait_for(rest, count if count else 600)
 		"tree":
-			var top := find(rest) if rest else root
+			var opts := _parse_inspect_options(rest, "tree")
+			if opts.has("error"):
+				reply.error = str(opts["error"])
+				return
+			var target: String = opts["target"]
+			var interactive_only: bool = opts["interactive"]
+			var filter_text: String = opts["filter"]
+			var max_depth: int = opts["max_depth"]
+			var deepest := max_depth if max_depth >= 0 else (count if count else 8)
+			var top := find(target) if target else root
 			if top:
 				var lines: PackedStringArray = []
-				write_tree(top, 0, count if count else 8, lines)
-				reply.text = "\n".join(lines)
-				reply.value = tree_value(top, count if count else 8)
+				if interactive_only or not filter_text.is_empty():
+					var keep := _collect_tree_matches(top, 0, deepest, interactive_only, filter_text.to_lower())
+					write_filtered_tree(top, 0, deepest, lines, keep, interactive_only)
+					reply.text = "\n".join(lines)
+					reply.value = filtered_tree_value(top, deepest, keep)
+				else:
+					write_tree(top, 0, deepest, lines)
+					reply.text = "\n".join(lines)
+					reply.value = tree_value(top, deepest)
 		"get":
 			if rest.contains("$") or rest.contains("(") or rest[0] in "[{":
 				await look_at(rest)
@@ -337,12 +384,23 @@ func run(ask: Dictionary) -> void:
 		"hover":
 			await player.hover(rest, count)
 		"look":
-			var of_kind: PackedStringArray = player.things.lines(rest) if rest else PackedStringArray()
-			var part := find(rest) if rest and not of_kind else null
-			if part or not rest or of_kind:
-				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part)
+			var opts := _parse_inspect_options(rest, "look")
+			if opts.has("error"):
+				reply.error = str(opts["error"])
+				return
+			var target: String = opts["target"]
+			var interactive_only: bool = opts["interactive"]
+			var filter_text: String = opts["filter"]
+			var max_depth: int = opts["max_depth"]
+			var has_flags := interactive_only or not filter_text.is_empty() or max_depth >= 0
+			var of_kind: PackedStringArray = player.things.lines(target) if target and not has_flags else PackedStringArray()
+			var part := find(target) if target and not of_kind else null
+			if part or not target or of_kind:
+				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part, interactive_only, filter_text, max_depth)
 				reply.text = "\n".join(lines)
 				reply.value = Array(lines)
+				if not of_kind:
+					reply.handles = player.names.handles_on_screen(part, interactive_only, filter_text, max_depth)
 		"places":
 			await places.tell(rest)
 		"click":
@@ -353,7 +411,7 @@ func run(ask: Dictionary) -> void:
 			await player.release(rest)
 		"drag":
 			await player.drag(rest, count)
-		"wheel":
+		"wheel", "scroll":
 			await player.wheel(rest)
 		"action":
 			await player.act(rest, count if count else 2)
@@ -363,6 +421,8 @@ func run(ask: Dictionary) -> void:
 			await player.type(rest)
 		"shot":
 			shoot(words[1] if words.size() > 1 else "")
+		"audit":
+			audit.audit(rest)
 		"ui-audit":
 			audit.ui_audit(rest)
 		"scene-audit":
@@ -371,6 +431,8 @@ func run(ask: Dictionary) -> void:
 			await audit.filmstrip(ask)
 		"diff-shot":
 			audit.diff_shot(ask)
+		"zoom":
+			audit.zoom(ask)
 		"state":
 			dvr.cmd_state(rest)
 		"diff":
@@ -437,6 +499,14 @@ func shoot(path: String) -> void:
 
 # Looking
 
+func handle_of(node: Object) -> String:
+	return handles.handle_of(node) if handles else ""
+
+
+func node_for(token: String) -> Node:
+	return handles.node_for(token) if handles else null
+
+
 func short_path(node: Node) -> String:
 	if current_scene and node == current_scene:
 		return str(node.name)
@@ -445,8 +515,14 @@ func short_path(node: Node) -> String:
 	return path.substr(path.rfind("/@") + 1) if path.contains("/@") else path
 
 
-# A path from the scene, a full path, or just a name that only one node has.
+# A path from the scene, a full path, a `@N` session handle, or just a name that only one node has.
 func find(path: String) -> Node:
+	if handles and handles.is_handle(path):
+		var resolved: Node = handles.node_for(path)
+		if resolved:
+			return resolved
+		reply.error = handles.why_missing(path)
+		return null
 	if current_scene:
 		if path == str(current_scene.name) or path == ".":
 			return current_scene
@@ -614,10 +690,16 @@ func plain(value: Variant) -> Variant:
 	return str(value)
 
 
+func _shown_node_text(node: Node) -> String:
+	if node is LineEdit and node.secret:
+		return handles.text_of(node) if handles else "*".repeat(node.text.length())
+	return str(node.text)
+
+
 func tree_value(node: Node, deepest: int) -> Dictionary:
 	var entry := {"name": str(node.name), "class": node.get_class()}
 	if "text" in node and str(node.text):
-		entry.text = str(node.text)
+		entry.text = _shown_node_text(node)
 	elif node is Control and player.names.words(node):
 		entry.called = player.names.words(node)
 	if node is CanvasItem or node is Node3D:
@@ -625,6 +707,7 @@ func tree_value(node: Node, deepest: int) -> Dictionary:
 	if node is BaseButton:
 		entry.disabled = node.disabled
 	if node is Control:
+		entry.handle = handle_of(node)
 		entry.position = plain(node.global_position)
 		entry.size = plain(node.size)
 	elif node is Node2D or node is Node3D:
@@ -644,7 +727,7 @@ func node_value(node: Node) -> Dictionary:
 	for property in node.get_property_list():
 		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
 		if property.name != "script" and (is_own or property.usage & PROPERTY_USAGE_STORAGE):
-			var value: Variant = node.get(property.name)
+			var value: Variant = _shown_node_text(node) if (property.name == "text" and node is LineEdit and node.secret) else node.get(property.name)
 			if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
 				entry.properties[property.name] = plain(value)
 	return entry
@@ -653,7 +736,7 @@ func node_value(node: Node) -> Dictionary:
 func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) -> void:
 	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
 	if "text" in node and str(node.text):
-		line += " " + player.names.readable(str(node.text), "get " + short_path(node))
+		line += " " + player.names.readable(_shown_node_text(node), "get " + short_path(node))
 	elif node is Control and player.names.words(node):
 		line += " called " + player.names.quoted(player.names.words(node))
 	if (node is CanvasItem or node is Node3D) and not node.visible:
@@ -669,6 +752,8 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		line += " at %s" % node.position
 	elif node is Control:
 		line += " at %s size %s" % [node.global_position, node.size]
+		if node.is_visible_in_tree():
+			line += " [%s]" % handle_of(node)
 	if node.is_queued_for_deletion():
 		line += " FREED THIS FRAME"
 	lines.append(line)
@@ -687,6 +772,116 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 			"One of them: `get $%s.get_child(%d)`" % [short_path(node), most] if depth == 0 else "All of them: `tree %s`" % short_path(node)])
 
 
+func _parse_inspect_options(rest: String, cmd_name: String) -> Dictionary:
+	var tokens: Array[String] = audit._split_audit_tokens(rest)
+	var interactive := false
+	var filter_text := ""
+	var max_depth := -1
+	var positional: PackedStringArray = []
+	var i := 0
+	while i < tokens.size():
+		var tok := tokens[i]
+		if tok == "--interactive":
+			interactive = true
+			i += 1
+		elif tok == "--filter":
+			if i + 1 >= tokens.size():
+				return {"error": "`%s --filter` needs text" % cmd_name}
+			filter_text = tokens[i + 1]
+			i += 2
+		elif tok == "--max-depth":
+			if i + 1 >= tokens.size() or not tokens[i + 1].is_valid_int() or int(tokens[i + 1]) < 0:
+				return {"error": "`%s --max-depth` needs a non-negative integer" % cmd_name}
+			max_depth = int(tokens[i + 1])
+			i += 2
+		elif tok.begins_with("--"):
+			return {"error": "`%s` has no option `%s`" % [cmd_name, tok]}
+		else:
+			positional.append(tok)
+			i += 1
+	return {
+		"interactive": interactive,
+		"filter": filter_text,
+		"max_depth": max_depth,
+		"target": " ".join(positional),
+	}
+
+
+func _is_interactive_node(node: Node) -> bool:
+	if not (node is Control):
+		return false
+	if not node.is_visible_in_tree() or node is ScrollBar:
+		return false
+	if handles and handles.is_active(node):
+		return true
+	if node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree:
+		return true
+	return not player.names.text_of(node) and player.listens(node) and player.names.words(node) != ""
+
+
+func _collect_tree_matches(node: Node, depth: int, deepest: int, interactive_only: bool, filter_low: String) -> Dictionary:
+	var keep := {}
+	_mark_tree_matches(node, depth, deepest, interactive_only, filter_low, keep)
+	return keep
+
+
+func _mark_tree_matches(node: Node, depth: int, deepest: int, interactive_only: bool, filter_low: String, keep: Dictionary) -> bool:
+	if node.name == "_GdBloodPlayOverlay":
+		return false
+	if interactive_only and (node is CanvasItem or node is Node3D) and not node.visible:
+		return false
+	var self_ok: bool = (not interactive_only or _is_interactive_node(node)) and (filter_low.is_empty() or bool(player.names.matches_filter(node, filter_low)))
+	var child_ok := false
+	if depth < deepest:
+		for child in node.get_children():
+			if _mark_tree_matches(child, depth + 1, deepest, interactive_only, filter_low, keep):
+				child_ok = true
+	if self_ok or child_ok:
+		keep[node.get_instance_id()] = true
+		return true
+	return false
+
+
+func write_filtered_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray, keep: Dictionary, interactive_only: bool) -> void:
+	if not keep.has(node.get_instance_id()):
+		return
+	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
+	if "text" in node and str(node.text):
+		line += " " + player.names.readable(_shown_node_text(node), "get " + short_path(node))
+	elif node is Control and player.names.words(node):
+		line += " called " + player.names.quoted(player.names.words(node))
+	if (node is CanvasItem or node is Node3D) and not node.visible:
+		line += " HIDDEN"
+	if node is BaseButton and node.disabled:
+		line += " DISABLED"
+	if node is Node2D or node is Node3D:
+		line += " at %s" % node.position
+	elif node is Control:
+		line += " at %s size %s" % [node.global_position, node.size]
+		if node.is_visible_in_tree():
+			line += " [%s]" % handle_of(node)
+	lines.append(line)
+	if depth >= deepest:
+		return
+	for child in node.get_children():
+		if keep.has(child.get_instance_id()):
+			write_filtered_tree(child, depth + 1, deepest, lines, keep, interactive_only)
+
+
+func filtered_tree_value(node: Node, deepest: int, keep: Dictionary) -> Dictionary:
+	if not keep.has(node.get_instance_id()):
+		return {}
+	var entry := tree_value(node, 0)
+	if deepest > 0 and node.get_child_count() > 0:
+		var kept_children: Array = []
+		for child in node.get_children():
+			if keep.has(child.get_instance_id()):
+				kept_children.append(filtered_tree_value(child, deepest - 1, keep))
+		if not kept_children.is_empty():
+			entry.children = kept_children
+	return entry
+
+
 func describe(node: Node) -> String:
 	var lines := PackedStringArray(["%s (%s)" % [node.get_path(), kind_of(node)]])
 	var fields: Variant = fields_of(node)
@@ -699,7 +894,7 @@ func describe(node: Node) -> String:
 		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
 		if not is_own and not (property.usage & PROPERTY_USAGE_STORAGE):
 			continue
-		var value: Variant = node.get(property.name)
+		var value: Variant = _shown_node_text(node) if (property.name == "text" and node is LineEdit and node.secret) else node.get(property.name)
 		if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
 			lines.append("  %s = %s" % [property.name, show(value)])
 	var groups := node.get_groups().filter(func(g): return not str(g).begins_with("_"))

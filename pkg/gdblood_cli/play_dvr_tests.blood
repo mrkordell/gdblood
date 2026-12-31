@@ -192,7 +192,44 @@ test "parse_visual_diff_json and ReplayResult.show report visual and combined di
     assert matched.show(false).contains("MATCH  hud_take (2/2 steps verified, 2 visual checkpoints)")
 }
 
-test "run_pins_command lists and clears .gdblood/pins offline" {
+test "validate_shot_path and parse_take_json reject traversal and absolute paths" {
+    validate_shot_path("")?
+    validate_shot_path("shots/step_000.png")?
+    for bad in [
+        "../other.png",
+        "shots/../../secret.png",
+        "/abs/path.png",
+        "C:\\evil.png",
+        "C:evil.png",
+        "shots\\step_000.png",
+        "shots//step_000.png",
+        "./shots/step_000.png",
+        "shots/step_000.png/",
+        "shots/bad\nname.png",
+    ] {
+        assert (try validate_shot_path(bad)).is_err()
+    }
+    let bad_take_traversal = """
+    { "version": 1, "name": "evil", "steps": [{ "index": 0, "command": "step 1", "state": {}, "shot": "../../etc/passwd" }] }
+    """
+    assert (try parse_take_json("takes/evil/take.json", bad_take_traversal)).is_err()
+    let bad_take_abs = """
+    { "version": 1, "name": "evil_abs", "steps": [{ "index": 0, "command": "step 1", "state": {}, "shot": "/abs/shot.png" }] }
+    """
+    assert (try parse_take_json("takes/evil_abs/take.json", bad_take_abs)).is_err()
+}
+
+test "parse_pin_record rejects trailing garbage and malformed JSON" {
+    let valid = "{\n  \"id\": \"pin_1000_001\",\n  \"note\": \"ok\"\n}\n"
+    let parsed = parse_pin_record(valid)
+    assert parsed is .Some((sum, s)) && sum.id == "pin_1000_001" && !s.contains("\n") && s.contains("\"id\":\"pin_1000_001\"")
+    assert parse_pin_record("{\"id\":\"pin_1000_002\",\"note\":\"ok\"} TRAILING_GARBAGE") is .None
+    assert parse_pin_record("{\"id\":\"pin_1000_003\",\"note\":") is .None
+    assert parse_pin_record("[1, 2, 3]") is .None
+    assert parse_pin_record("") is .None
+}
+
+test "run_pins_command lists and clears .gdblood/pins offline safely" {
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("gdblood-pins-test-")?
         defer { let _ = try tmp.close() }
@@ -200,10 +237,16 @@ test "run_pins_command lists and clears .gdblood/pins offline" {
         let pins_dir = std.path.join(root, ".gdblood/pins")
         std.sys.Fs.make_dir_all(pins_dir)?
         let sample = "{\n  \"id\": \"pin_1000_001\",\n  \"timestamp_ms\": 1000,\n  \"screen_pos\": {\n    \"x\": 120,\n    \"y\": 80\n  },\n  \"node_path\": \"Counter/ClickMe\",\n  \"node_type\": \"Button\",\n  \"node_text\": \"Click me\",\n  \"handle\": \"@3\",\n  \"rect\": [60, 60, 120, 40],\n  \"note\": \"Label \\\"clips\\\" here\",\n  \"shot_path\": \".gdblood/pins/pin_1000_001.png\",\n  \"state_snapshot\": {\n    \"Counter\": {\n      \"clicks\": 1\n    }\n  }\n}\n"
-        let compact = compact_json_line(sample)
-        assert !compact.contains("\n") && compact.contains("\"note\":\"Label \\\"clips\\\" here\"")
+        assert parse_pin_record(sample) is .Some((_, compact)) && !compact.contains("\n") && compact.contains("\"note\":\"Label \\\"clips\\\" here\"")
         write_file(std.path.join(pins_dir, "pin_1000_001.json"), sample)?
         write_file(std.path.join(pins_dir, "pin_1000_001.png"), "fake-png")?
+        // Corrupt/trailing-garbage pin and non-UTF-8 pin must be skipped without crashing.
+        write_file(std.path.join(pins_dir, "pin_1000_002.json"), "{\"id\":\"pin_1000_002\",\"note\":\"ok\"} TRAILING_GARBAGE")?
+        let raw_bad: Vec<u8> = [255, 254, 253, 10]
+        std.sys.Fs.write(std.path.join(pins_dir, "pin_1000_003.json"), raw_bad)?
+        // Unrelated files in .gdblood/pins/ must NEVER be listed or deleted by --clear.
+        write_file(std.path.join(pins_dir, "unrelated.json"), "{\"keep\":true}\n")?
+        write_file(std.path.join(pins_dir, "unrelated.png"), "keep-png")?
 
         let ws = GameWorkspace { root: root.clone() }
         let code_list = run_pins_command(ws, true, [])?
@@ -214,6 +257,10 @@ test "run_pins_command lists and clears .gdblood/pins offline" {
         assert code_clear == 0
         assert !exists(std.path.join(pins_dir, "pin_1000_001.json"))
         assert !exists(std.path.join(pins_dir, "pin_1000_001.png"))
+        assert !exists(std.path.join(pins_dir, "pin_1000_002.json"))
+        assert !exists(std.path.join(pins_dir, "pin_1000_003.json"))
+        assert exists(std.path.join(pins_dir, "unrelated.json"))
+        assert exists(std.path.join(pins_dir, "unrelated.png"))
         let bad: Option<u8> = try run_pins_command(ws, false, ["--unknown"])
         assert bad is .None
     }

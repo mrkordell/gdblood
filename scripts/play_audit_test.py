@@ -22,6 +22,10 @@ UI_SCENE = """[gd_scene format=3]
 [sub_resource type="GDScript" id="1"]
 script/source = "extends Control
 var _ticks := 0
+func _ready():
+	$ActiveModal.popup(Rect2i(860, 20, 160, 80))
+func trigger_error():
+	push_error('audit test runtime error')
 func _process(_delta):
 	_ticks += 1
 	$Mover.position.x = 20.0 + float((_ticks * 10) % 600)
@@ -32,6 +36,9 @@ font_size = 48
 
 [sub_resource type="LabelSettings" id="3"]
 font_size = 8
+
+[sub_resource type="PlaceholderTexture2D" id="4"]
+size = Vector2(48, 48)
 
 [node name="UiStage" type="Control"]
 anchors_preset = 15
@@ -156,6 +163,116 @@ layout_mode = 2
 custom_minimum_size = Vector2(120, 40)
 layout_mode = 2
 text = "Row Far"
+
+[node name="OffscreenRowTex" type="TextureRect" parent="Scroll/Rows"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+
+[node name="ClipPanel" type="Panel" parent="."]
+clip_contents = true
+offset_left = 440.0
+offset_top = 260.0
+offset_right = 600.0
+offset_bottom = 340.0
+
+[node name="ClippedOutLabel" type="Label" parent="ClipPanel"]
+offset_left = 0.0
+offset_top = 240.0
+offset_right = 40.0
+offset_bottom = 260.0
+text = "This label is scrolled way outside ClipPanel and must not false-positive"
+clip_text = true
+
+[node name="ClippedOutTex" type="TextureRect" parent="ClipPanel"]
+offset_left = 0.0
+offset_top = 280.0
+offset_right = 64.0
+offset_bottom = 344.0
+
+[node name="ClippedOutOverlapA" type="Button" parent="ClipPanel"]
+offset_left = 0.0
+offset_top = 360.0
+offset_right = 120.0
+offset_bottom = 400.0
+text = "Hidden Overlap A"
+
+[node name="ClippedOutOverlapB" type="Button" parent="ClipPanel"]
+offset_left = 20.0
+offset_top = 370.0
+offset_right = 140.0
+offset_bottom = 410.0
+text = "Hidden Overlap B"
+
+[node name="FadedScreen" type="Control" parent="."]
+modulate = Color(1, 1, 1, 0)
+offset_left = 640.0
+offset_top = 260.0
+offset_right = 840.0
+offset_bottom = 420.0
+
+[node name="FadedClippedLabel" type="Label" parent="FadedScreen"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 40.0
+offset_bottom = 20.0
+text = "This faded-out label must not false-positive for clipping"
+clip_text = true
+
+[node name="FadedEmptyTex" type="TextureRect" parent="FadedScreen"]
+offset_left = 0.0
+offset_top = 30.0
+offset_right = 64.0
+offset_bottom = 94.0
+
+[node name="FadedOverlapA" type="Button" parent="FadedScreen"]
+offset_left = 0.0
+offset_top = 100.0
+offset_right = 100.0
+offset_bottom = 140.0
+text = "Faded A"
+
+[node name="FadedOverlapB" type="Button" parent="FadedScreen"]
+offset_left = 20.0
+offset_top = 110.0
+offset_right = 120.0
+offset_bottom = 150.0
+text = "Faded B"
+
+[node name="EmptyTex" type="TextureRect" parent="."]
+offset_left = 860.0
+offset_top = 260.0
+offset_right = 908.0
+offset_bottom = 308.0
+
+[node name="TinyEmptyTex" type="TextureRect" parent="."]
+offset_left = 920.0
+offset_top = 260.0
+offset_right = 924.0
+offset_bottom = 264.0
+
+[node name="SelfFadedTex" type="TextureRect" parent="."]
+self_modulate = Color(1, 1, 1, 0)
+offset_left = 940.0
+offset_top = 260.0
+offset_right = 988.0
+offset_bottom = 308.0
+
+[node name="GoodTex" type="TextureRect" parent="."]
+offset_left = 1000.0
+offset_top = 260.0
+offset_right = 1048.0
+offset_bottom = 308.0
+texture = SubResource("4")
+
+[node name="ActiveModal" type="PopupPanel" parent="."]
+size = Vector2i(160, 80)
+
+[node name="ModalLabel" type="Label" parent="ActiveModal"]
+text = "Confirm?"
+
+[node name="HiddenModal" type="PopupPanel" parent="."]
+visible = false
+size = Vector2i(160, 80)
 
 [node name="Mover" type="ColorRect" parent="."]
 offset_left = 20.0
@@ -365,9 +482,93 @@ def main() -> int:
         assert has_finding("zero_size", "ZeroPanel"), findings
         assert has_finding("broken_focus_neighbor", "BadFocusBtn", property="focus_neighbor_right", severity="error"), findings
         assert has_finding("broken_focus_neighbor", "BadFocusBtn", property="focus_neighbor_bottom", severity="warning"), findings
+        assert has_finding("empty_textures", "EmptyTex", severity="warning"), f"visible null TextureRect >4x4 must trigger empty_textures: {findings}"
+        assert not has_finding("empty_textures", "TinyEmptyTex"), f"4x4 TextureRect must not trigger empty_textures: {findings}"
+        assert not has_finding("empty_textures", "GoodTex"), f"assigned TextureRect must not trigger empty_textures: {findings}"
+        assert not has_finding("empty_textures", "SelfFadedTex"), f"self_modulate.a=0 TextureRect must not trigger empty_textures: {findings}"
+        assert not any("ClippedOut" in f.get("node", "") or "ClippedOut" in f.get("other", "") for f in findings), f"clipped-out controls under ClipPanel must not false-positive: {findings}"
+        assert not any("OffscreenRowTex" in f.get("node", "") for f in findings), f"scrolled-off TextureRect inside ScrollContainer must not false-positive: {findings}"
+        assert not any("Faded" in f.get("node", "") or "Faded" in f.get("other", "") for f in findings), f"modulate.a=0 subtree must not false-positive: {findings}"
+        modals = ui_val.get("visible_modals", [])
+        assert any(m.get("node") == "ActiveModal" for m in modals), f"expected ActiveModal in visible_modals: {modals}"
+        assert not any(m.get("node") == "HiddenModal" for m in modals), f"HiddenModal must not appear in visible_modals: {modals}"
         assert not any(f.get("node") == "GoodButton" for f in findings), f"GoodButton false positive: {findings}"
         assert not any(f.get("node") == "GoodLabel" for f in findings), f"GoodLabel false positive: {findings}"
-        print("ok: ui-audit (overlaps, clipped text, out-of-bounds, zero-size, focus neighbors, zero false positives)")
+        print("ok: ui-audit (clip-rect propagation, modulate.a=0 exclusion, empty_textures, visible_modals, overlaps, clipped text, out-of-bounds, zero-size, focus neighbors)")
+
+        # 1b2. Unified `gdblood play audit` (--ui, --scene, --errors, --fail-on error|warning, --json)
+        # Emit a real runtime error first so the `errors` section captures it.
+        err_call = run_play(project, "get $UiStage.trigger_error()")
+        assert err_call.returncode == 0, err_call.stderr
+        unified_proc = run_play(project, "audit", "--json")
+        assert unified_proc.returncode == 0, f"unified audit failed:\n{unified_proc.stdout}\n{unified_proc.stderr}"
+        unified_val = parse_last_json(unified_proc)["value"]
+        assert unified_val["sections"] == ["ui", "scene", "errors"], unified_val
+        assert "ui" in unified_val and "scene" in unified_val and "errors" in unified_val, unified_val
+        assert any(f.get("section") == "ui" and f.get("kind") == "empty_textures" for f in unified_val["findings"]), unified_val["findings"]
+        assert any(f.get("section") == "errors" and "audit test runtime error" in f.get("message", "") for f in unified_val["findings"]), unified_val["findings"]
+        assert any(m.get("node") == "ActiveModal" for m in unified_val.get("visible_modals", [])), unified_val
+
+        # `--fail-on error --json` must exit 1 AND still print full valid JSON!
+        fail_err_proc = run_play(project, "audit", "--ui", "--fail-on", "error", "--json")
+        assert fail_err_proc.returncode == 1, f"expected exit 1 from audit --fail-on error: {fail_err_proc.stdout}"
+        fail_err_ans = parse_last_json(fail_err_proc)
+        assert "audit failed" in fail_err_ans.get("error", ""), fail_err_ans
+        assert fail_err_ans["value"]["counts"]["errors"] > 0, fail_err_ans
+
+        # Clean node passes `--fail-on warning`, warning-only node passes `--fail-on error` and fails `--fail-on warning`.
+        clean_audit = run_play(project, "audit", "GoodButton", "--ui", "--fail-on", "warning", "--json")
+        assert clean_audit.returncode == 0, f"clean node audit failed:\n{clean_audit.stdout}\n{clean_audit.stderr}"
+        assert parse_last_json(clean_audit)["value"]["ok"] is True
+
+        warn_only_err = run_play(project, "audit", "EmptyTex", "--ui", "--fail-on", "error", "--json")
+        assert warn_only_err.returncode == 0, f"warning-only node must pass --fail-on error:\n{warn_only_err.stdout}"
+        warn_only_fail = run_play(project, "audit", "EmptyTex", "--ui", "--fail-on", "warning", "--json")
+        assert warn_only_fail.returncode == 1, f"warning-only node must fail --fail-on warning:\n{warn_only_fail.stdout}"
+        assert parse_last_json(warn_only_fail)["value"]["counts"]["warnings"] == 1
+        print("ok: unified audit (--ui/--scene/--errors, --fail-on error|warning + valid JSON)")
+
+        # 1b3. Filtered `look` and `tree` (--interactive, --filter, --max-depth; default unchanged)
+        look_default = run_play(project, "look", "--json")
+        assert look_default.returncode == 0, look_default.stderr
+        look_def_lines = parse_last_json(look_default)["value"]
+        assert any("GoodButton" in ln for ln in look_def_lines) and any("GoodLabel" in ln for ln in look_def_lines), look_def_lines
+
+        look_inter = run_play(project, "look", "--interactive", "--json")
+        assert look_inter.returncode == 0, look_inter.stderr
+        look_inter_lines = parse_last_json(look_inter)["value"]
+        assert any("GoodButton" in ln for ln in look_inter_lines), look_inter_lines
+        assert not any("GoodLabel" in ln for ln in look_inter_lines), f"--interactive must exclude Label: {look_inter_lines}"
+
+        look_filt = run_play(project, "look", "--filter", "score", "--json")
+        assert look_filt.returncode == 0, look_filt.stderr
+        look_filt_lines = parse_last_json(look_filt)["value"]
+        assert any("GoodLabel" in ln for ln in look_filt_lines), look_filt_lines
+        assert not any("GoodButton" in ln for ln in look_filt_lines), f"--filter score must exclude GoodButton: {look_filt_lines}"
+
+        look_combo = run_play(project, "look", "--interactive", "--filter", "play", "--json")
+        assert look_combo.returncode == 0, look_combo.stderr
+        look_combo_lines = parse_last_json(look_combo)["value"]
+        assert any("GoodButton" in ln for ln in look_combo_lines), look_combo_lines
+        assert not any("OverlapA" in ln or "GoodLabel" in ln for ln in look_combo_lines), look_combo_lines
+
+        look_depth = run_play(project, "look", "--max-depth", "1", "--json")
+        assert look_depth.returncode == 0, look_depth.stderr
+        look_depth_lines = parse_last_json(look_depth)["value"]
+        assert any("GoodButton" in ln for ln in look_depth_lines), look_depth_lines
+        assert not any("Row1" in ln for ln in look_depth_lines), f"--max-depth 1 must exclude deep Scroll/Rows/Row1: {look_depth_lines}"
+
+        tree_depth = run_play(project, "tree", "UiStage", "--max-depth", "1")
+        assert tree_depth.returncode == 0, tree_depth.stderr
+        assert "GoodButton" in tree_depth.stdout and "Scroll" in tree_depth.stdout, tree_depth.stdout
+        assert "Row1" not in tree_depth.stdout, f"tree --max-depth 1 must exclude grandchildren:\n{tree_depth.stdout}"
+
+        tree_filt = run_play(project, "tree", "UiStage", "--interactive", "--filter", "play", "--json")
+        assert tree_filt.returncode == 0, tree_filt.stderr
+        tree_filt_str = json.dumps(parse_last_json(tree_filt)["value"])
+        assert "GoodButton" in tree_filt_str, tree_filt_str
+        assert "GoodLabel" not in tree_filt_str and "OverlapA" not in tree_filt_str, tree_filt_str
+        print("ok: filtered look and tree (--interactive, --filter, --max-depth)")
 
         # 1c. Filmstrip contact sheet (3x2 grid for 6 shots over 30 frames)
         strip6 = project / "strip6.png"
@@ -421,7 +622,37 @@ def main() -> int:
         assert fail_ans["value"]["changed_pixels"] == diff_val["changed_pixels"]
         print(f"ok: live diff-shot ({diff_val['changed_pixels']} changed px, bbox={diff_val['bbox']})")
 
-        # Stop game so standalone diff-shot exercises the no-session headless Godot path!
+        # 1e. Live-session `gdblood play zoom` (crop, clamped crop, --from-diff changed, --from-diff identical)
+        zoom_live = project / "zoom_live.png"
+        zl_proc = run_play(project, "zoom", "shot_a.png", "60x40+20+20", "--scale", "3", "--out", "zoom_live.png", "--json")
+        assert zl_proc.returncode == 0, f"live zoom failed:\n{zl_proc.stdout}\n{zl_proc.stderr}"
+        zl_val = parse_last_json(zl_proc)["value"]
+        assert zl_val["mode"] == "crop" and zl_val["clamped"] is False and zl_val["scale"] == 3
+        assert zoom_live.is_file() and png_size(zoom_live) == (180, 120)
+
+        zoom_clamped = project / "zoom_clamped.png"
+        zc_proc = run_play(project, "zoom", "shot_a.png", "200x200+1100+600", "--scale", "2", "--out", "zoom_clamped.png", "--json")
+        assert zc_proc.returncode == 0, f"clamped zoom failed:\n{zc_proc.stdout}\n{zc_proc.stderr}"
+        zc_val = parse_last_json(zc_proc)["value"]
+        assert zc_val["clamped"] is True and zc_val["crop"] == {"x": 1100, "y": 600, "width": 52, "height": 48}, zc_val
+        assert zoom_clamped.is_file() and png_size(zoom_clamped) == (104, 96)
+
+        zoom_diff_live = project / "zoom_diff_live.png"
+        zdl_proc = run_play(project, "zoom", "--from-diff", "shot_a.png", "shot_b.png", "--pad", "8", "--scale", "2", "--out", "zoom_diff_live.png", "--json")
+        assert zdl_proc.returncode == 0, f"live zoom --from-diff failed:\n{zdl_proc.stdout}\n{zdl_proc.stderr}"
+        zdl_val = parse_last_json(zdl_proc)["value"]
+        assert zdl_val["mode"] == "from_diff" and zdl_val["same"] is False and zdl_val["written"] is True
+        assert zdl_val["layout"] == "side_by_side" and zdl_val["bbox"] == diff_val["bbox"], zdl_val
+        assert zoom_diff_live.is_file() and png_size(zoom_diff_live) == (zdl_val["width"], zdl_val["height"])
+
+        zoom_same = project / "zoom_same.png"
+        zs_proc = run_play(project, "zoom", "--from-diff", "shot_a.png", "shot_a2.png", "--out", "zoom_same.png", "--json")
+        assert zs_proc.returncode == 0, f"identical zoom --from-diff failed:\n{zs_proc.stdout}\n{zs_proc.stderr}"
+        zs_val = parse_last_json(zs_proc)["value"]
+        assert zs_val["same"] is True and zs_val["written"] is False and not zoom_same.exists(), zs_val
+        print(f"ok: live zoom (crop 180x120, clamped 104x96, from-diff {zdl_val['width']}x{zdl_val['height']}, identical same=true)")
+
+        # Stop game so standalone diff-shot & zoom exercise the no-session headless Godot path!
         assert run_play(project, "stop").returncode == 0
 
         # ------------------------------------------------------------------
@@ -451,7 +682,25 @@ def main() -> int:
         assert st_quoted.returncode == 1, f"quoted diff-shot failed unexpectedly: {st_quoted.stdout}\n{st_quoted.stderr}"
         assert "images differ" in parse_last_json(st_quoted).get("error", "")
 
-        # Isolated standalone binary (no repo checkout, GDBLOOD_FOLDER unset) exercises embedded fallback script!
+        # Standalone `zoom` (no running game, outside project; crop + --from-diff + quoted)
+        zoom_st = outside_dir / "zoom_st.png"
+        zst = run_play(outside_dir, "zoom", str(shot_a), "60x40+20+20", "--scale", "3", "--out", str(zoom_st), "--json")
+        assert zst.returncode == 0, f"standalone zoom failed:\n{zst.stdout}\n{zst.stderr}"
+        assert zoom_st.is_file() and png_size(zoom_st) == (180, 120)
+
+        zoom_st_diff = outside_dir / "zoom_st_diff.png"
+        zstd = run_play(outside_dir, "zoom", "--from-diff", str(shot_a), str(shot_b), "--pad", "8", "--scale", "2", "--out", str(zoom_st_diff), "--json")
+        assert zstd.returncode == 0, f"standalone zoom --from-diff failed:\n{zstd.stdout}\n{zstd.stderr}"
+        zstd_val = parse_last_json(zstd)["value"]
+        assert zstd_val["width"] == zdl_val["width"] and zstd_val["height"] == zdl_val["height"]
+        assert zoom_st_diff.is_file() and png_size(zoom_st_diff) == (zstd_val["width"], zstd_val["height"])
+
+        zoom_st_quoted = outside_dir / "zoom_st_quoted.png"
+        zstq = run_play(outside_dir, f'zoom "{shot_a}" 30x20+10+10 --scale 2 --out "{zoom_st_quoted}"', "--json")
+        assert zstq.returncode == 0, f"quoted standalone zoom failed:\n{zstq.stdout}\n{zstq.stderr}"
+        assert zoom_st_quoted.is_file() and png_size(zoom_st_quoted) == (60, 40)
+
+        # Isolated standalone binary (no repo checkout, GDBLOOD_FOLDER unset) exercises embedded fallback scripts!
         cli_bin = ROOT / "pkg/gdblood_cli/.gdblood/gdblood"
         if cli_bin.is_file():
             import shutil
@@ -485,7 +734,45 @@ def main() -> int:
             )
             assert iso_quoted.returncode == 0, f"isolated binary quoted diff-shot failed:\n{iso_quoted.stdout}\n{iso_quoted.stderr}"
             assert parse_last_json(iso_quoted)["value"]["same"] is True
-        print("ok: standalone + quoted + isolated-binary diff-shot (identical, diff + PNG, --expect-same exit 0/1)")
+
+            iso_zoom_crop = iso_dir / "iso_zoom_crop.png"
+            iso_zc = subprocess.run(
+                [str(iso_bin), "play", "zoom", str(shot_a), "60x40+20+20", "--scale", "3", "--out", str(iso_zoom_crop), "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_zc.returncode == 0, f"isolated binary zoom crop failed:\n{iso_zc.stdout}\n{iso_zc.stderr}"
+            assert iso_zoom_crop.is_file() and png_size(iso_zoom_crop) == (180, 120)
+
+            iso_zoom_diff = iso_dir / "iso_zoom_diff.png"
+            iso_zd = subprocess.run(
+                [str(iso_bin), "play", "zoom", "--from-diff", str(shot_a), str(shot_b), "--pad", "8", "--scale", "2", "--out", str(iso_zoom_diff), "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_zd.returncode == 0, f"isolated binary zoom --from-diff failed:\n{iso_zd.stdout}\n{iso_zd.stderr}"
+            iso_zd_val = parse_last_json(iso_zd)["value"]
+            assert iso_zd_val["width"] == zdl_val["width"] and iso_zd_val["height"] == zdl_val["height"]
+            assert iso_zoom_diff.is_file() and png_size(iso_zoom_diff) == (iso_zd_val["width"], iso_zd_val["height"])
+
+            iso_zoom_same = iso_dir / "iso_zoom_same.png"
+            iso_zs = subprocess.run(
+                [str(iso_bin), "play", "zoom", "--from-diff", str(shot_a), str(shot_a2), "--out", str(iso_zoom_same), "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_zs.returncode == 0, f"isolated binary zoom --from-diff same failed:\n{iso_zs.stdout}\n{iso_zs.stderr}"
+            assert parse_last_json(iso_zs)["value"]["same"] is True and not iso_zoom_same.exists()
+        print("ok: standalone + quoted + isolated-binary diff-shot & zoom (crop, --from-diff, identical)")
 
         # ------------------------------------------------------------------
         # 3. Scene audit (3D/2D transforms, missing mesh/material, z-fighting, runaway count)

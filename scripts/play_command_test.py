@@ -457,6 +457,14 @@ def check_dvr_and_loop(has_screen: bool) -> None:
         expect(status == 0 and answers[0]["value"]["active"] is True
                and answers[0]["value"].get("target", "") == "Hud",
                "`play say --at NodePath` did not resolve node path target", (answers, said))
+        # Hidden controls must be rejected cleanly by `say --at`.
+        status, _, _ = play("set Hud.visible = false")
+        expect(status == 0, "could not hide Hud for visibility test", "")
+        status, hidden_ans, _ = play("say", "Hidden note", "--at", "Hud")
+        expect(status == 1 and "hidden" in hidden_ans[0].get("error", "").lower(),
+               "`play say --at` should reject hidden control", hidden_ans)
+        status, _, _ = play("set Hud.visible = true")
+        expect(status == 0, "could not restore Hud visibility", "")
         status, answers, _ = play("say", "--clear")
         expect(status == 0 and answers[0]["value"]["active"] is False, "`play say --clear` failed after target say", answers)
         status, answers, _ = play("get /root/_GdBloodPlayOverlay")
@@ -508,8 +516,15 @@ def check_dvr_and_loop(has_screen: bool) -> None:
             expect(status == 0 and answers and answers[0]["value"]["note"] == "Button padding looks tight"
                    and answers[0]["value"]["node_type"] == "Button"
                    and answers[0]["value"]["node_text"] == "Clicked once"
+                   and answers[0]["value"].get("handle", "").startswith("@")
                    and "Counter" in answers[0]["value"]["state_snapshot"],
-                   "`play pin` did not save pin record with node info and state snapshot", (answers, said))
+                   "`play pin` did not save pin record with node info, @N handle, and state snapshot", (answers, said))
+            pin_handle = answers[0]["value"]["handle"]
+            status, handle_say, said = play("say", "Point via handle", "--arrow", pin_handle)
+            expect(status == 0 and handle_say[0]["value"]["active"] is True
+                   and handle_say[0]["value"].get("arrow_target", "") != "",
+                   "`play say --arrow @N` did not resolve live session handle", (handle_say, said))
+            play("say", "--clear")
             pin_id = answers[0]["value"]["id"]
             expect((pins_dir / f"{pin_id}.json").is_file(), "pin JSON file missing on disk", os.listdir(pins_dir) if pins_dir.exists() else "missing")
             if has_screen:
