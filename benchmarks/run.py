@@ -25,6 +25,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 BENCH_DIR = pathlib.Path(__file__).resolve().parent
@@ -296,13 +297,20 @@ def run_godot_harness(
 def run_build_speed_suite(
     langs: list[str],
     modes: tuple[str, ...],
+    jobs: int,
     gdblood_cmd: list[str],
     godot: str,
     cargo: str | None,
     dotnet: str | None,
     env: dict[str, str],
 ) -> list[dict]:
-    """Measures cold build, warm 1-line body edit rebuild, and warm 1-line type-error feedback."""
+    """Measures cold build, warm 1-line body edit rebuild, and warm 1-line type-error feedback.
+
+    Every language uses isolated fresh build caches/stores for Cold Debug and Cold Release,
+    the same `--jobs N` parallelism cap (`BLOOD_JOBS`, `CARGO_BUILD_JOBS`, `dotnet -m:N`),
+    and a 1-line edit inside the Godot-linked extension package (`bench_runner.blood`,
+    `src/lib.rs`, `CsStateNode.cs`, `run_benchmarks.gd`).
+    """
     work_root = BENCH_DIR / ".gdblood/build_bench"
     if work_root.exists():
         shutil.rmtree(work_root)
@@ -310,47 +318,64 @@ def run_build_speed_suite(
     rows: list[dict] = []
 
     if "blood" in langs:
-        def make_blood_copy(sub: str) -> pathlib.Path:
-            d = work_root / sub
-            d.mkdir(parents=True)
-            shutil.copy2(BENCH_DIR / "workspace.blood", d / "workspace.blood")
-            shutil.copytree(BENCH_DIR / "bench_rules", d / "bench_rules")
-            shutil.copytree(BENCH_DIR / "gdblood_bench", d / "gdblood_bench")
-            (d / "godot").mkdir()
-            shutil.copy2(GODOT_DIR / "project.godot", d / "godot/project.godot")
-            shutil.copy2(GODOT_DIR / "gdblood_bench.gdextension", d / "godot/gdblood_bench.gdextension")
-            return d
+        with tempfile.TemporaryDirectory(prefix="gdblood-bench-cache-") as tmp_cache_root:
+            cache_root = pathlib.Path(tmp_cache_root)
 
-        b_env = env.copy()
-        b_env["GDBLOOD_SHARED"] = "0"
-        entry: dict = {"lang": "Blood (gdblood)"}
+            def make_blood_copy(sub: str) -> tuple[pathlib.Path, dict[str, str]]:
+                d = work_root / sub
+                d.mkdir(parents=True)
+                shutil.copy2(BENCH_DIR / "workspace.blood", d / "workspace.blood")
+                shutil.copytree(BENCH_DIR / "bench_rules", d / "bench_rules")
+                shutil.copytree(BENCH_DIR / "gdblood_bench", d / "gdblood_bench")
+                (d / "godot").mkdir()
+                shutil.copy2(GODOT_DIR / "project.godot", d / "godot/project.godot")
+                shutil.copy2(GODOT_DIR / "gdblood_bench.gdextension", d / "godot/gdblood_bench.gdextension")
+                # Blood forbids cache directories inside the git checkout, so isolate each
+                # cold-build store under a fresh temporary directory outside the repo.
+                cache_dir = cache_root / sub
+                cache_dir.mkdir(parents=True)
+                e = env.copy()
+                e["GDBLOOD_SHARED"] = "0"
+                e["BLOOD_JOBS"] = str(jobs)
+                e["XDG_CACHE_HOME"] = str(cache_dir)
+                e["BLOOD_CACHE_DIR"] = str(cache_dir / "blood")
+                # Clear BLOOD_DB so Blood creates separate stores for `d` and `d/.gdblood/edit_check` inside `cache_dir`.
+                e.pop("BLOOD_DB", None)
+                e.pop("GDBLOOD_CACHE_DIR", None)
+                if platform.system() == "Windows":
+                    e["LOCALAPPDATA"] = str(cache_dir)
+                return d, e
 
-        # Separate clean folders for honest Cold Debug and Cold Release builds.
-        b_dbg = make_blood_copy("blood_debug") if "debug" in modes else None
-        b_rel = make_blood_copy("blood_release") if "release" in modes else None
-        if b_dbg is not None:
-            entry["cold_debug_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--debug"], b_dbg, b_env, True, "blood cold debug")
-            sim_file = b_dbg / "bench_rules/sim.blood"
-            orig_sim = sim_file.read_text(encoding="utf-8")
-            sim_file.write_text(orig_sim.replace("seed: i64 = 1234567", "seed: i64 = 1234568"), encoding="utf-8")
-            entry["warm_debug_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--debug"], b_dbg, b_env, True, "blood warm debug")
-            sim_file.write_text(orig_sim, encoding="utf-8")
-        if b_rel is not None:
-            entry["cold_release_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--release"], b_rel, b_env, True, "blood cold release")
-            sim_file = b_rel / "bench_rules/sim.blood"
-            orig_sim = sim_file.read_text(encoding="utf-8")
-            sim_file.write_text(orig_sim.replace("seed: i64 = 1234567", "seed: i64 = 1234569"), encoding="utf-8")
-            entry["warm_release_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--release"], b_rel, b_env, True, "blood warm release")
-            sim_file.write_text(orig_sim, encoding="utf-8")
+            entry: dict = {"lang": "Blood (gdblood)"}
 
-        b_chk = b_dbg or b_rel or make_blood_copy("blood_check")
-        run_checked([*gdblood_cmd, "check", "--quick"], b_chk, b_env, "blood check warmup")
-        sim_file = b_chk / "bench_rules/sim.blood"
-        orig_sim = sim_file.read_text(encoding="utf-8")
-        sim_file.write_text(orig_sim.replace("seed: i64 = 1234567", 'seed: i64 = "bad"'), encoding="utf-8")
-        entry["type_error_ms"] = run_timed_cmd([*gdblood_cmd, "check", "--quick"], b_chk, b_env, False, "blood type error")
-        sim_file.write_text(orig_sim, encoding="utf-8")
-        rows.append(entry)
+            # Separate clean folders + isolated Blood caches for honest Cold Debug and Cold Release builds.
+            b_dbg_pair = make_blood_copy("blood_debug") if "debug" in modes else None
+            b_rel_pair = make_blood_copy("blood_release") if "release" in modes else None
+            if b_dbg_pair is not None:
+                b_dbg, b_env = b_dbg_pair
+                entry["cold_debug_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--debug"], b_dbg, b_env, True, "blood cold debug")
+                runner_file = b_dbg / "gdblood_bench/bench_runner.blood"
+                orig_runner = runner_file.read_text(encoding="utf-8")
+                runner_file.write_text(orig_runner.replace("s.energy = 1000", "s.energy = 1001"), encoding="utf-8")
+                entry["warm_debug_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--debug"], b_dbg, b_env, True, "blood warm debug")
+                runner_file.write_text(orig_runner, encoding="utf-8")
+            if b_rel_pair is not None:
+                b_rel, b_env = b_rel_pair
+                entry["cold_release_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--release"], b_rel, b_env, True, "blood cold release")
+                runner_file = b_rel / "gdblood_bench/bench_runner.blood"
+                orig_runner = runner_file.read_text(encoding="utf-8")
+                runner_file.write_text(orig_runner.replace("s.energy = 1000", "s.energy = 1002"), encoding="utf-8")
+                entry["warm_release_ms"] = run_timed_cmd([*gdblood_cmd, "build", "--release"], b_rel, b_env, True, "blood warm release")
+                runner_file.write_text(orig_runner, encoding="utf-8")
+
+            b_chk, b_chk_env = b_dbg_pair or b_rel_pair or make_blood_copy("blood_check")
+            run_checked([*gdblood_cmd, "check", "--quick"], b_chk, b_chk_env, "blood check warmup")
+            runner_file = b_chk / "gdblood_bench/bench_runner.blood"
+            orig_runner = runner_file.read_text(encoding="utf-8")
+            runner_file.write_text(orig_runner.replace("s.energy = 1000", 's.energy = "bad"'), encoding="utf-8")
+            entry["type_error_ms"] = run_timed_cmd([*gdblood_cmd, "check", "--quick"], b_chk, b_chk_env, False, "blood type error")
+            runner_file.write_text(orig_runner, encoding="utf-8")
+            rows.append(entry)
 
     if "rust" in langs and cargo:
         def make_rust_copy(sub: str) -> tuple[pathlib.Path, dict[str, str]]:
@@ -358,6 +383,7 @@ def run_build_speed_suite(
             shutil.copytree(RUST_DIR, d, ignore=shutil.ignore_patterns("target"))
             e = env.copy()
             e["CARGO_TARGET_DIR"] = str(d / "target")
+            e["CARGO_BUILD_JOBS"] = str(jobs)
             return d, e
 
         entry = {"lang": "Rust (gdext)"}
@@ -373,7 +399,7 @@ def run_build_speed_suite(
             entry["cold_debug_ms"] = run_timed_cmd([cargo, "build", *offline_flag], r_dir, r_env, True, "rust cold debug")
             lib_rs = r_dir / "src/lib.rs"
             orig_rs = lib_rs.read_text(encoding="utf-8")
-            lib_rs.write_text(orig_rs.replace("seed: i64 = 1234567", "seed: i64 = 1234568"), encoding="utf-8")
+            lib_rs.write_text(orig_rs.replace("self.energy = 1000;", "self.energy = 1001;"), encoding="utf-8")
             entry["warm_debug_ms"] = run_timed_cmd([cargo, "build", *offline_flag], r_dir, r_env, True, "rust warm debug")
             lib_rs.write_text(orig_rs, encoding="utf-8")
         if r_rel_pair is not None:
@@ -381,7 +407,7 @@ def run_build_speed_suite(
             entry["cold_release_ms"] = run_timed_cmd([cargo, "build", "--release", *offline_flag], r_dir, r_env, True, "rust cold release")
             lib_rs = r_dir / "src/lib.rs"
             orig_rs = lib_rs.read_text(encoding="utf-8")
-            lib_rs.write_text(orig_rs.replace("seed: i64 = 1234567", "seed: i64 = 1234569"), encoding="utf-8")
+            lib_rs.write_text(orig_rs.replace("self.energy = 1000;", "self.energy = 1002;"), encoding="utf-8")
             entry["warm_release_ms"] = run_timed_cmd([cargo, "build", "--release", *offline_flag], r_dir, r_env, True, "rust warm release")
             lib_rs.write_text(orig_rs, encoding="utf-8")
 
@@ -390,7 +416,7 @@ def run_build_speed_suite(
         run_checked([cargo, "check", *offline_flag], c_dir, c_env, "rust check warmup")
         lib_rs = c_dir / "src/lib.rs"
         orig_rs = lib_rs.read_text(encoding="utf-8")
-        lib_rs.write_text(orig_rs.replace("seed: i64 = 1234567", 'seed: i64 = "bad"'), encoding="utf-8")
+        lib_rs.write_text(orig_rs.replace("self.energy = 1000;", 'self.energy = "bad";'), encoding="utf-8")
         entry["type_error_ms"] = run_timed_cmd([cargo, "check", *offline_flag], c_dir, c_env, False, "rust type error")
         lib_rs.write_text(orig_rs, encoding="utf-8")
         rows.append(entry)
@@ -408,35 +434,37 @@ def run_build_speed_suite(
 
         c_env = env.copy()
         c_env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+        jobs_flag = f"-m:{jobs}"
         entry = {"lang": "C# (.NET)"}
 
         c_dbg = make_csharp_copy("csharp_debug") if "debug" in modes else None
         c_rel = make_csharp_copy("csharp_release") if "release" in modes else None
         if c_dbg is not None:
             d, csproj = c_dbg
-            entry["cold_debug_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Debug", "-nodeReuse:false"], d, c_env, True, "csharp cold debug")
-            runner_cs = d / "CsBenchRunner.cs"
-            orig_cs = runner_cs.read_text(encoding="utf-8")
-            runner_cs.write_text(orig_cs.replace("long seed = 1234567", "long seed = 1234568"), encoding="utf-8")
-            entry["warm_debug_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Debug", "--no-restore", "-nodeReuse:false"], d, c_env, True, "csharp warm debug")
-            runner_cs.write_text(orig_cs, encoding="utf-8")
+            entry["cold_debug_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Debug", jobs_flag, "-nodeReuse:false"], d, c_env, True, "csharp cold debug")
+            state_cs = d / "CsStateNode.cs"
+            orig_cs = state_cs.read_text(encoding="utf-8")
+            state_cs.write_text(orig_cs.replace("        Energy = 1000;", "        Energy = 1001;"), encoding="utf-8")
+            entry["warm_debug_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Debug", jobs_flag, "--no-restore", "-nodeReuse:false"], d, c_env, True, "csharp warm debug")
+            state_cs.write_text(orig_cs, encoding="utf-8")
         if c_rel is not None:
             d, csproj = c_rel
-            entry["cold_release_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Release", "-nodeReuse:false"], d, c_env, True, "csharp cold release")
-            runner_cs = d / "CsBenchRunner.cs"
-            orig_cs = runner_cs.read_text(encoding="utf-8")
-            runner_cs.write_text(orig_cs.replace("long seed = 1234567", "long seed = 1234569"), encoding="utf-8")
-            entry["warm_release_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Release", "--no-restore", "-nodeReuse:false"], d, c_env, True, "csharp warm release")
-            runner_cs.write_text(orig_cs, encoding="utf-8")
+            entry["cold_release_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Release", jobs_flag, "-nodeReuse:false"], d, c_env, True, "csharp cold release")
+            state_cs = d / "CsStateNode.cs"
+            orig_cs = state_cs.read_text(encoding="utf-8")
+            state_cs.write_text(orig_cs.replace("        Energy = 1000;", "        Energy = 1002;"), encoding="utf-8")
+            entry["warm_release_ms"] = run_timed_cmd([dotnet, "build", csproj, "-c", "Release", jobs_flag, "--no-restore", "-nodeReuse:false"], d, c_env, True, "csharp warm release")
+            state_cs.write_text(orig_cs, encoding="utf-8")
 
         chk_d, chk_csproj = c_dbg or c_rel or make_csharp_copy("csharp_check")
+        chk_cfg = "Debug" if c_dbg is not None else ("Release" if c_rel is not None else "Debug")
         if c_dbg is None and c_rel is None:
-            run_checked([dotnet, "build", chk_csproj, "-c", "Debug", "-nodeReuse:false"], chk_d, c_env, "csharp check warmup")
-        runner_cs = chk_d / "CsBenchRunner.cs"
-        orig_cs = runner_cs.read_text(encoding="utf-8")
-        runner_cs.write_text(orig_cs.replace("long seed = 1234567", 'long seed = "bad"'), encoding="utf-8")
-        entry["type_error_ms"] = run_timed_cmd([dotnet, "build", chk_csproj, "-c", "Debug", "--no-restore", "-nodeReuse:false"], chk_d, c_env, False, "csharp type error")
-        runner_cs.write_text(orig_cs, encoding="utf-8")
+            run_checked([dotnet, "build", chk_csproj, "-c", chk_cfg, jobs_flag, "-nodeReuse:false"], chk_d, c_env, "csharp check warmup")
+        state_cs = chk_d / "CsStateNode.cs"
+        orig_cs = state_cs.read_text(encoding="utf-8")
+        state_cs.write_text(orig_cs.replace("        Energy = 1000;", '        Energy = "bad";'), encoding="utf-8")
+        entry["type_error_ms"] = run_timed_cmd([dotnet, "build", chk_csproj, "-c", chk_cfg, jobs_flag, "--no-restore", "-nodeReuse:false"], chk_d, c_env, False, "csharp type error")
+        state_cs.write_text(orig_cs, encoding="utf-8")
         rows.append(entry)
 
     if "gdscript" in langs:
@@ -444,7 +472,7 @@ def run_build_speed_suite(
         gd_script = g_dir / "run_benchmarks.gd"
         orig_gd = gd_script.read_text(encoding="utf-8")
         entry = {"lang": "GDScript"}
-        gd_script.write_text(orig_gd.replace("var seed: int = 1234567", "var seed: int = 1234568"), encoding="utf-8")
+        gd_script.write_text(orig_gd.replace("energy = 1000", "energy = 1001"), encoding="utf-8")
         entry["warm_debug_ms"] = run_timed_cmd(
             [godot, "--headless", "--path", str(g_dir), "--check-only", "--script", "res://run_benchmarks.gd"],
             g_dir,
@@ -452,7 +480,7 @@ def run_build_speed_suite(
             True,
             "gdscript parse check",
         )
-        gd_script.write_text(orig_gd.replace("var seed: int = 1234567", 'var seed: int = "bad"'), encoding="utf-8")
+        gd_script.write_text(orig_gd.replace("energy = 1000", 'energy = "bad"'), encoding="utf-8")
         entry["type_error_ms"] = run_timed_cmd(
             [godot, "--headless", "--path", str(g_dir), "--check-only", "--script", "res://run_benchmarks.gd"],
             g_dir,
@@ -460,6 +488,7 @@ def run_build_speed_suite(
             False,
             "gdscript type error",
         )
+        gd_script.write_text(orig_gd, encoding="utf-8")
         rows.append(entry)
 
     return rows
@@ -522,11 +551,20 @@ def resolve_languages(requested: str, godot: str, env: dict[str, str]) -> tuple[
     return active, skipped, cargo, dotnet
 
 
+def default_jobs() -> int:
+    for var in ("BLOOD_JOBS", "CARGO_BUILD_JOBS"):
+        raw = os.environ.get(var, "").strip()
+        if raw.isdigit() and int(raw) > 0:
+            return int(raw)
+    return 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible 4-language gdblood benchmarks.")
     parser.add_argument("--langs", default="auto", help="Comma-separated: gdscript,blood,csharp,rust or 'auto' (default)")
     parser.add_argument("--suite", choices=("runtime", "build", "all"), default="runtime", help="Which suite to run (default: runtime)")
     parser.add_argument("--mode", choices=("debug", "release", "both"), default="both", help="Build mode(s) for Blood and Rust")
+    parser.add_argument("--jobs", type=int, default=None, help="Shared compiler worker cap for Blood/Rust/C# build suite (default: $BLOOD_JOBS/$CARGO_BUILD_JOBS or 2)")
     parser.add_argument("--runs", type=int, default=5, help="Measured runtime iterations per workload (default: 5)")
     parser.add_argument("--warmup", type=int, default=1, help="Warmup runtime iterations per workload (default: 1)")
     parser.add_argument("--only", default="", help=f"Comma-separated subset of: {', '.join(ALL_WORKLOADS)}")
@@ -534,6 +572,8 @@ def main() -> int:
     parser.add_argument("--gdblood", default=None, help="Path to gdblood CLI binary (optional)")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON instead of Markdown tables")
     args = parser.parse_args()
+
+    jobs = max(1, args.jobs) if args.jobs is not None else default_jobs()
 
     if args.only:
         unknown = [name for name in args.only.split(",") if name and name not in ALL_WORKLOADS]
@@ -618,12 +658,13 @@ def main() -> int:
 
     build_rows: list[dict] = []
     if args.suite in ("build", "all"):
-        build_rows = run_build_speed_suite(langs, modes, gdblood_cmd, godot, cargo, dotnet, env)
+        build_rows = run_build_speed_suite(langs, modes, jobs, gdblood_cmd, godot, cargo, dotnet, env)
 
     report = {
         "versions": versions,
         "langs": langs,
         "skipped": skipped,
+        "jobs": jobs,
         "runs": args.runs,
         "warmup": args.warmup,
         "library_bytes": lib_sizes,
@@ -673,7 +714,7 @@ def main() -> int:
         print()
 
     if build_rows:
-        print("## Build & Iteration Speed")
+        print(f"## Build & Iteration Speed (`--jobs {jobs}`, isolated cold caches)")
         print()
         print("| Language | Cold Debug | Cold Release | Warm 1-Line Debug | Warm 1-Line Release | Type-Error Feedback |")
         print("|---|---:|---:|---:|---:|---:|")
