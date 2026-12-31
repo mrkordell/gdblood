@@ -24,6 +24,8 @@ const MAX_TURN_TRACES := 12
 const MAX_TURN_US := 25000
 const MAX_FIELD_US := 5000
 const MAX_TURN_STATE_BYTES := 4096
+const TRUNCATION_LINE := ".. (truncated)"
+const MAX_TURN_STATE_BODY_BYTES := MAX_TURN_STATE_BYTES - 16
 
 const TURN_VERBS := {
 	"click": true,
@@ -175,11 +177,31 @@ func _is_summary_marker(v: Variant) -> bool:
 	return v is Dictionary and v.size() == 1 and v.has("__gdblood_summary")
 
 
+func _is_container_value(v: Variant) -> bool:
+	return v is Array or v is Dictionary or typeof(v) >= TYPE_PACKED_BYTE_ARRAY
+
+
+func _is_plain_math_dict(v: Variant) -> bool:
+	if not v is Dictionary:
+		return false
+	var d: Dictionary = v
+	var sz := d.size()
+	if sz < 2 or sz > 4:
+		return false
+	if d.has("x") and d.has("y") and (sz == 2 or (sz == 3 and d.has("z"))):
+		return true
+	if d.has("r") and d.has("g") and d.has("b") and (sz == 3 or (sz == 4 and d.has("a"))):
+		return true
+	if sz == 2 and d.has("position") and d.has("size"):
+		return true
+	return false
+
+
 func _append_bounded(lines: Array[String], byte_acc: Array[int], line: String) -> bool:
 	if lines.size() >= MAX_TURN_STATE_CHANGES:
 		return false
 	var line_bytes := line.to_utf8_buffer().size()
-	if byte_acc[0] + line_bytes > MAX_TURN_STATE_BYTES:
+	if byte_acc[0] + line_bytes > MAX_TURN_STATE_BODY_BYTES:
 		return false
 	lines.append(line)
 	byte_acc[0] += line_bytes
@@ -192,8 +214,6 @@ func _collect_state_changes() -> Array[String]:
 		return lines
 	var start_us := Time.get_ticks_usec()
 	var deadline_us := start_us + MAX_TURN_US
-	var byte_acc: Array[int] = [0]
-	var truncated := false
 	var any_budget_hit := false
 	var live_ids := {}
 	var nodes: Array = play.dvr._blood_nodes()
@@ -201,15 +221,27 @@ func _collect_state_changes() -> Array[String]:
 		var live_node: Node = n
 		live_ids[live_node.get_instance_id()] = true
 
+	# Partition changes into priority buckets so plain scalars (and added/removed nodes)
+	# always appear before small inline containers and summarized big-field entries.
+	var scalar_lines: Array[String] = []
+	var scalar_bytes: Array[int] = [0]
+	var scalar_full := false
+	var inline_lines: Array[String] = []
+	var inline_bytes: Array[int] = [0]
+	var inline_full := false
+	var summary_lines: Array[String] = []
+	var summary_bytes: Array[int] = [0]
+	var summary_full := false
+
+	var changed_nodes: Array[Dictionary] = []
 	for n in nodes:
 		var node: Node = n
 		var id: int = node.get_instance_id()
 		var path: String = play.short_path(node)
 		var ver: Variant = node.get("gdblood_state_version")
 		if not _before_versions.has(id):
-			if not _append_bounded(lines, byte_acc, "+ %s (added)" % path):
-				truncated = true
-				break
+			if not scalar_full and not _append_bounded(scalar_lines, scalar_bytes, "+ %s (added)" % path):
+				scalar_full = true
 			continue
 		var before_info: Dictionary = _before_versions[id]
 		if before_info.version is int and ver is int and before_info.version == ver:
@@ -221,82 +253,143 @@ func _collect_state_changes() -> Array[String]:
 			prev_fields = play.dvr.compact_cache[id].fields
 		var names: Variant = play.field_names_of(node)
 		if not names is Array:
-			if not _append_bounded(lines, byte_acc, "%s: state changed" % path):
-				truncated = true
-				break
+			if not summary_full and not _append_bounded(summary_lines, summary_bytes, "%s: state changed" % path):
+				summary_full = true
 			continue
 		var sorted_names: Array = names.duplicate()
 		sorted_names.sort()
-		var new_fields := {}
-		var skipped_heavy: Array[String] = []
-		var emitted_for_node := false
-		var budget_hit := false
+		# Order non-heavy fields before heavy fields, and known scalars before containers/summaries,
+		# so even if the 25 ms time budget is hit, every scalar field is already read and reported.
+		var scalar_names: Array[String] = []
+		var other_names: Array[String] = []
+		var summary_names: Array[String] = []
+		var heavy_names: Array[String] = []
 		for fname in sorted_names:
 			var key := str(fname)
 			if play.dvr.is_heavy_field(id, key):
-				new_fields[key] = {"__gdblood_summary": play.dvr.heavy_field_summary(id, key)}
-				skipped_heavy.append(key)
-				continue
-			if Time.get_ticks_usec() >= deadline_us:
-				budget_hit = true
-				break
-			var f_start: int = Time.get_ticks_usec()
-			var got: Variant = play.field_of(node, key)
-			var f_us: int = Time.get_ticks_usec() - f_start
-			if not (got is Dictionary and got.has(key)):
-				continue
-			var info: Dictionary = play.dvr.summarize_field_value(got[key], f_us)
-			if bool(info.is_heavy) or f_us > MAX_FIELD_US:
-				play.dvr.mark_heavy_field(id, key, str(info.summary))
-			var cur_val: Variant = info.value
-			new_fields[key] = cur_val
-			if prev_fields.has(key):
+				heavy_names.append(key)
+			elif prev_fields.has(key):
 				var prev_val: Variant = prev_fields[key]
-				if not play.dvr._values_equal(prev_val, cur_val):
-					var entry_line := ""
-					if bool(info.is_summary) or _is_summary_marker(prev_val):
-						entry_line = "%s.%s: changed, %s" % [path, key, str(info.summary)]
-					else:
-						entry_line = "%s.%s: %s -> %s" % [path, key, JSON.stringify(prev_val), str(info.summary)]
-					if _append_bounded(lines, byte_acc, entry_line):
-						emitted_for_node = true
-					else:
-						truncated = true
-						break
-			elif bool(info.is_summary):
-				var entry_line := "%s.%s: changed, %s" % [path, key, str(info.summary)]
-				if _append_bounded(lines, byte_acc, entry_line):
-					emitted_for_node = true
+				if _is_summary_marker(prev_val):
+					summary_names.append(key)
+				elif prev_val is Array or (prev_val is Dictionary and not _is_plain_math_dict(prev_val)):
+					other_names.append(key)
 				else:
-					truncated = true
-					break
-		if not budget_hit and ver is int:
-			play.dvr.compact_cache[id] = {"version": ver, "fields": new_fields}
-		if truncated:
-			break
-		if not emitted_for_node:
-			if not skipped_heavy.is_empty():
-				for hname in skipped_heavy:
-					if not _append_bounded(lines, byte_acc, "%s.%s: changed (large field)" % [path, hname]):
-						truncated = true
-						break
+					scalar_names.append(key)
 			else:
-				if not _append_bounded(lines, byte_acc, "%s: state changed" % path):
-					truncated = true
-		if budget_hit:
-			any_budget_hit = true
-		if truncated or budget_hit:
-			break
+				other_names.append(key)
+		changed_nodes.append({
+			"node": node,
+			"id": id,
+			"path": path,
+			"ver": ver,
+			"prev_fields": prev_fields,
+			"new_fields": {},
+			"skipped_heavy": [],
+			"detected": false,
+			"tiers": [scalar_names, other_names, summary_names],
+			"heavy_names": heavy_names,
+		})
 
-	if not truncated and not any_budget_hit:
-		for old_id in _before_versions:
-			if not live_ids.has(old_id):
-				var old_path: String = _before_versions[old_id].path
-				if not _append_bounded(lines, byte_acc, "- %s (removed)" % old_path):
-					truncated = true
+	# Inspect Tier 0 (known scalars) across all changed nodes first, then Tier 1 (other non-heavy),
+	# then Tier 2 (cached summaries). Heavy fields are handled last with zero FFI reads.
+	for tier_idx in range(3):
+		if any_budget_hit:
+			break
+		for item in changed_nodes:
+			var item_node: Node = item.node
+			var item_id: int = item.id
+			var item_path: String = item.path
+			var prev_fields: Dictionary = item.prev_fields
+			var new_fields: Dictionary = item.new_fields
+			var tier_names: Array = item.tiers[tier_idx]
+			for k in tier_names:
+				var key: String = k
+				if Time.get_ticks_usec() >= deadline_us:
+					any_budget_hit = true
 					break
-	if (truncated or any_budget_hit) and lines.size() < MAX_TURN_STATE_CHANGES + 1:
-		lines.append(".. (truncated)")
+				var f_start: int = Time.get_ticks_usec()
+				var got: Variant = play.field_of(item_node, key)
+				var f_us: int = Time.get_ticks_usec() - f_start
+				if not (got is Dictionary and got.has(key)):
+					continue
+				var raw_val: Variant = got[key]
+				var info: Dictionary = play.dvr.summarize_field_value(raw_val, f_us)
+				if bool(info.is_heavy) or f_us > MAX_FIELD_US:
+					play.dvr.mark_heavy_field(item_id, key, str(info.summary))
+				var cur_val: Variant = info.value
+				new_fields[key] = cur_val
+				if prev_fields.has(key):
+					var prev_val: Variant = prev_fields[key]
+					if not play.dvr._values_equal(prev_val, cur_val):
+						item.detected = true
+						if bool(info.is_summary) or _is_summary_marker(prev_val):
+							var s_line := "%s.%s: changed, %s" % [item_path, key, str(info.summary)]
+							if not summary_full and not _append_bounded(summary_lines, summary_bytes, s_line):
+								summary_full = true
+						else:
+							var v_line := "%s.%s: %s -> %s" % [item_path, key, JSON.stringify(prev_val), str(info.summary)]
+							if _is_container_value(raw_val):
+								if not inline_full and not _append_bounded(inline_lines, inline_bytes, v_line):
+									inline_full = true
+							else:
+								if not scalar_full and not _append_bounded(scalar_lines, scalar_bytes, v_line):
+									scalar_full = true
+				elif bool(info.is_summary):
+					item.detected = true
+					var s_line := "%s.%s: changed, %s" % [item_path, key, str(info.summary)]
+					if not summary_full and not _append_bounded(summary_lines, summary_bytes, s_line):
+						summary_full = true
+			if any_budget_hit:
+				break
+
+	for item in changed_nodes:
+		var item_id: int = item.id
+		var item_path: String = item.path
+		var new_fields: Dictionary = item.new_fields
+		var skipped_heavy: Array = item.skipped_heavy
+		var heavy_names: Array = item.heavy_names
+		for h in heavy_names:
+			var hkey: String = h
+			new_fields[hkey] = {"__gdblood_summary": play.dvr.heavy_field_summary(item_id, hkey)}
+			skipped_heavy.append(hkey)
+		if not any_budget_hit and item.ver is int:
+			play.dvr.compact_cache[item_id] = {"version": item.ver, "fields": new_fields}
+		if not bool(item.detected):
+			if not skipped_heavy.is_empty():
+				for h in skipped_heavy:
+					var hname: String = h
+					if not summary_full and not _append_bounded(summary_lines, summary_bytes, "%s.%s: changed (large field)" % [item_path, hname]):
+						summary_full = true
+			else:
+				if not summary_full and not _append_bounded(summary_lines, summary_bytes, "%s: state changed" % item_path):
+					summary_full = true
+
+	for old_id in _before_versions:
+		if not live_ids.has(old_id):
+			var old_path: String = _before_versions[old_id].path
+			if not scalar_full and not _append_bounded(scalar_lines, scalar_bytes, "- %s (removed)" % old_path):
+				scalar_full = true
+
+	var buckets := [
+		{"lines": scalar_lines, "full": scalar_full},
+		{"lines": inline_lines, "full": inline_full},
+		{"lines": summary_lines, "full": summary_full},
+	]
+	var byte_acc: Array[int] = [0]
+	var emit_truncated := false
+	for b in buckets:
+		var bucket_lines: Array = b.lines
+		for e in bucket_lines:
+			var entry: String = e
+			if not _append_bounded(lines, byte_acc, entry):
+				emit_truncated = true
+				break
+		if emit_truncated or bool(b.full):
+			emit_truncated = true
+			break
+	if (emit_truncated or any_budget_hit) and lines.size() < MAX_TURN_STATE_CHANGES + 1:
+		lines.append(TRUNCATION_LINE)
 	return lines
 
 
