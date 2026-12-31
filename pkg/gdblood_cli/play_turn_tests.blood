@@ -1,0 +1,67 @@
+namespace gdblood_cli
+
+test "extract_global_play_flags preserves --quiet in type, say, and after --" {
+    let (w1, j1, q1) = extract_global_play_flags(["--quiet", "click", "Buy"])
+    assert w1 == ["click", "Buy"] && !j1 && q1
+
+    let (w2, j2, q2) = extract_global_play_flags(["type", "--quiet"])
+    assert w2 == ["type", "--quiet"] && !j2 && !q2
+
+    let (w3, j3, q3) = extract_global_play_flags(["type", "hello", "--quiet"])
+    assert w3 == ["type", "hello", "--quiet"] && !j3 && !q3
+
+    let (w4, j4, q4) = extract_global_play_flags(["say", "--", "--quiet"])
+    assert w4 == ["say", "--", "--quiet"] && !j4 && !q4
+
+    let (w5, j5, q5) = extract_global_play_flags(["click Buy", "--quiet", "--json"])
+    assert w5 == ["click Buy"] && j5 && q5
+}
+
+test "split_quiet_flag strips unquoted --quiet including duplicates and ignores quoted --quiet" {
+    let (cmd1, q1) = split_quiet_flag("click Buy --quiet")
+    assert cmd1 == "click Buy" && q1
+
+    let (cmd2, q2) = split_quiet_flag("click --quiet Buy --index 1 --quiet")
+    assert cmd2 == "click Buy --index 1" && q2
+
+    let (cmd3, q3) = split_quiet_flag("click \"--quiet\" --index 0")
+    assert cmd3 == "click \"--quiet\" --index 0" && !q3
+
+    let (cmd4, q4) = split_quiet_flag("key F9 quiet")
+    assert cmd4 == "key F9 quiet" && !q4
+}
+
+test "format_indexed_input_command preserves quoted names with --index" {
+    assert format_indexed_input_command(["click", "Buy one", "--index", "1"]) == .Some("click \"Buy one\" --index 1")
+    assert format_indexed_input_command(["press", "Buy", "--index", "0"]) == .Some("press Buy --index 0")
+    assert format_indexed_input_command(["hover", "Row 1", "--index", "2"]) == .Some("hover \"Row 1\" --index 2")
+    assert format_indexed_input_command(["click", "Buy"]) is .None
+    assert format_indexed_input_command(["state", "--index", "0"]) is .None
+}
+
+test "check_command accepts scroll and frames aliases" {
+    assert (try check_command("frames 5")).is_ok()
+    assert (try check_command("frames")).is_ok()
+    assert (try check_command("scroll Rows down 3")).is_ok()
+    assert (try check_command("scroll")).is_err()
+}
+
+test "format_turn_summary, format_blocker_summary, and format_candidates_summary format structured replies" {
+    let turn_text = format_turn_summary("{\"action\":\"click\",\"visible_modals\":1,\"state_changes\":[\"Hero.hp: 10 -> 8\"],\"new_errors\":[],\"new_traces\":[{\"seq\":3,\"tag\":\"combat\",\"actor\":7,\"decision\":\"hit\",\"msg\":\"ouch\"}]}")
+    assert turn_text.contains("modals: 1")
+    assert turn_text.contains("state: Hero.hp: 10 -> 8")
+    assert turn_text.contains("trace: [#3] tag=combat actor=7 decision=hit: ouch")
+
+    let empty_turn = format_turn_summary("{\"action\":\"click\",\"visible_modals\":0,\"state_changes\":[],\"new_errors\":[],\"new_traces\":[]}")
+    assert empty_turn == ""
+
+    let blocker_text = format_blocker_summary("{\"handle\":\"@22\",\"path\":\"ModalBackdrop\",\"type\":\"ColorRect\",\"name\":\"ModalBackdrop\",\"text\":\"\",\"rect\":[0,0,100,100]}")
+    assert blocker_text == "  blocker: @22 ModalBackdrop (ColorRect)\n"
+
+    let blocker_no_handle = format_blocker_summary("{\"handle\":\"\",\"path\":\"Cover\",\"type\":\"ColorRect\",\"name\":\"Cover\",\"text\":\"\",\"rect\":[0,0,50,50]}")
+    assert blocker_no_handle == "  blocker: Cover (ColorRect)\n"
+
+    let cands_text = format_candidates_summary("[{\"index\":0,\"handle\":\"@4\",\"path\":\"BuyFirst\",\"type\":\"Button\",\"name\":\"BuyFirst\",\"text\":\"Buy\",\"disabled\":false,\"rect\":[10,10,80,30]},{\"index\":1,\"handle\":\"\",\"path\":\"BuySecond\",\"type\":\"Button\",\"name\":\"BuySecond\",\"text\":\"Buy\",\"disabled\":false,\"rect\":[100,10,80,30]}]")
+    assert cands_text.contains("candidate [0]: @4 BuyFirst (Button) \"Buy\"")
+    assert cands_text.contains("candidate [1]: BuySecond (Button) \"Buy\"")
+}
