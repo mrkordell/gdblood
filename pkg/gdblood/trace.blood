@@ -33,12 +33,19 @@ pub fn trace_json() -> str needs { Godot } {
     if needed <= 0 {
         return ""
     }
-    let buf = std.bytes.Bytes.zeroed(needed.to_u64())
-    let written = gdblood_sys.GdExtensionDispatch.trace_dump_json(mut buf.slice_mut(0, needed.to_u64()))
-    if written <= 0 {
-        return ""
+    let cap = needed.to_u64()
+    for _attempt in 0..4 {
+        let buf = std.bytes.Bytes.zeroed(cap)
+        let written = gdblood_sys.GdExtensionDispatch.trace_dump_json(mut buf.slice_mut(0, cap))
+        if written <= 0 {
+            return ""
+        }
+        let actual = written.to_u64()
+        if actual <= cap {
+            buf.truncate(actual)
+            return buf.into_str_lossy()
+        }
+        cap = actual + 256
     }
-    let actual = if written.to_u64() < buf.len() { written.to_u64() } else { buf.len() }
-    buf.truncate(actual)
-    buf.into_str_lossy()
+    ""
 }

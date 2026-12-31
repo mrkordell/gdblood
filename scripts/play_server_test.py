@@ -620,7 +620,12 @@ def check_dvr_overlay() -> None:
     expect("overlay does not leak into `look`", any("Point here" in line for line in ask("look")["value"]), False)
     cleared = ask("say", "--clear")
     expect("`say --clear` removes overlay", (cleared.get("error"), cleared["value"]["active"]), (None, False))
-    refuses("must use only letters, digits", "record", "../escape")
+    refuses("has no option `--pos`", "say", "--pos 10,20 hi")
+    refuses("no snapshot named `--5`", "diff", "--since --5")
+    refuses("no snapshot named `-+5`", "diff", "--since -+5")
+    refuses("write it as: state Node.field", "state", "Stage..")
+    for bad_name in ("../escape", "CON", "nul.txt", "lpt1", "foo.", ".hidden", "a..b"):
+        refuses("take name", "record", bad_name)
     refuses("no recording is active", "record-stop")
     expect("`state` on non-Blood scene returns empty dict", ask("state")["value"], {})
     expect("`diff` on non-Blood scene returns no changes", ask("diff")["value"]["changes"], [])

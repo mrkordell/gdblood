@@ -35,6 +35,22 @@ test "canonical_json normalizes object keys and whole floats" {
     let cb = canonical_json(std.json.Cursor.new(b.view_of())) catch { _ => { assert false; return } }
     assert ca != ""
     assert ca == cb
+
+    // 64-bit integers above 2^53 stay distinct, and huge floats outside i64 range stay intact.
+    let big1 = std.bytes.of_str("{\"id\": 9007199254740993, \"huge\": 1e30}")
+    let big2 = std.bytes.of_str("{\"id\": 9007199254740994, \"huge\": 1e30}")
+    let cb1 = canonical_json(std.json.Cursor.new(big1.view_of())) catch { _ => { assert false; return } }
+    let cb2 = canonical_json(std.json.Cursor.new(big2.view_of())) catch { _ => { assert false; return } }
+    assert cb1 != cb2
+    assert cb1.contains("9007199254740993")
+    assert cb2.contains("9007199254740994")
+    assert cb1.contains("1e30")
+}
+
+test "parse_take_json rejects malformed or missing steps" {
+    assert (try parse_take_json("empty.json", "{}")).is_err()
+    assert (try parse_take_json("bad_steps.json", "{\"steps\": 123}")).is_err()
+    assert (try parse_take_json("arr.json", "[]")).is_err()
 }
 
 test "parse_take_json and diff_state_maps pinpoint exact divergences" {

@@ -383,6 +383,9 @@ func cmd_state(rest: String) -> void:
 	if not node:
 		return
 	var segments := field_part.split(".", false)
+	if segments.is_empty():
+		play.reply.error = "write it as: state Node.field"
+		return
 	var first_field := segments[0]
 	var got: Variant = play.field_of(node, first_field)
 	var val: Variant = null
@@ -419,6 +422,16 @@ func cmd_state(rest: String) -> void:
 # ---------------------------------------------------------------------------
 # 2. State snapshots & diff: `diff [--since LABEL] [--save LABEL]`
 # ---------------------------------------------------------------------------
+
+func _is_ascii_digits(text: String) -> bool:
+	if text.is_empty():
+		return false
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code < 48 or code > 57:
+			return false
+	return true
+
 
 func cmd_diff(rest: String) -> void:
 	var tokens := _split_tokens(rest)
@@ -459,10 +472,13 @@ func cmd_diff(rest: String) -> void:
 			baseline = last_diff_snapshot
 		elif snapshots.has(since_label):
 			baseline = snapshots[since_label]
-		elif since_label.begins_with("-") and since_label.substr(1).is_valid_int():
+		elif since_label.begins_with("-") and _is_ascii_digits(since_label.substr(1)):
 			var back := int(since_label.substr(1))
-			var idx := maxi(0, dvr_ring.size() - 1 - back)
-			baseline = dvr_ring[idx].snapshot if not dvr_ring.is_empty() else last_diff_snapshot
+			if dvr_ring.is_empty():
+				baseline = last_diff_snapshot
+			else:
+				var idx := clampi(dvr_ring.size() - 1 - back, 0, dvr_ring.size() - 1)
+				baseline = dvr_ring[idx].snapshot
 		else:
 			var known := PackedStringArray(snapshots.keys())
 			known.sort()
@@ -488,14 +504,26 @@ func cmd_diff(rest: String) -> void:
 # 3. Take recording: `record NAME` / `record-stop`
 # ---------------------------------------------------------------------------
 
+const WINDOWS_RESERVED_NAMES := {
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+}
+
+
 func _is_valid_take_name(name: String) -> bool:
-	if name.is_empty() or name == "." or name == "..":
+	if name.is_empty() or name.begins_with(".") or name.ends_with(".") or name.contains(".."):
 		return false
 	for i in name.length():
 		var code := name.unicode_at(i)
 		var ok := (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or code == 95 or code == 45 or code == 46
 		if not ok:
 			return false
+	var stem := name.get_slice(".", 0).to_upper()
+	if WINDOWS_RESERVED_NAMES.has(stem):
+		return false
 	return true
 
 
@@ -707,12 +735,16 @@ func cmd_say(rest: String) -> void:
 	var msg_parts: Array[String] = []
 
 	var i := 0
+	var accept_flags := true
 	while i < tokens.size():
 		var tok := tokens[i]
-		if tok == "--clear":
+		if accept_flags and tok == "--":
+			accept_flags = false
+			i += 1
+		elif accept_flags and tok == "--clear":
 			clear = true
 			i += 1
-		elif tok == "--at":
+		elif accept_flags and tok == "--at":
 			if i + 1 >= tokens.size():
 				play.reply.error = "`say --at` needs `x,y`"
 				return
@@ -723,7 +755,7 @@ func cmd_say(rest: String) -> void:
 			at_pos = parsed
 			has_at = true
 			i += 2
-		elif tok == "--arrow":
+		elif accept_flags and tok == "--arrow":
 			if i + 1 >= tokens.size():
 				play.reply.error = "`say --arrow` needs `x1,y1,x2,y2`"
 				return
@@ -735,6 +767,9 @@ func cmd_say(rest: String) -> void:
 			arrow_to = parsed[1]
 			has_arrow = true
 			i += 2
+		elif accept_flags and tok.begins_with("--"):
+			play.reply.error = "`say` has no option `%s`. Use `say \"MESSAGE\" [--at x,y] [--arrow x1,y1,x2,y2] [--clear]`" % tok
+			return
 		else:
 			msg_parts.append(tok)
 			i += 1
@@ -795,7 +830,7 @@ func _first_blood_node() -> Node:
 		var node: Node = stack.pop_back()
 		if node.name == OVERLAY_NAME:
 			continue
-		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
+		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION and play.field_names_of(node) is Array:
 			return node
 		var children := node.get_children()
 		children.reverse()

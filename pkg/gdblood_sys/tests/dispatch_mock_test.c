@@ -4111,6 +4111,50 @@ static void test_trace_ring_buffer(void) {
     assert(strstr(json, "\"msg\":\"low hp\"") != NULL);
     free(json);
 
+    // 64-bit INT64_MIN and large Godot ObjectID actors never truncate JSON formatting.
+    gdblood_sys_trace_clear();
+    gdblood_sys_trace((const uint8_t *)"extreme", 7, INT64_MIN, (const uint8_t *)"min", 3);
+    gdblood_sys_trace((const uint8_t *)"objid", 5, 1234567890123456789LL, (const uint8_t *)"big", 3);
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    assert(gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed) == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"actor\":-9223372036854775808,\"tag\":\"extreme\",\"msg\":\"min\"") != NULL);
+    assert(strstr(json, "\"actor\":1234567890123456789,\"tag\":\"objid\",\"msg\":\"big\"") != NULL);
+    free(json);
+
+    // Embedded NUL bytes escape as \u0000 and multi-byte UTF-8 never truncates mid-codepoint.
+    gdblood_sys_trace_clear();
+    const uint8_t nul_tag[3] = {'t', 0, 'g'};
+    const uint8_t nul_msg[5] = {'a', 'b', 0, 'c', 'd'};
+    gdblood_sys_trace(nul_tag, sizeof(nul_tag), 1, nul_msg, sizeof(nul_msg));
+    uint8_t utf8_tag[49];
+    memset(utf8_tag, 'a', 46);
+    utf8_tag[46] = 0xE2;
+    utf8_tag[47] = 0x82;
+    utf8_tag[48] = 0xAC;  // 3-byte UTF-8 '€' straddling the 47-byte cap
+    uint8_t utf8_msg[193];
+    memset(utf8_msg, 'b', 190);
+    utf8_msg[190] = 0xE2;
+    utf8_msg[191] = 0x82;
+    utf8_msg[192] = 0xAC;  // 3-byte UTF-8 '€' straddling the 191-byte cap
+    gdblood_sys_trace(utf8_tag, sizeof(utf8_tag), 2, utf8_msg, sizeof(utf8_msg));
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    assert(gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed) == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"tag\":\"t\\u0000g\"") != NULL);
+    assert(strstr(json, "\"msg\":\"ab\\u0000cd\"") != NULL);
+    assert(strstr(json, "\"tag\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"") != NULL);
+    // Must not contain orphaned UTF-8 lead/continuation bytes (0xE2 or 0x82).
+    assert(memchr(json, 0xE2, (size_t)needed) == NULL);
+    assert(memchr(json, 0x82, (size_t)needed) == NULL);
+    free(json);
+
     // Wrap-around past capacity (512).
     gdblood_sys_trace_clear();
     for (int i = 0; i < 600; ++i) {

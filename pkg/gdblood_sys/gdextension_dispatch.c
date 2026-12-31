@@ -9227,6 +9227,9 @@ typedef struct {
     uint64_t time_us;
     int64_t actor;
     uint8_t is_decision;
+    uint8_t tag_len;
+    uint8_t decision_len;
+    uint8_t msg_len;
     char tag[GDBLOOD_TRACE_TAG_BYTES];
     char decision[GDBLOOD_TRACE_DECISION_BYTES];
     char msg[GDBLOOD_TRACE_MSG_BYTES];
@@ -9251,17 +9254,26 @@ static uint64_t gdblood_trace_now_us(void) {
 #endif
 }
 
-static void gdblood_trace_copy_str(char *dst, size_t cap, const uint8_t *src, size_t len) {
+static uint8_t gdblood_trace_copy_str(char *dst, size_t cap, const uint8_t *src, size_t len) {
     if (cap == 0) {
-        return;
+        return 0;
     }
     if (!src || len == 0) {
         dst[0] = '\0';
-        return;
+        return 0;
     }
     size_t n = len < cap - 1 ? len : cap - 1;
-    memcpy(dst, src, n);
+    if (n < len) {
+        // Walk back past UTF-8 continuation bytes so multi-byte codepoints are never split.
+        while (n > 0 && (src[n] & 0xC0u) == 0x80u) {
+            --n;
+        }
+    }
+    if (n > 0) {
+        memcpy(dst, src, n);
+    }
     dst[n] = '\0';
+    return (uint8_t)n;
 }
 
 static void gdblood_trace_append(
@@ -9274,9 +9286,9 @@ static void gdblood_trace_append(
     slot->time_us = now_us;
     slot->actor = actor;
     slot->is_decision = is_decision;
-    gdblood_trace_copy_str(slot->tag, sizeof(slot->tag), tag, tag_len);
-    gdblood_trace_copy_str(slot->decision, sizeof(slot->decision), decision, decision_len);
-    gdblood_trace_copy_str(slot->msg, sizeof(slot->msg), msg, msg_len);
+    slot->tag_len = gdblood_trace_copy_str(slot->tag, sizeof(slot->tag), tag, tag_len);
+    slot->decision_len = gdblood_trace_copy_str(slot->decision, sizeof(slot->decision), decision, decision_len);
+    slot->msg_len = gdblood_trace_copy_str(slot->msg, sizeof(slot->msg), msg, msg_len);
     g_trace_head = (g_trace_head + 1u) % GDBLOOD_TRACE_CAPACITY;
     if (g_trace_count < GDBLOOD_TRACE_CAPACITY) {
         g_trace_count++;
@@ -9339,10 +9351,10 @@ static void gdblood_json_put_raw(gdblood_json_writer_t *w, const char *s) {
     }
 }
 
-static void gdblood_json_put_str(gdblood_json_writer_t *w, const char *s) {
+static void gdblood_json_put_str(gdblood_json_writer_t *w, const char *s, size_t len) {
     gdblood_json_put_char(w, '"');
-    for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
-        unsigned char c = *p;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
         if (c == '"') {
             gdblood_json_put_raw(w, "\\\"");
         } else if (c == '\\') {
@@ -9371,7 +9383,7 @@ static void gdblood_json_put_str(gdblood_json_writer_t *w, const char *s) {
 static size_t gdblood_trace_format_snapshot(
     const gdblood_trace_entry_t *entries, uint32_t count, uint64_t dropped, char *buf, size_t cap) {
     gdblood_json_writer_t w = {buf, cap, 0};
-    char num[64];
+    char num[128];
     snprintf(num, sizeof(num), "{\"capacity\":%u,\"dropped\":%llu,\"entries\":[",
         (unsigned)GDBLOOD_TRACE_CAPACITY, (unsigned long long)dropped);
     gdblood_json_put_raw(&w, num);
@@ -9383,13 +9395,13 @@ static size_t gdblood_trace_format_snapshot(
         snprintf(num, sizeof(num), "{\"seq\":%llu,\"time_us\":%llu,\"actor\":%lld,\"tag\":",
             (unsigned long long)e->seq, (unsigned long long)e->time_us, (long long)e->actor);
         gdblood_json_put_raw(&w, num);
-        gdblood_json_put_str(&w, e->tag);
+        gdblood_json_put_str(&w, e->tag, e->tag_len);
         if (e->is_decision) {
             gdblood_json_put_raw(&w, ",\"decision\":");
-            gdblood_json_put_str(&w, e->decision);
+            gdblood_json_put_str(&w, e->decision, e->decision_len);
         }
         gdblood_json_put_raw(&w, ",\"msg\":");
-        gdblood_json_put_str(&w, e->msg);
+        gdblood_json_put_str(&w, e->msg, e->msg_len);
         gdblood_json_put_char(&w, '}');
     }
     gdblood_json_put_raw(&w, "]}");

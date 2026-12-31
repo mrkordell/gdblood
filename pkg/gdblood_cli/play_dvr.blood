@@ -130,9 +130,14 @@ pub fn canonical_json(cursor: std.json.Cursor) -> str fails { std.json.Bad } {
         .Bool => if cursor.as_bool()? { "true" } else { "false" }
         .Number => {
             let raw = std.text.from_utf8_lossy(cursor.raw()?)
+            if !raw.contains(".") && !raw.contains("e") && !raw.contains("E") {
+                return raw
+            }
             if (try std.num.parse_f64(raw)) is .Ok(v) {
-                let as_i = v.to_i64()
-                if as_i.to_f64() == v { return "$as_i" }
+                if v >= -9007199254740992.0 && v <= 9007199254740992.0 {
+                    let as_i = v.to_i64()
+                    if as_i.to_f64() == v { return "$as_i" }
+                }
             }
             raw
         }
@@ -202,31 +207,37 @@ pub fn parse_take_json(path: str, text: str) -> TakeFile fails { Stopped } {
     let c = std.json.Cursor.new(bytes.view_of())
     read_take_cursor(path, c) catch {
         std.json.Bad { .. } => fail Stopped { reason: "$path: invalid take.json format" }
+        Stopped { reason } => fail Stopped { reason }
     }
 }
 
-priv fn read_take_cursor(path: str, c: std.json.Cursor) -> TakeFile fails { std.json.Bad } {
+priv fn read_take_cursor(path: str, c: std.json.Cursor) -> TakeFile fails { std.json.Bad, Stopped } {
+    if !(c.kind()? is .Object) {
+        fail Stopped { reason: "$path: take.json must be a JSON object with a `steps` array" }
+    }
+    let steps_cur = c.get_field("steps")? ?? fail Stopped { reason: "$path: take.json is missing required `steps` array" }
+    if !(steps_cur.kind()? is .Array) {
+        fail Stopped { reason: "$path: `steps` in take.json must be an array" }
+    }
     let initial_state: Map<str, Map<str, str>> = if c.get_field("initial_state")? is .Some(init_cur) {
         parse_state_map(init_cur)?
     } else {
         Map.new()
     }
     let steps: Vec<TakeStep> = []
-    if c.get_field("steps")? is .Some(steps_cur) {
-        let list = steps_cur
-        let fallback_idx: u64 = 0
-        while list.next_elem()? is .Some(step_cur) {
-            let idx = whole(step_cur, "index")? ?? fallback_idx
-            let cmd = step_cur.str_or("command", "")?
-            let frame_after = whole(step_cur, "frame_after")? ?? 0
-            let step_state: Map<str, Map<str, str>> = if step_cur.get_field("state")? is .Some(st_cur) {
-                parse_state_map(st_cur)?
-            } else {
-                Map.new()
-            }
-            steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state })
-            fallback_idx += 1
+    let list = steps_cur
+    let fallback_idx: u64 = 0
+    while list.next_elem()? is .Some(step_cur) {
+        let idx = whole(step_cur, "index")? ?? fallback_idx
+        let cmd = step_cur.str_or("command", "")?
+        let frame_after = whole(step_cur, "frame_after")? ?? 0
+        let step_state: Map<str, Map<str, str>> = if step_cur.get_field("state")? is .Some(st_cur) {
+            parse_state_map(st_cur)?
+        } else {
+            Map.new()
         }
+        steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state })
+        fallback_idx += 1
     }
     TakeFile {
         path: path.clone()
