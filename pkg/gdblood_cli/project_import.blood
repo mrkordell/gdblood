@@ -107,6 +107,14 @@ pub fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { st
         let name = declared_blood_global_class(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) ?? continue
         if !known.contains("&\"$name\"") { missing.push(MissingImport { made: "the class $name of $file", source: file.clone() }) }
     }
+    let uid_cache = std.path.join(at, ".godot/uid_cache.bin")
+    if !exists(uid_cache) {
+        let uid_sources = project_files(root, project, [".tscn", ".tres", ".gd", ".blood", ".gdshader", ".cs"])?
+        if !uid_sources.is_empty() {
+            let source_file: str = if project == "" || project == "." { "project.godot" } else { std.path.join(project, "project.godot") }
+            missing.push(MissingImport { made: ".godot/uid_cache.bin", source: source_file })
+        }
+    }
     missing
 }
 

@@ -19,6 +19,9 @@ pub const UPGRADE_USAGE: str = """
 
     It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
     `gdblood/gdblood upgrade` does that too.
+
+    When upgrading across Blood versions, if you run `blood rewrite`, pass `--in <pkg>` for your own packages because Blood
+    refuses rewriting the hidden `.gdblood/` folder.
     """
 
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
@@ -36,6 +39,10 @@ pub struct Upgrade {
     host_projects: Vec<str> = []
     /// The author has to change workspace.blood first, and nothing else was looked at.
     is_blocked: bool = false
+    /// Blood version upgraded to when `workspace.blood`'s `toolchain` changed (empty otherwise).
+    blood_upgraded_to: str = ""
+    /// Relative folders of the author's packages, for the `blood rewrite --in ...` hint.
+    author_folders: Vec<str> = []
 }
 
 pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
@@ -95,6 +102,10 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         "Nothing was changed."
     }
     std.sys.Stdio.write_out("$end\n")?
+    if !is_dry_run && upgrade.blood_upgraded_to != "" {
+        let hint = rewrite_hint(upgrade.blood_upgraded_to, upgrade.author_folders)
+        if hint != "" { std.sys.Stdio.write_out("$hint\n")? }
+    }
     if upgrade.by_hand.is_empty() { 0 } else { 1 }
 }
 
@@ -139,7 +150,10 @@ priv fn replace_copy(root: str, next: str) needs { std.sys.Fs } fails { Stopped,
 priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
-    let after = with_blood(add_state_member(before) ?? before.clone(), wanted_blood(gdblood)?)
+    let old_blood = blood_in_workspace(before)
+    let new_blood = wanted_blood(gdblood)?
+    let after = with_blood(add_state_member(before) ?? before.clone(), new_blood)
+    if old_blood != "" && old_blood != new_blood { upgrade.blood_upgraded_to = new_blood }
     if find_wrapper(root)? is .Some(command) { after = with_command(after, command) }
     let members = members_in(SourceFile.read("workspace.blood", "", after))
     // Without these, nothing says which packages are the author's.
@@ -153,6 +167,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, st
     upgrade.change("workspace.blood", before, after)
 
     let workspace = GameWorkspace.with_members(root, members, godot_api_in_workspace(after)?)?
+    upgrade.author_folders = [package.folder.clone() for package in workspace.packages]
     let generated_dir = ensure_generated_bindings(gdblood, root, workspace.godot_api)?
     let seen: Vec<str> = []
     let seen_projects: Vec<(str, str)> = []
@@ -447,6 +462,24 @@ priv fn line_after(text: str, at: u64) -> u64 {
 }
 
 priv fn line_end(text: str) -> str { if text.contains("\r\n") { "\r\n" } else { "\n" } }
+
+/// The Blood version pinned in `workspace.blood`, or empty if none is written.
+pub fn blood_in_workspace(text: str) -> str {
+    let file = SourceFile.read("workspace.blood", "", text)
+    let at = field_of(file, "Workspace", "toolchain") ?? return ""
+    if file.kind_at(at) is .Some(.Text) { unquoted(file.token_text(at)) } else { "" }
+}
+
+/// Hint for running `blood rewrite` in a gdblood workspace (Blood refuses rewriting hidden `.gdblood/` folders).
+pub fn rewrite_hint(version: str, folders: Vec<str>) -> str {
+    if version == "" { return "" }
+    let flags: str = if folders.is_empty() {
+        "--in <pkg>"
+    } else {
+        std.text.join(["--in $folder" for folder in folders], " ")
+    }
+    "Note: if you run `blood rewrite`, pass `$flags` (Blood refuses rewriting the hidden `.gdblood/` folder): `blood rewrite --to $version $flags --apply`."
+}
 
 /// The `workspace.blood` with this version of Blood, if it names one.
 pub fn with_blood(text: str, version: str) -> str {

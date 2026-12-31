@@ -9,3 +9,62 @@ test "only a default without brackets is compared by mistake" {
     assert compares_default("if days(text) ?? 0 == 1 {")
     assert !compares_default("if (days(text) ?? 0) == 1 {") && !compares_default("let n = a ?? 0; b == c")
 }
+
+test "non-empty array literal with .push gives crisp Vec advice instead of CaseNumber noise" {
+    let text = """
+        namespace game
+        pub fn f(one: str, two: str) {
+            let does = [one]
+            does.push(two)
+        }
+        pub fn g() {
+            let nums = [1i64]
+            nums.push(2i64)
+        }
+        pub fn h() {
+            ["a"].push("b")
+        }
+        """
+    let source = AuthorSource.from_files([SourceFile.read("game/a.blood", "game", text)])
+    let r_case = Rejection {
+        code: "convention_mismatch"
+        message: "`gdblood.CaseNumber` takes argument 2 by `mut`, but this argument is `view`; the callee writes it: write `mut` at the call"
+        path: "game/a.blood"
+        line: 4
+        column: 15
+    }
+    let .Some(own) = source.own_words(r_case) else { assert false; return }
+    assert own.line == 3
+    assert own.message.contains("fixed-size array") && own.message.contains("`does`")
+    assert own.fix == "write `let does: Vec<...> = [one]`"
+
+    let r_typed = Rejection {
+        code: "convention_mismatch"
+        message: "`gdblood.CaseNumber` takes argument 2 by `mut`, but this argument is `view`"
+        path: "game/a.blood"
+        line: 8
+        column: 15
+    }
+    let .Some(own_typed) = source.own_words(r_typed) else { assert false; return }
+    assert own_typed.line == 7 && own_typed.fix == "write `let nums: Vec<i64> = [1i64]`"
+
+    let r_inline = Rejection {
+        code: "convention_mismatch"
+        message: "`gdblood.CaseNumber` takes argument 2 by `mut`, but this argument is `view`"
+        path: "game/a.blood"
+        line: 11
+        column: 16
+    }
+    let .Some(own_inline) = source.own_words(r_inline) else { assert false; return }
+    assert own_inline.line == 11 && own_inline.fix == "write `let xs: Vec<str> = [\"a\"]`, then `xs.push(..)`"
+
+    let r_dot = Rejection {
+        code: "dot_call"
+        message: "no method `.push` on `[str; 1]`"
+        path: "game/a.blood"
+        line: 4
+        column: 5
+    }
+    let dot_advice = source.advise_blood(r_dot)
+    assert dot_advice.contains("`let does: Vec<str> = [one]`")
+}

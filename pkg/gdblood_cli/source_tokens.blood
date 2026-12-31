@@ -44,9 +44,27 @@ pub fn SourceFile.read(path: str, package: str, text: str) -> SourceFile {
     file
 }
 
+/// Whether Blood leaves a `.blood` file at `path` out of a build.
+pub fn is_test_path(path: str) -> bool {
+    let normalized = path.replace("\\", "/")
+    normalized.ends_with("_test.blood")
+        || normalized.ends_with("_tests.blood")
+        || normalized.ends_with("_spec.blood")
+        || normalized == "tests.blood"
+        || normalized.ends_with("/tests.blood")
+        || normalized.starts_with("tests/")
+        || normalized.contains("/tests/")
+}
+
 /// Whether Blood leaves the file out of a build.
 pub fn SourceFile.is_test(file: SourceFile) -> bool {
-    file.path.ends_with("_tests.blood") || file.path.ends_with("_spec.blood") || file.path.ends_with("/tests.blood")
+    let normalized = file.path.replace("\\", "/")
+    let relative: str = if file.package != "" && normalized.starts_with("${file.package}/") {
+        normalized[file.package.len() + 1..normalized.len()].clone()
+    } else {
+        normalized
+    }
+    is_test_path(relative)
 }
 
 pub fn SourceFile.token_text(file: SourceFile, index: u64) -> str {

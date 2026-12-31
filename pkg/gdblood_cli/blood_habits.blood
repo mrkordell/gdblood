@@ -71,7 +71,11 @@ pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
         "unbound_name" => advise_other_name(r.message.split(" ")[0])
         "dot_call" => {
             let kind = text_between(r.message, "on `", "`") ?? ""
-            if kind != "" { advise_blood_method(kind, text_between(r.message, "no method `.", "`") ?? "") } else { source.advise_untyped(r) }
+            if kind != "" {
+                let method = text_between(r.message, "no method `.", "`") ?? ""
+                let array_advice = source.advise_array_method(r, kind, method)
+                if array_advice != "" { array_advice } else { advise_blood_method(kind, method) }
+            } else { source.advise_untyped(r) }
         }
         "unsupported_type" => {
             if r.message.starts_with("`Self` ") { return source.advise_self(r) }
@@ -222,4 +226,116 @@ priv fn AuthorSource.advise_loop(source: AuthorSource, r: Rejection) -> str {
         }
     }
     ""
+}
+
+priv fn is_vec_array_method(method: str) -> bool {
+    match method {
+        "push" | "pop" | "clear" | "remove" | "retain" | "insert" | "append_cloned" | "extend"
+        | "contains" | "index_of" | "sort" | "sort_by" | "truncate" | "reverse" | "dedup" | "swap_remove" => true
+        _ => false
+    }
+}
+
+/// `let xs = [one]; xs.push(two)` or `["a", "b"].contains(x)` where `[T; N]` is a fixed-size array, not a `Vec`.
+priv fn AuthorSource.advise_array_method(source: AuthorSource, r: Rejection, kind: str, method: str) -> str {
+    if !kind.starts_with("[") || !kind.contains("; ") || !is_vec_array_method(method) { return "" }
+    let elem = text_between(kind, "[", "; ") ?? return ""
+    if source.find_file(r.path) is .Some(index) {
+        let file = source.files[index]
+        if file.token_at(r.line, r.column) is .Some(at) && file.kind_at(at) is .Some(.Name) {
+            let name = file.token_text(at)
+            if file.array_literal_binding(name, at) is .Some((_, literal, _)) {
+                return "`$name` is a fixed-size array (`$kind`), not a `Vec`: write `let $name: Vec<$elem> = $literal`"
+            }
+        }
+    }
+    "a list in brackets is a fixed-size array (`$kind`), not a `Vec`: write `let xs: Vec<$elem> = [...]`, and then the call on `xs`"
+}
+
+/// Finds `let <name> = [<non-empty>]` earlier in the same function/test, returning `(let_token, literal_text, first_elem_token)`.
+pub fn SourceFile.array_literal_binding(file: SourceFile, name: str, before_at: u64) -> Option<(u64, str, u64)> {
+    let from = before_at
+    while from > 0 {
+        from -= 1
+        if (file.token_is(from, "fn") || file.token_is(from, "test")) && file.starts_declaration(from) { return .None }
+        if !file.token_is(from, "let") || !file.token_is(from + 1, name) { continue }
+        if !file.token_is(from + 2, "=") || !file.token_is(from + 3, "[") || file.token_is(from + 4, "]") { return .None }
+        let close = after_brackets(file, from + 3)
+        let literal = if close > from + 4 { file.code_on_one_line(from + 3, close - 1) } else { "" }
+        return .Some((from, if literal != "" { literal } else { "[...]" }, from + 4))
+    }
+    .None
+}
+
+/// Guesses a simple element type from a literal token (or empty when unknown without type lookup).
+pub fn SourceFile.literal_elem_type(file: SourceFile, elem_at: u64) -> str {
+    match file.kind_at(elem_at) {
+        .Some(.Text) => "str"
+        .Some(.Name) => {
+            let word = file.token_text(elem_at)
+            if word == "true" || word == "false" { "bool" } else { "" }
+        }
+        .Some(.Number) => {
+            let text = file.token_text(elem_at)
+            for suffix in ["i64", "i32", "i16", "i8", "u64", "u32", "u16", "u8", "f64", "f32"] {
+                if text.ends_with(suffix) { return suffix.clone() }
+            }
+            ""
+        }
+        _ => ""
+    }
+}
+
+/// `let does = [one]; does.push(two)` in a package importing `gdblood`: Blood falls back to `gdblood.CaseNumber.push`.
+pub fn AuthorSource.explain_array_push(source: AuthorSource, r: Rejection) -> Option<OwnWords> {
+    if (r.code != "convention_mismatch" && r.code != "trait_impl") || !r.message.contains("`gdblood.CaseNumber`") { return .None }
+    let index = source.find_file(r.path) ?? return .None
+    let file = source.files[index]
+    let push_at: Option<u64> = .None
+    for at in 2..file.tokens.len() {
+        if file.tokens[at].line != r.line { continue }
+        if !file.token_is(at, "push") || !file.token_is(at - 1, ".") || !file.token_is(at + 1, "(") { continue }
+        if column_of(file, file.tokens[at].start) <= r.column { push_at = .Some(at) }
+    }
+    let at = push_at ?? return .None
+    if file.kind_at(at - 2) is .Some(.Name) {
+        let name = file.token_text(at - 2)
+        if file.array_literal_binding(name, at - 2) is .Some((let_at, literal, elem_at)) {
+            let elem = file.literal_elem_type(elem_at)
+            let shown_elem = if elem != "" { elem } else { "..." }
+            let tok = file.tokens[let_at]
+            return .Some(OwnWords {
+                line: tok.line
+                column: column_of(file, tok.start)
+                message: "`$name` is a fixed-size array (from `$literal`), not a `Vec`, so it has no `.push(..)`"
+                fix: "write `let $name: Vec<$shown_elem> = $literal`"
+            })
+        }
+    }
+    if file.token_is(at - 2, "]") {
+        let depth: u64 = 0
+        let open = at - 2
+        loop {
+            if file.token_is(open, "]") { depth += 1 }
+            if file.token_is(open, "[") {
+                depth -= 1
+                if depth == 0 { break }
+            }
+            if open == 0 { return .None }
+            open -= 1
+        }
+        if file.token_is(open + 1, "]") { return .None }
+        let literal = file.code_on_one_line(open, at - 2)
+        let shown_lit = if literal != "" { literal } else { "[...]" }
+        let elem = file.literal_elem_type(open + 1)
+        let shown_elem = if elem != "" { elem } else { "..." }
+        let tok = file.tokens[open]
+        return .Some(OwnWords {
+            line: tok.line
+            column: column_of(file, tok.start)
+            message: "a list in brackets (`$shown_lit`) is a fixed-size array, not a `Vec`, so it has no `.push(..)`"
+            fix: "write `let xs: Vec<$shown_elem> = $shown_lit`, then `xs.push(..)`"
+        })
+    }
+    .None
 }

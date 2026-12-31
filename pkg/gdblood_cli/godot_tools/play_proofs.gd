@@ -39,7 +39,7 @@ var expected: Array = []         # What the lines after this input expect.
 var is_anywhere := false         # A place in the window is meant, and not a name.
 var pure: Array = []             # `Main.total` for each function in Blood that can only read.
 var name_at_end := RegEx.create_from_string("[A-Za-z_]\\w*$")
-var path_at_end := RegEx.create_from_string("\\$[A-Za-z0-9_%@/]+$")
+var path_at_end := RegEx.create_from_string("\\$[A-Za-z0-9_%@/]*$")
 var named := RegEx.create_from_string("^(\"[^\"]+\"|'[^']+')\\s+(enabled|disabled|on|off|gone)$")
 
 

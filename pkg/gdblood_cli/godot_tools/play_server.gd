@@ -627,7 +627,7 @@ func shown_fields(object: Object, value: Variant) -> Variant:
 	if value is Array and value.size() <= MAX_ITEMS:
 		return value.map(func(item): return shown_fields(object, item))
 	if value is StringName and value == &"not kept":
-		return "a value of this type cannot be shown"
+		return "<not kept: unsaved type (run gdblood upgrade to add gdblood_state dep, or avoid priv/linear fields)>"
 	return value
 
 
@@ -943,7 +943,8 @@ func assign(rest: String) -> void:
 	if parts.size() < 2 or dot < 0:
 		reply.error = "write it as: set Player.position = Vector2(10, 20)"
 		return
-	var node := find(target.left(dot))
+	var node_path := target.left(dot)
+	var node := find("." if node_path.is_empty() else node_path)
 	if not node:
 		return
 	var name := target.substr(dot + 1)
@@ -962,7 +963,7 @@ func assign(rest: String) -> void:
 
 # Expressions: GDScript's operators and functions, and `$Player.health`, which also reads fields of Blood objects.
 
-var part := RegEx.create_from_string("\\$(?:\"([^\"]+)\"|([A-Za-z0-9_%@/]+))((?:\\.[A-Za-z_]\\w*(?!\\w*\\())*)")
+var part := RegEx.create_from_string("\\$(?:\"([^\"]+)\"|([A-Za-z0-9_%@/]+)|(?=\\.[A-Za-z_]|$))((?:\\.[A-Za-z_]\\w*(?!\\w*\\())*)")
 
 
 var method := RegEx.create_from_string("\\s*\\.\\s*\\w+\\s*\\(")
@@ -975,7 +976,13 @@ func parts_in(text: String) -> Array[RegExMatch]:
 
 
 func read_part(found: RegExMatch) -> Variant:
-	var node := find(found.get_string(1) + found.get_string(2))
+	var target := found.get_string(1) + found.get_string(2)
+	if target.is_empty():
+		if not current_scene:
+			reply.error = "there is no current scene for `$.`"
+			return null
+		target = "."
+	var node := find(target)
 	if not node:
 		return null
 	var value: Variant = node

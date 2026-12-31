@@ -218,6 +218,7 @@ echo "# A cure" >>client/fields/crop.gd
 imports 2
 mkdir -p client/.godot
 echo '&"Crop"' >client/.godot/global_script_class_cache.cfg
+: >client/.godot/uid_cache.bin
 printf '[remap]\nimporter="keep"\n' >client/fields/corn.svg.import
 imports 2
 rm -r client/.godot client/fields/corn.svg.import
@@ -269,6 +270,7 @@ case " $* " in
     done
     mkdir -p "$proj/.godot"
     echo '&"Crop"' >"$proj/.godot/global_script_class_cache.cfg"
+    : >"$proj/.godot/uid_cache.bin"
     printf '[remap]\nimporter="keep"\n' >"$proj/fields/corn.svg.import"
     echo "segfault during import shutdown" >&2
     kill -11 $$
