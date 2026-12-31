@@ -12,6 +12,9 @@ pub const MEMBERS_FUNCTION: str = "godot_members"
 /// The function that runs one line of that list.
 pub const CALL_FUNCTION: str = "godot_call"
 
+/// The pure zero-`needs` function that runs plain-state `_process` / `_physics_process` ticks.
+pub const TICK_FUNCTION: str = "godot_tick"
+
 // The limit of `Members.method8`, set in `gdblood_codegen`.
 priv const MAX_ARGUMENTS: u64 = 16
 
@@ -232,6 +235,8 @@ pub struct ClassLines {
     has_node_base: bool = false
     /// The functions of the state that Godot calls, as places in `declared.functions`.
     rules: Vec<u64> = []
+    /// Pure `mut State` `_process` / `_physics_process` overrides eligible for direct plain-state dispatch.
+    ticks: Vec<u64> = []
     /// The function that shows the state after a change.
     changed: Option<u64> = .None
 }
@@ -1908,9 +1913,15 @@ priv fn Source.list_override(source: Source, index: u64, name: str, mut lines: C
         plan.report(file, function.line, "`$name` does not fit Godot's `${engine.name}`. Write `${expected_signature(engine, function)}`.")
         return
     }
+    let is_plain_tick = class_of_state(function.owner) is .Some(_)
+        && !function.parameters.is_empty()
+        && function.parameters[0].convention == "mut"
+        && (engine.member == "process" || engine.member == "physics_process")
+    if is_plain_tick { lines.ticks.push(index) }
+    let member_fn = if is_plain_tick { "${engine.member}_plain" } else { engine.member.clone() }
     lines.members.push(ListLine {
         sort_key: function.name.clone()
-        text: "m.${engine.member}(${owner_class(function)}.${function.name}) // ${file_name(file.path)}"
+        text: "m.$member_fn(${owner_class(function)}.${function.name}) // ${file_name(file.path)}"
         function: .Some(index)
     })
 }
@@ -2320,6 +2331,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     list.push_line("}")
     if !is_split {
         if has_calls(lines) { source.write_calls(members, 0, "pub fn $class_name.$CALL_FUNCTION", class_name, needs, mut list) }
+        source.write_ticks(members, lines, class_name, mut list)
         return
     }
 
@@ -2334,10 +2346,30 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
         for line in listed { if line.is_callable { first += 1 } }
         ends.push(first)
     }
-    if !has_calls(lines) { return }
-    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) $needs {")
-    for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object, cell) }") }
-    list.push_line("}")
+    if has_calls(lines) {
+        list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) $needs {")
+        for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object, cell) }") }
+        list.push_line("}")
+    }
+    source.write_ticks(members, lines, class_name, mut list)
+}
+
+/// Writes the zero-`needs` direct plain-state tick dispatcher for `State._process` and `State._physics_process`.
+priv fn Source.write_ticks(source: Source, members: Vec<ListLine>, lines: ClassLines, class_name: str, mut list: GeneratedFile) {
+    if lines.ticks.is_empty() { return }
+    let runner = if lines.changed is .Some(_) { "run_plain_shown_tick" } else { "run_plain_tick" }
+    list.push_line("\npub fn $class_name.$TICK_FUNCTION(member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
+    list.push_line("    match member {")
+    let number: i64 = 0
+    for line in members {
+        if !line.is_callable { continue }
+        number += 1
+        let .Some(fn_idx) = line.function else { continue }
+        if !lines.ticks.contains(fn_idx) { continue }
+        let function = source.declared.functions[fn_idx]
+        list.push_line("        $number => gdblood.$runner<${state_type(class_name)}>(instance, object, cell, delta, ${function.owner}.${function.name})")
+    }
+    list.push_line("        _ => -1\n    }\n}")
 }
 
 /// Writes the function that goes straight to one of `members`, of which the first has the number after `before`.
@@ -2388,6 +2420,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     let list = begin_file(game.packages[0], "library_entry.blood", "${game.packages[0]}.gdblood_entry")
     list.push_line(ENTRY_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS))
     let entered: Vec<str> = []
+    let tick_arms: Vec<str> = []
     list.push_line("        if gdblood.is_member_call(event, member) {\n            match class_id {")
     for i in source.order_classes(classes) {
         let declared = source.declared.types[classes[i].class]
@@ -2399,6 +2432,9 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         if declared.fields.any({ field => field.is_exported }) { line.push("; ext.$properties<${state_type(name)}>()") }
         if declared.fields.any({ field => source.is_scene_field(declared, field) }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
         entered.push(line)
+        if !classes[i].ticks.is_empty() {
+            tick_arms.push("        ${entered.len()} => $name.$TICK_FUNCTION(member, instance, object, cell, delta)")
+        }
         if !has_calls(classes[i]) { continue }
         list.push_line("                ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")
     }
@@ -2408,6 +2444,18 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     for part in 0..class_parts { list.push_line("        classes$part(mut ext)") }
     if class_parts == 0 { for line in entered { list.push_line("        $line") } }
     for line in ["        ext.jobs()", "        ext.answer()", "    }", "}"] { list.push_line(line) }
+    list.push_line("\n@export(\"gdblood_dispatch_tick\")")
+    list.push_line("pub fn dispatch_tick(class_id: i64, member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
+    if tick_arms.is_empty() {
+        list.push_line("    let _ = (class_id, member, instance, object, cell, delta)")
+        list.push_line("    -1")
+    } else {
+        list.push_line("    match class_id {")
+        for arm in tick_arms { list.push_line(arm) }
+        list.push_line("        _ => -1")
+        list.push_line("    }")
+    }
+    list.push_line("}")
 
     let own_jobs: Vec<JobLine> = []
     for job in jobs { if game.packages.contains(job.package) { own_jobs.push(job.clone()) } }

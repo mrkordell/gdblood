@@ -109,6 +109,11 @@ priv fn emit_image_float_helpers(
         out.push_str("    let _id = create_image_from_floats_id(${create_slot}, ${create_hash}, width, height, use_mipmaps, format.to_i64(), floats)\n")
         out.push_str("    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }\n")
         out.push_str("}\n")
+        out.push_str("/// Like `Image.create_from_data`, reading directly from a zero-copy `FloatBuffer`.\n")
+        out.push_str("pub fn Image.create_from_float_buffer(width: i64, height: i64, use_mipmaps: bool, format: Image.Format, buffer: FloatBuffer) -> Option<Ref<Image>> needs { Godot } {\n")
+        out.push_str("    let _id = create_image_from_float_buffer_id(${create_slot}, ${create_hash}, width, height, use_mipmaps, format.to_i64(), buffer)\n")
+        out.push_str("    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }\n")
+        out.push_str("}\n")
     }
     if set_hash != 0 {
         out.push_str("/// Like `Image.set_data`, taking `f32` samples directly for float image formats\n")
@@ -116,7 +121,27 @@ priv fn emit_image_float_helpers(
         out.push_str("pub fn Image.set_data_floats(obj: Image, width: i64, height: i64, use_mipmaps: bool, format: Image.Format, floats: Vec<f32>) needs { Godot } {\n")
         out.push_str("    set_image_data_floats_id(${set_slot}, ${set_hash}, obj.id, width, height, use_mipmaps, format.to_i64(), floats)\n")
         out.push_str("}\n")
+        out.push_str("/// Like `Image.set_data`, reading directly from a zero-copy `FloatBuffer`.\n")
+        out.push_str("pub fn Image.set_data_float_buffer(obj: Image, width: i64, height: i64, use_mipmaps: bool, format: Image.Format, buffer: FloatBuffer) needs { Godot } {\n")
+        out.push_str("    set_image_data_float_buffer_id(${set_slot}, ${set_hash}, obj.id, width, height, use_mipmaps, format.to_i64(), buffer)\n")
+        out.push_str("}\n")
     }
+}
+
+/// Emits `MultiMesh.set_float_buffer` inside `generated/classes/multi_mesh.blood` using the exact
+/// generated slot number and hash for `MultiMesh.set_buffer`, passing the `FloatBuffer`'s Godot
+/// `PackedFloat32Array` directly with zero intermediate copy.
+priv fn emit_multimesh_float_buffer_helper(
+    mut out: std.bytes.Bytes,
+    spec: ClassSpec,
+    set_slot: u64,
+    set_hash: i64,
+) {
+    if spec.name != "MultiMesh" || set_hash == 0 { return }
+    out.push_str("/// Uploads a zero-copy `FloatBuffer` directly to `MultiMesh.set_buffer` without an intermediate `Vec<f32>` copy.\n")
+    out.push_str("pub fn MultiMesh.set_float_buffer(obj: MultiMesh, buffer: FloatBuffer) needs { Godot } {\n")
+    out.push_str("    set_multimesh_float_buffer_id(${set_slot}, ${set_hash}, obj.id, buffer)\n")
+    out.push_str("}\n")
 }
 
 /// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
@@ -130,4 +155,22 @@ priv fn emit_get_node_as(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist:
         return
     }
     out.push_str("pub fn ${spec.name}.get_node_as<T: GodotType>(obj: ${spec.name}, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }\n")
+}
+
+/// Emits `Members.process_plain` and `Members.physics_process_plain` inside `generated/classes/node.blood`,
+/// marking pure `MyClass.State._process` / `_physics_process` overrides for the direct plain-state tick path.
+priv fn emit_node_plain_tick_overrides(mut out: std.bytes.Bytes, spec: ClassSpec) {
+    if spec.name != "Node" { return }
+    out.push_str("\n/// Overrides `Node._process(delta)` for a pure `State._process(mut s, delta)` rule with direct plain-state dispatch.\n")
+    out.push_str("@inline(always)\n")
+    out.push_str("pub fn Members.process_plain<T: ClassHandle>(mut m: Members<T>, body: |T, f64| -> ()) needs { Godot } {\n")
+    out.push_str("    m.process(body)\n")
+    out.push_str("    m.mark_plain_f64_virtual()\n")
+    out.push_str("}\n")
+    out.push_str("\n/// Overrides `Node._physics_process(delta)` for a pure `State._physics_process(mut s, delta)` rule with direct plain-state dispatch.\n")
+    out.push_str("@inline(always)\n")
+    out.push_str("pub fn Members.physics_process_plain<T: ClassHandle>(mut m: Members<T>, body: |T, f64| -> ()) needs { Godot } {\n")
+    out.push_str("    m.physics_process(body)\n")
+    out.push_str("    m.mark_plain_f64_virtual()\n")
+    out.push_str("}\n")
 }

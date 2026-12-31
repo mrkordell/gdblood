@@ -1433,6 +1433,39 @@ static void *free_from_thread(void *instance) {
 }
 
 static int g_state_mends = 0;
+static int g_tick_calls = 0;
+static int64_t g_tick_class_id = 0;
+static int64_t g_tick_member = 0;
+static double g_tick_delta = 0.0;
+static int64_t g_tick_return = 0;
+static int g_tick_trap = 0;
+
+static void alloc_float_buffer_then_trap(void) {
+    void *fb = gdblood_sys_float_buffer_new(16);
+    assert(fb != NULL && gdblood_sys_live_float_buffers() == 1);
+    gdblood_sys_float_buffer_set(fb, 0, 42.0f);
+    g_trapped = 1;
+    g_trap_message = "trap holding FloatBuffer";
+}
+
+int64_t gdblood_dispatch_tick(
+    int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell, double delta) {
+    (void)instance;
+    (void)object;
+    (void)cell;
+    g_trapped = 0;
+    g_tick_calls++;
+    g_tick_class_id = class_id;
+    g_tick_member = member;
+    g_tick_delta = delta;
+    if (g_tick_trap) {
+        g_trapped = 1;
+        g_trap_message = "tick trap in State._process";
+        return 0;
+    }
+    return g_tick_return;
+}
+
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
     assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
@@ -3585,6 +3618,55 @@ static void test_blood_classes(void) {
     assert(member == (void *)(intptr_t)MEMBER_READY);
     EXPECT_RUNS(MEMBER_READY, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, member, NULL, NULL));
     assert(g_seen_handle == 77);
+
+    // Direct plain-state virtual fast path (tagged with GDBLOOD_VIRTUAL_FAST_F64_BIT = 1 << 30).
+    {
+        void *fast_member = (void *)((uintptr_t)MEMBER_READY | ((uintptr_t)1 << 30));
+        const double dt = 0.0165;
+        const void *dt_args[1] = {&dt};
+
+        // status = 0: handled directly without invoking gdblood_dispatch.
+        g_tick_calls = 0;
+        g_tick_return = 0;
+        g_tick_trap = 0;
+        int calls_before = all_member_calls();
+        g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, fast_member, dt_args, NULL);
+        assert(g_tick_calls == 1 && g_tick_member == MEMBER_READY && fabs(g_tick_delta - dt) < 1e-12 && all_member_calls() == calls_before);
+
+        // status = 1: handled directly and queues change notification.
+        g_tick_return = 1;
+        g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, fast_member, dt_args, NULL);
+        assert(g_tick_calls == 2 && all_member_calls() == calls_before);
+
+        // status = -1: falls back cleanly to full gdblood_run_frame / gdblood_dispatch.
+        g_tick_return = -1;
+        EXPECT_RUNS(MEMBER_READY, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, fast_member, dt_args, NULL));
+        assert(g_tick_calls == 3);
+
+        // Trap in gdblood_dispatch_tick reports error and does not fall back to gdblood_dispatch.
+        const char *saved_trap_msg = g_trap_message;
+        g_tick_return = 0;
+        g_tick_trap = 1;
+        int errs = g_error_reports;
+        calls_before = all_member_calls();
+        g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, fast_member, dt_args, NULL);
+        assert(g_tick_calls == 4 && all_member_calls() == calls_before && g_error_reports == errs + 1);
+        g_tick_trap = 0;
+        g_trap_message = saved_trap_msg;
+    }
+
+    // FloatBuffer allocated inside a callback that traps is automatically freed (0 leaks).
+    {
+        const char *saved_trap_msg = g_trap_message;
+        assert(gdblood_sys_live_float_buffers() == 0);
+        int errs = g_error_reports;
+        g_in_call = alloc_float_buffer_then_trap;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        g_in_call = NULL;
+        g_trap_message = saved_trap_msg;
+        assert(g_error_reports == errs + 1);
+        assert(gdblood_sys_live_float_buffers() == 0);
+    }
     gdblood_sys_string_name_destroy(&ready);
 
     // A notification reaches the member that listens for it.
@@ -3920,8 +4002,63 @@ static void test_fast_signals_and_packed_scratch(void) {
     assert(gdblood_sys_ptrcall_commit_void() == 1);
     g_resize_fails = 0;
 
+    // 4. Zero-copy FloatBuffer: create, mutate, transforms, borrowed ptrcall, CoW, resize, overflow, and leak check.
+    assert(gdblood_sys_live_float_buffers() == 0);
+    void *fb = gdblood_sys_float_buffer_new(24);
+    assert(fb != NULL && gdblood_sys_live_float_buffers() == 1);
+    assert(gdblood_sys_float_buffer_len(fb) == 24);
+    assert(gdblood_sys_float_buffer_get(fb, 0) == 0.0f && gdblood_sys_float_buffer_get(fb, 23) == 0.0f);
+    gdblood_sys_float_buffer_set_identity_transforms3d(fb, 2);
+    assert(gdblood_sys_float_buffer_get(fb, 0) == 1.0f && gdblood_sys_float_buffer_get(fb, 5) == 1.0f && gdblood_sys_float_buffer_get(fb, 10) == 1.0f);
+    assert(gdblood_sys_float_buffer_get(fb, 12) == 1.0f && gdblood_sys_float_buffer_get(fb, 17) == 1.0f && gdblood_sys_float_buffer_get(fb, 22) == 1.0f);
+    const gdblood_vec3_t pos2[2] = {{1.5f, -2.0f, 3.25f}, {4.0f, 5.5f, -6.0f}};
+    gdblood_sys_float_buffer_set_translations3d(fb, 0, pos2, 2);
+    assert(gdblood_sys_float_buffer_get(fb, 3) == 1.5f && gdblood_sys_float_buffer_get(fb, 7) == -2.0f && gdblood_sys_float_buffer_get(fb, 11) == 3.25f);
+    assert(gdblood_sys_float_buffer_get(fb, 15) == 4.0f && gdblood_sys_float_buffer_get(fb, 19) == 5.5f && gdblood_sys_float_buffer_get(fb, 23) == -6.0f);
+    // Borrowed ptrcall push does not destroy buffer and marks shared for CoW detach on next write.
+    gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+    gdblood_sys_ptrcall_push_float_buffer(fb);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    // Subsequent write triggers CoW detach and updates cleanly.
+    gdblood_sys_float_buffer_set(fb, 3, 9.5f);
+    assert(gdblood_sys_float_buffer_get(fb, 3) == 9.5f);
+    // Push raw bytes view (for Image.create_from_float_buffer / set_data_float_buffer).
+    gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+    gdblood_sys_ptrcall_push_float_buffer_bytes(fb);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    // Transform3D (basis rows + origin) and Transform2D (x, y, origin).
+    const float t3d[12] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 20.0f, 30.0f};
+    gdblood_sys_float_buffer_set_transform3d(fb, 1, t3d);
+    assert(gdblood_sys_float_buffer_get(fb, 12) == 1.0f && gdblood_sys_float_buffer_get(fb, 15) == 10.0f);
+    assert(gdblood_sys_float_buffer_get(fb, 16) == 4.0f && gdblood_sys_float_buffer_get(fb, 19) == 20.0f);
+    assert(gdblood_sys_float_buffer_get(fb, 20) == 7.0f && gdblood_sys_float_buffer_get(fb, 23) == 30.0f);
+    const float t2d[6] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+    gdblood_sys_float_buffer_set_transform2d(fb, 0, t2d);
+    assert(gdblood_sys_float_buffer_get(fb, 0) == 1.0f && gdblood_sys_float_buffer_get(fb, 1) == 3.0f && gdblood_sys_float_buffer_get(fb, 3) == 5.0f);
+    assert(gdblood_sys_float_buffer_get(fb, 4) == 2.0f && gdblood_sys_float_buffer_get(fb, 5) == 4.0f && gdblood_sys_float_buffer_get(fb, 7) == 6.0f);
+    // Resize grow zero-fills tail, shrink keeps prefix, slice copy round-trips.
+    assert(gdblood_sys_float_buffer_resize(fb, 30) == 1 && gdblood_sys_float_buffer_len(fb) == 30);
+    assert(gdblood_sys_float_buffer_get(fb, 24) == 0.0f && gdblood_sys_float_buffer_get(fb, 29) == 0.0f);
+    gdblood_sys_float_buffer_set_slice(fb, 24, f4, 4);
+    float out4[4] = {0};
+    assert(gdblood_sys_float_buffer_copy_into(fb, 24, out4, 4) == 1 && memcmp(out4, f4, sizeof(f4)) == 0);
+    gdblood_sys_float_buffer_fill(fb, -1.25f);
+    assert(gdblood_sys_float_buffer_get(fb, 0) == -1.25f && gdblood_sys_float_buffer_get(fb, 29) == -1.25f);
+    // Out-of-bounds and overflow lengths fail cleanly without crashing.
+    assert(gdblood_sys_float_buffer_resize(fb, UINT64_MAX) == 0);
+    assert(gdblood_sys_float_buffer_copy_into(fb, 28, out4, 4) == 0);
+    gdblood_sys_float_buffer_free(fb);
+    void *fb_filled = gdblood_sys_float_buffer_filled(8, 3.5f);
+    assert(gdblood_sys_float_buffer_len(fb_filled) == 8 && gdblood_sys_float_buffer_get(fb_filled, 7) == 3.5f);
+    gdblood_sys_float_buffer_free(fb_filled);
+    void *fb_overflow = gdblood_sys_float_buffer_new(UINT64_MAX);
+    assert(gdblood_sys_float_buffer_len(fb_overflow) == 0);
+    gdblood_sys_float_buffer_free(fb_overflow);
+    assert(gdblood_sys_live_float_buffers() == 0);
+
     gdblood_sys_reset_thread_caches();
     assert(g_live_variants == 0 && g_live_lists == 0 && g_live_strings == 0 && g_live_string_names == 0);
+    assert(gdblood_sys_live_float_buffers() == 0);
 }
 
 int main(void) {

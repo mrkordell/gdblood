@@ -84,30 +84,34 @@ pub fn BenchRunner.run_signal_storm(me: BenchRunner, count: i64) -> i64 needs { 
     sum
 }
 
-/// Workload 5: Fill an `instances * 12` 3D transform float buffer in-place and upload via `MultiMesh.set_buffer`
-/// for `frames` frames.
+/// Workload 5: Fill an `instances * 12` 3D transform `FloatBuffer` in Godot memory and upload
+/// zero-copy via `MultiMesh.set_float_buffer` for `frames` frames.
 ///
 /// @method
 pub fn BenchRunner.run_packed_upload(_me: BenchRunner, mesh: gdblood.MultiMesh, instances: i64, frames: i64) -> i64 needs { gdblood.Godot } {
     let n = instances.to_u64()
-    let buf: Vec<f32> = []
-    for _ in 0..(n * 12) { buf.push(0.0f32) }
-    for i in 0..n {
-        let base = i * 12
-        buf[base] = 1.0f32
-        buf[base + 5] = 1.0f32
-        buf[base + 10] = 1.0f32
-    }
+    let buf = gdblood.FloatBuffer.new(n * 12)
+    buf.set_identity_transforms3d(n)
+    let chunk_cap: u64 = 1024
+    let positions: Vec<gdblood.Vector3> = Vec.filled(std.num.min(chunk_cap, n), gdblood.Vector3 { x: 0.0, y: 0.0, z: 0.0 })
     for f in 0..frames {
-        for i in 0..n {
-            let base = i * 12
-            let ii = i.to_i64()
-            buf[base + 3] = ((ii + f) % 256).to_f32()
-            buf[base + 7] = ((ii * 3 + f) % 256).to_f32()
-            buf[base + 11] = ((ii * 7 + f) % 256).to_f32()
+        let start: u64 = 0
+        while start < n {
+            let take = std.num.min(chunk_cap, n - start)
+            for j in 0..take {
+                let ii = (start + j).to_i64()
+                positions[j] = gdblood.Vector3 {
+                    x: ((ii + f) % 256).to_f32()
+                    y: ((ii * 3 + f) % 256).to_f32()
+                    z: ((ii * 7 + f) % 256).to_f32()
+                }
+            }
+            buf.set_translations3d(start, positions.items.slice(0, take))
+            start += take
         }
-        mesh.set_buffer(buf)
+        mesh.set_float_buffer(buf)
     }
+    buf.release()
     mesh.get_instance_count()
 }
 
@@ -129,12 +133,10 @@ pub fn BenchTickNode.configure(me: BenchTickNode, step_size: i64) needs { gdbloo
     }
 }
 
-pub fn BenchTickNode._process(me: BenchTickNode, delta: f64) needs { gdblood.Godot } {
+pub fn BenchTickNode.State._process(mut s: BenchTickNode.State, delta: f64) {
     let bump: i64 = if delta >= 0.0 { 1 } else { 0 }
-    me.edit() { mut s =>
-        s.ticks += bump
-        s.acc = (s.acc + s.step_size * s.ticks) % CHECKSUM_MOD
-    }
+    s.ticks += bump
+    s.acc = (s.acc + s.step_size * s.ticks) % CHECKSUM_MOD
 }
 
 /// @method

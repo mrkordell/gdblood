@@ -382,7 +382,7 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             ext.answer = if is_right { 1 } else { 0 }
             .None
         }
-        .FindVirtual => .Some(Members { pass: .FindVirtual })
+        .FindVirtual => .Some(Members { pass: .FindVirtual, is_plain: keeps_plain<T>() })
         // For `Extension.scene_fields` and `Extension.jobs`.
         .Fill | .StartJobThread | .JoinJobThread | .RestForJobs | .ClockForJobs => .None
         // For `Extension.properties`.
@@ -581,6 +581,7 @@ priv enum MemberPass { Register, FindVirtual, Call, Describe }
 pub struct Members<T> {
     pub signals: SignalList = SignalList {}
     priv pass: MemberPass
+    priv is_plain: bool = false
     priv class_id: i64 = 0
     priv turn: i64 = 0
     priv found: i64 = 0
@@ -907,6 +908,18 @@ priv fn Members.listen_notifications<T>(m: Members<T>) needs { Godot } {
 // The overrides themselves (`m.ready`, `m.gui_input`, `m.base_button_toggled`) are generated from
 // Godot's API, because Godot passes their arguments as raw memory: the body's types have to be the
 // engine's, and the compiler checks them there.
+
+// Matches GDBLOOD_VIRTUAL_FAST_F64_BIT in gdextension_dispatch.c.
+priv const FAST_F64_VIRTUAL_BIT: i64 = 0x4000_0000
+
+/// Marks the immediately preceding `_process` or `_physics_process` override for the direct
+/// plain-state tick path (`gdblood_dispatch_tick`) when the class `keeps_plain`.
+@inline(always)
+pub fn Members.mark_plain_f64_virtual<T>(mut m: Members<T>) {
+    if m.pass is .FindVirtual && m.is_plain && m.found == m.turn {
+        m.found = m.turn | FAST_F64_VIRTUAL_BIT
+    }
+}
 
 /// Answers Godot's question whether the class overrides `name`, a virtual of `class_name`.
 @inline(always)

@@ -253,3 +253,169 @@ pub fn FastChecks.check_multimesh_buffer(_me: FastChecks, mm: gdblood.MultiMesh)
     }
     true
 }
+
+/// Verifies zero-copy `gdblood.FloatBuffer`, `MultiMesh.set_float_buffer` (3D + 2D transforms,
+/// translations, chunks, CoW snapshot isolation), and `Image.create_from_float_buffer` /
+/// `Image.set_data_float_buffer`.
+///
+/// @method
+pub fn FastChecks.check_float_buffer(
+    _me: FastChecks,
+    mm3d: gdblood.MultiMesh,
+    mm2d: gdblood.MultiMesh,
+) -> str needs { gdblood.Godot } {
+    let before_live = gdblood_sys.GdExtensionDispatch.live_float_buffers()
+
+    // 1. 3D MultiMesh zero-copy upload: identity + translations + explicit Transform3D + CoW isolation.
+    let buf3d = gdblood.FloatBuffer.new(4 * 12)
+    buf3d.set_identity_transforms3d(4)
+    let positions: Vec<gdblood.Vector3> = [
+        gdblood.Vector3 { x: 1.0, y: 2.0, z: 3.0 },
+        gdblood.Vector3 { x: -4.5, y: 5.25, z: 6.0 },
+    ]
+    buf3d.set_translations3d(0, positions.view_of())
+    let custom3d = gdblood.Transform3D {
+        basis: gdblood.Basis {
+            row_x: gdblood.Vector3 { x: 2.0, y: 0.0, z: 0.0 }
+            row_y: gdblood.Vector3 { x: 0.0, y: 3.0, z: 0.0 }
+            row_z: gdblood.Vector3 { x: 0.0, y: 0.0, z: 4.0 }
+        }
+        origin: gdblood.Vector3 { x: 10.0, y: 20.0, z: 30.0 }
+    }
+    buf3d.set_transform3d(2, custom3d)
+    mm3d.set_float_buffer(buf3d)
+
+    let snap1 = mm3d.get_buffer()
+    // Verify exact 3x4 row-major MultiMesh3D buffer floats (works in both headless DummyMeshStorage and GPU).
+    let ok3d = snap1.len() == 48
+        && snap1[0] == 1.0f32 && snap1[3] == 1.0f32 && snap1[5] == 1.0f32 && snap1[7] == 2.0f32 && snap1[10] == 1.0f32 && snap1[11] == 3.0f32
+        && snap1[12] == 1.0f32 && snap1[15] == -4.5f32 && snap1[17] == 1.0f32 && snap1[19] == 5.25f32 && snap1[22] == 1.0f32 && snap1[23] == 6.0f32
+        && snap1[24] == 2.0f32 && snap1[27] == 10.0f32 && snap1[29] == 3.0f32 && snap1[31] == 20.0f32 && snap1[34] == 4.0f32 && snap1[35] == 30.0f32
+
+    // Mutate after upload (CoW detach) and verify snap1 is untouched.
+    buf3d.set(3, 99.0f32)
+    mm3d.set_float_buffer(buf3d)
+    let snap2 = mm3d.get_buffer()
+    let ok_cow = snap1[3] == 1.0f32 && snap2[3] == 99.0f32
+    buf3d.release()
+
+    // 2. 2D MultiMesh zero-copy upload via set_transform2d (2x4 row-major floats per instance).
+    let buf2d = gdblood.FloatBuffer.new(2 * 8)
+    let custom2d = gdblood.Transform2D {
+        x: gdblood.Vector2 { x: 2.0, y: 0.5 }
+        y: gdblood.Vector2 { x: -0.5, y: 3.0 }
+        origin: gdblood.Vector2 { x: 11.0, y: -7.0 }
+    }
+    buf2d.set_transform2d(0, custom2d)
+    mm2d.set_float_buffer(buf2d)
+    let got2d = mm2d.get_buffer()
+    let ok2d = got2d.len() == 16
+        && got2d[0] == 2.0f32 && got2d[1] == -0.5f32 && got2d[2] == 0.0f32 && got2d[3] == 11.0f32
+        && got2d[4] == 0.5f32 && got2d[5] == 3.0f32 && got2d[6] == 0.0f32 && got2d[7] == -7.0f32
+    buf2d.release()
+
+    // 3. write_chunks / edit_chunks + Image.create_from_float_buffer / set_data_float_buffer.
+    let img_buf = gdblood.FloatBuffer.new(8)
+    img_buf.write_chunks(4) { offset, mut chunk =>
+        for i in 0..chunk.len() {
+            chunk[i] = ((offset + i).to_f32() + 1.0f32) * 0.25f32
+        }
+    }
+    img_buf.edit_chunks(4) { _offset, mut chunk =>
+        for i in 0..chunk.len() {
+            chunk[i] = chunk[i] * 2.0f32
+        }
+    }
+    let .Some(img) = gdblood.Image.create_from_float_buffer(2, 1, false, .RGBAF, img_buf) else {
+        img_buf.release()
+        return "create_from_float_buffer returned None"
+    }
+    let p0 = img.object.get_pixel(0, 0)
+    let p1 = img.object.get_pixel(1, 0)
+    let ok_img1 = p0.r == 0.5 && p0.g == 1.0 && p0.b == 1.5 && p0.a == 2.0
+        && p1.r == 2.5 && p1.g == 3.0 && p1.b == 3.5 && p1.a == 4.0
+    img_buf.fill(7.5f32)
+    img.object.set_data_float_buffer(2, 1, false, .RGBAF, img_buf)
+    let p_fill = img.object.get_pixel(1, 0)
+    let ok_img2 = p_fill.r == 7.5 && p_fill.g == 7.5 && p_fill.b == 7.5 && p_fill.a == 7.5
+    img.release()
+    img_buf.release()
+
+    let after_live = gdblood_sys.GdExtensionDispatch.live_float_buffers()
+    if ok3d && ok_cow && ok2d && ok_img1 && ok_img2 && before_live == after_live {
+        ""
+    } else {
+        "ok3d=$ok3d ok_cow=$ok_cow ok2d=$ok2d ok_img1=$ok_img1 ok_img2=$ok_img2 live=$before_live->$after_live"
+    }
+}
+
+/// Allocates a `FloatBuffer` and traps before `release()`; the runtime must free it automatically.
+///
+/// @method
+pub fn FastChecks.trap_with_float_buffer(_me: FastChecks) needs { gdblood.Godot } {
+    let buf = gdblood.FloatBuffer.filled(16, 1.0f32)
+    buf.set(999, 2.0f32)
+    buf.release()
+}
+
+/// @method
+pub fn FastChecks.live_float_buffers(_me: FastChecks) -> i64 needs { gdblood.Godot } {
+    gdblood_sys.GdExtensionDispatch.live_float_buffers()
+}
+
+/// Plain-state node exercising direct `State._process` and `State._physics_process` fast path,
+/// including trap safety (pre-tick state stays intact and subsequent ticks keep running).
+@derive(gdblood.Class)
+pub struct PlainTicker.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub process_ticks: i64 = 0
+    @gdblood.Class(export) pub physics_ticks: i64 = 0
+    @gdblood.Class(export) pub delta_sum: f64 = 0.0
+    @gdblood.Class(export) pub should_trap: bool = false
+}
+
+pub fn PlainTicker.State._process(mut s: PlainTicker.State, delta: f64) {
+    s.process_ticks += 1
+    s.delta_sum += delta
+    if s.should_trap {
+        assert false
+    }
+}
+
+pub fn PlainTicker.State._physics_process(mut s: PlainTicker.State, delta: f64) {
+    if delta >= 0.0 { s.physics_ticks += 1 }
+}
+
+/// Plain-state node with `changed(me, s)` verifying `run_plain_shown_tick` queues `changed`
+/// only when `State._process` actually modifies the state.
+@derive(gdblood.Class)
+pub struct PlainShownTicker.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub active: bool = false
+    @gdblood.Class(export) pub ticks: i64 = 0
+}
+
+pub fn PlainShownTicker.State._process(mut s: PlainShownTicker.State, delta: f64) {
+    if s.active && delta >= 0.0 {
+        s.ticks += 1
+    }
+}
+
+pub fn PlainShownTicker.changed(_me: PlainShownTicker, s: PlainShownTicker.State) needs { gdblood.Godot } {
+    s.node.set_name("shown_${s.ticks}")
+}
+
+/// Non-plain node (holds `Vec<str>`) using `State._process` to verify seamless fallback.
+@derive(gdblood.Class)
+pub struct RichTicker.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub tags: Vec<str> = []
+    @gdblood.Class(export) pub ticks: i64 = 0
+}
+
+pub fn RichTicker.State._process(mut s: RichTicker.State, delta: f64) {
+    if delta >= 0.0 && s.ticks < 3 {
+        s.ticks += 1
+        s.tags.push("t${s.ticks}")
+    }
+}

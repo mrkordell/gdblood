@@ -158,6 +158,83 @@ pub fn end_edit<T: Class + std.Storable + std.Portable + std.Shareable>(me: Obje
     if found { return_state<T>(me, move state) }
 }
 
+/// Direct pure-rule tick for `MyClass.State._process(mut s, delta)` and `_physics_process` on plain-state classes.
+///
+/// Runs without `needs { Godot }`, `state_hold`/`state_release`, or `thread_id()`. Because the box is closed while
+/// `body` runs, a trap leaves `plain[0]` intact at its pre-tick values with `editor == 0`.
+/// Returns `0` when committed, or `-1` when non-plain, busy, lost, or concurrently modified (signaling C to fall back).
+@inline(always)
+pub fn run_plain_tick<T: Class + std.Storable + std.Portable + std.Shareable>(
+    block: u64,
+    object: u64,
+    cell: u64,
+    delta: f64,
+    body: |mut T, f64| -> (),
+) -> i64 {
+    if !keeps_plain<T>() { return -1 }
+    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
+    let .Some(opened) = open_cell<T>(me) else { return 0 }
+    let idx = opened.index
+    if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+        opened.close()
+        return -1
+    }
+    let ver = opened.block.cells[idx].user.version
+    let state = Class.duplicate<T>(opened.block.cells[idx].plain[0])
+    opened.close()
+
+    body(mut state, delta)
+
+    let .Some(opened2) = open_cell<T>(me) else { return 0 }
+    let idx2 = opened2.index
+    if opened2.block.cells[idx2].user.editor != 0 || !opened2.block.cells[idx2].user.has_plain || opened2.block.cells[idx2].user.version != ver {
+        opened2.close()
+        return -1
+    }
+    opened2.block.cells[idx2].plain[0] = move state
+    opened2.block.cells[idx2].user.bump_version()
+    opened2.close()
+    0
+}
+
+/// Like `run_plain_tick` for a class that defines `changed(me, s)` / `changed(me, s, was)`.
+/// Returns `1` when the state changed (so C queues `changed`), `0` when unchanged, or `-1` to fall back.
+@inline(always)
+pub fn run_plain_shown_tick<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(
+    block: u64,
+    object: u64,
+    cell: u64,
+    delta: f64,
+    body: |mut T, f64| -> (),
+) -> i64 {
+    if !keeps_plain<T>() { return -1 }
+    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
+    let .Some(opened) = open_cell<T>(me) else { return 0 }
+    let idx = opened.index
+    if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+        opened.close()
+        return -1
+    }
+    let ver = opened.block.cells[idx].user.version
+    let before = Class.duplicate<T>(opened.block.cells[idx].plain[0])
+    opened.close()
+
+    let state = Class.duplicate<T>(before)
+    body(mut state, delta)
+    if ComparedState.same<T>(before, state, ALL_FIELDS) { return 0 }
+
+    let .Some(opened2) = open_cell<T>(me) else { return 0 }
+    let idx2 = opened2.index
+    if opened2.block.cells[idx2].user.editor != 0 || !opened2.block.cells[idx2].user.has_plain || opened2.block.cells[idx2].user.version != ver {
+        opened2.close()
+        return -1
+    }
+    opened2.block.cells[idx2].plain[0] = move state
+    opened2.block.cells[idx2].user.bump_version()
+    opened2.close()
+    1
+}
+
 /// The key of the box of a class. Called by derived and generated code.
 pub fn state_key<T: Class + std.Storable + std.Portable + std.Shareable>() -> std.hot.BoxKey<StateBlock<T>> {
     std.hot.box_key<StateBlock<T>>()
