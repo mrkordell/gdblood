@@ -6,6 +6,8 @@ priv struct RunOptions {
     /// Where a picture goes when a session fails.
     pub shots: str = ""
     pub max_fps: Option<u64> = .None
+    /// Opt-in flag to enable automatic Turn Deltas during `.play` script runs (off by default).
+    pub turn_deltas: bool = false
 }
 
 /// What came of a session.
@@ -47,6 +49,10 @@ priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
         i += 1
         if !word.starts_with("--") {
             options.files.push(word)
+            continue
+        }
+        if word == "--turn-deltas" {
+            options.turn_deltas = true
             continue
         }
         if i == words.len() { fail Stopped { reason: "$word needs a value" } }
@@ -115,6 +121,7 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
     let failed: u64 = 0
     for i in 0..scripts.len() {
         let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN, generated_dir)?
+        player.is_quiet = !options.turn_deltas
         let result = player.play_script(scripts[i], options.shots) catch {
             Stopped { reason } => {
                 let _ = player.stop()?

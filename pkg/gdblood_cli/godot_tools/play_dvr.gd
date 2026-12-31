@@ -11,6 +11,13 @@ extends RefCounted
 
 const OVERLAY_NAME := "_GdBloodPlayOverlay"
 const MAX_DVR_ENTRIES := 128
+const BG_SNAPSHOT_BUDGET_US := 25000
+const BG_FIELD_BUDGET_US := 5000
+const COMPACT_INLINE_ARRAY := 8
+const COMPACT_INLINE_DICT := 6
+const COMPACT_INLINE_STRING := 120
+const HEAVY_ITEM_THRESHOLD := 256
+const HEAVY_STRING_THRESHOLD := 4096
 const NON_RECORDED_VERBS := {
 	"record": true,
 	"record-stop": true,
@@ -27,7 +34,9 @@ const NON_RECORDED_VERBS := {
 }
 
 var play: SceneTree              # play_server.gd
-var node_cache := {}             # instance_id -> {"version": int, "fields": Dictionary}
+var node_cache := {}             # instance_id -> {"version": int, "fields": Dictionary} (immutable snapshot dicts)
+var compact_cache := {}          # instance_id -> {"version": int, "fields": Dictionary} (compact summarized values)
+var heavy_fields := {}           # instance_id -> {field_name: true} (fields > 5ms or > 256 items)
 var snapshots := {}              # label -> snapshot dict
 var last_diff_snapshot := {}     # baseline for incremental `diff`
 var dvr_ring: Array = []         # rolling ring of {"frame", "command", "snapshot"}
@@ -122,9 +131,9 @@ class CalloutCanvas extends Control:
 		return out
 
 
-# Called right after the initial scene layout in play_server.gd::_initialize().
+# Called right after the initial scene layout in play_server.gd::_initialize() (skipped when GDBLOOD_PLAY_QUIET=1).
 func init_baseline() -> void:
-	var snap := capture_snapshot()
+	var snap := capture_compact_snapshot(BG_SNAPSHOT_BUDGET_US)
 	snapshots["start"] = snap
 	last_diff_snapshot = snap
 	_push_dvr("start", snap)
@@ -169,11 +178,89 @@ func _blood_nodes() -> Array[Node]:
 	return found
 
 
+func mark_heavy_field(id: int, fname: String, summary := "large field") -> void:
+	if not heavy_fields.has(id):
+		heavy_fields[id] = {}
+	heavy_fields[id][fname] = summary
+
+
+func is_heavy_field(id: int, fname: String) -> bool:
+	return heavy_fields.has(id) and heavy_fields[id].has(fname)
+
+
+func heavy_field_summary(id: int, fname: String) -> String:
+	if heavy_fields.has(id) and heavy_fields[id].has(fname):
+		return str(heavy_fields[id][fname])
+	return "large field"
+
+
+func _has_nested_container(val: Variant) -> bool:
+	if val is Array:
+		for item in val:
+			if item is Array or item is Dictionary or typeof(item) >= TYPE_PACKED_BYTE_ARRAY:
+				return true
+		return false
+	if val is Dictionary:
+		for k in val:
+			var v: Variant = val[k]
+			if v is Array or v is Dictionary or typeof(v) >= TYPE_PACKED_BYTE_ARRAY:
+				return true
+		return false
+	return false
+
+
+# Summarizes a raw Blood field value for low-overhead turn deltas and background DVR snapshots.
+# Returns {"value": Variant, "is_summary": bool, "summary": String, "is_heavy": bool}.
+func summarize_field_value(raw_val: Variant, elapsed_us: int) -> Dictionary:
+	var heavy := elapsed_us > BG_FIELD_BUDGET_US
+	if raw_val is Array or typeof(raw_val) >= TYPE_PACKED_BYTE_ARRAY:
+		var sz: int = raw_val.size()
+		if sz > HEAVY_ITEM_THRESHOLD:
+			heavy = true
+		if sz > COMPACT_INLINE_ARRAY or (raw_val is Array and _has_nested_container(raw_val)):
+			var s := "%d items" % sz
+			return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+		var plain_arr: Variant = play.plain(raw_val)
+		var arr_txt := JSON.stringify(plain_arr)
+		if arr_txt.length() > COMPACT_INLINE_STRING:
+			var s := "%d items" % sz
+			return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+		return {"value": plain_arr, "is_summary": false, "summary": arr_txt, "is_heavy": heavy}
+	if raw_val is Dictionary:
+		var sz: int = raw_val.size()
+		if sz > HEAVY_ITEM_THRESHOLD:
+			heavy = true
+		if sz > COMPACT_INLINE_DICT or _has_nested_container(raw_val):
+			var s := "%d keys" % sz
+			return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+		var plain_dict: Variant = play.plain(raw_val)
+		var dict_txt := JSON.stringify(plain_dict)
+		if dict_txt.length() > COMPACT_INLINE_STRING:
+			var s := "%d keys" % sz
+			return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+		return {"value": plain_dict, "is_summary": false, "summary": dict_txt, "is_heavy": heavy}
+	if raw_val is String or raw_val is StringName:
+		var txt := str(raw_val)
+		var slen := txt.length()
+		if slen > HEAVY_STRING_THRESHOLD:
+			heavy = true
+		if slen > COMPACT_INLINE_STRING:
+			var s := "%d chars" % slen
+			return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+		return {"value": txt, "is_summary": false, "summary": JSON.stringify(txt), "is_heavy": heavy}
+	var plain_val: Variant = play.plain(raw_val)
+	var plain_txt := JSON.stringify(plain_val)
+	if plain_txt.length() > COMPACT_INLINE_STRING:
+		var s := "%d chars" % plain_txt.length()
+		return {"value": {"__gdblood_summary": s}, "is_summary": true, "summary": s, "is_heavy": heavy}
+	return {"value": plain_val, "is_summary": false, "summary": plain_txt, "is_heavy": heavy}
+
+
 func _read_node_fields_cached(node: Node) -> Dictionary:
 	var id := node.get_instance_id()
 	var version: Variant = node.get("gdblood_state_version")
 	if version is int and node_cache.has(id) and node_cache[id].version == version:
-		return node_cache[id].fields.duplicate(true)
+		return node_cache[id].fields
 	var names: Variant = play.field_names_of(node)
 	var out := {}
 	if names is Array:
@@ -184,8 +271,74 @@ func _read_node_fields_cached(node: Node) -> Dictionary:
 			if got is Dictionary and got.has(fname):
 				out[str(fname)] = play.plain(got[fname])
 	if version is int:
-		node_cache[id] = {"version": version, "fields": out.duplicate(true)}
+		node_cache[id] = {"version": version, "fields": out}
 	return out
+
+
+func _read_node_fields_compact(node: Node, deadline_us: int, incomplete_out: Dictionary = {}) -> Dictionary:
+	var id := node.get_instance_id()
+	var version: Variant = node.get("gdblood_state_version")
+	if version is int and compact_cache.has(id) and compact_cache[id].version == version:
+		return compact_cache[id].fields
+	var names: Variant = play.field_names_of(node)
+	var out := {}
+	var completed := true
+	if names is Array:
+		var sorted_names: Array = names.duplicate()
+		sorted_names.sort()
+		for fname in sorted_names:
+			var key := str(fname)
+			if is_heavy_field(id, key):
+				out[key] = {"__gdblood_summary": heavy_field_summary(id, key)}
+				continue
+			if deadline_us > 0 and Time.get_ticks_usec() >= deadline_us:
+				completed = false
+				break
+			var f_start := Time.get_ticks_usec()
+			var got: Variant = play.field_of(node, key)
+			var f_us := Time.get_ticks_usec() - f_start
+			if got is Dictionary and got.has(key):
+				var info := summarize_field_value(got[key], f_us)
+				if info.is_heavy:
+					mark_heavy_field(id, key, str(info.summary))
+				out[key] = info.value
+	if version is int and completed:
+		compact_cache[id] = {"version": version, "fields": out}
+	elif not completed:
+		incomplete_out[id] = true
+	return out
+
+
+func capture_compact_snapshot(budget_us: int = BG_SNAPSHOT_BUDGET_US) -> Dictionary:
+	var deadline := Time.get_ticks_usec() + budget_us if budget_us > 0 else 0
+	var live_ids := {}
+	var nodes_dict := {}
+	var incomplete_ids := {}
+	var incomplete_paths := {}
+	for node in _blood_nodes():
+		var id := node.get_instance_id()
+		live_ids[id] = true
+		var key: String = play.short_path(node)
+		if nodes_dict.has(key):
+			key = str(node.get_path())
+		nodes_dict[key] = _read_node_fields_compact(node, deadline, incomplete_ids)
+		if incomplete_ids.has(id):
+			incomplete_paths[key] = true
+	for cached_id in compact_cache.keys():
+		if not live_ids.has(cached_id):
+			compact_cache.erase(cached_id)
+	for heavy_id in heavy_fields.keys():
+		if not live_ids.has(heavy_id):
+			heavy_fields.erase(heavy_id)
+	var snap := {
+		"frame": play.frame,
+		"scene": _current_scene_path(),
+		"compact": true,
+		"nodes": nodes_dict,
+	}
+	if not incomplete_paths.is_empty():
+		snap["incomplete_nodes"] = incomplete_paths
+	return snap
 
 
 func capture_snapshot() -> Dictionary:
@@ -201,6 +354,12 @@ func capture_snapshot() -> Dictionary:
 	for cached_id in node_cache.keys():
 		if not live_ids.has(cached_id):
 			node_cache.erase(cached_id)
+	for cached_id in compact_cache.keys():
+		if not live_ids.has(cached_id):
+			compact_cache.erase(cached_id)
+	for heavy_id in heavy_fields.keys():
+		if not live_ids.has(heavy_id):
+			heavy_fields.erase(heavy_id)
 	return {
 		"frame": play.frame,
 		"scene": _current_scene_path(),
@@ -234,10 +393,25 @@ func _values_equal(a: Variant, b: Variant) -> bool:
 	return a == b
 
 
+func _sanitize_summary_value(val: Variant) -> Variant:
+	if val is Dictionary and val.size() == 1 and val.has("__gdblood_summary"):
+		return str(val["__gdblood_summary"])
+	return val
+
+
+func _sanitize_fields_map(fields: Dictionary) -> Dictionary:
+	var clean := {}
+	for k in fields:
+		clean[k] = _sanitize_summary_value(fields[k])
+	return clean
+
+
 func diff_snapshots(before: Dictionary, after: Dictionary) -> Array:
 	var changes := []
 	var b_nodes: Dictionary = before.get("nodes", {})
 	var a_nodes: Dictionary = after.get("nodes", {})
+	var b_incomplete: Dictionary = before.get("incomplete_nodes", {})
+	var a_incomplete: Dictionary = after.get("incomplete_nodes", {})
 	var all_paths := {}
 	for k in b_nodes:
 		all_paths[k] = true
@@ -249,9 +423,9 @@ func diff_snapshots(before: Dictionary, after: Dictionary) -> Array:
 		var in_b := b_nodes.has(path)
 		var in_a := a_nodes.has(path)
 		if not in_b and in_a:
-			changes.append({"kind": "added", "node": path, "fields": a_nodes[path]})
+			changes.append({"kind": "added", "node": path, "fields": _sanitize_fields_map(a_nodes[path])})
 		elif in_b and not in_a:
-			changes.append({"kind": "removed", "node": path, "fields": b_nodes[path]})
+			changes.append({"kind": "removed", "node": path, "fields": _sanitize_fields_map(b_nodes[path])})
 		else:
 			var bf: Dictionary = b_nodes[path]
 			var af: Dictionary = a_nodes[path]
@@ -264,15 +438,21 @@ func diff_snapshots(before: Dictionary, after: Dictionary) -> Array:
 			sorted_fields.sort()
 			for fname in sorted_fields:
 				if not bf.has(fname):
-					changes.append({"kind": "field_added", "node": path, "field": fname, "after": af[fname]})
+					if b_incomplete.has(path):
+						continue
+					changes.append({"kind": "field_added", "node": path, "field": fname, "after": _sanitize_summary_value(af[fname])})
 				elif not af.has(fname):
-					changes.append({"kind": "field_removed", "node": path, "field": fname, "before": bf[fname]})
+					if a_incomplete.has(path):
+						continue
+					changes.append({"kind": "field_removed", "node": path, "field": fname, "before": _sanitize_summary_value(bf[fname])})
 				elif not _values_equal(bf[fname], af[fname]):
-					changes.append({"kind": "changed", "node": path, "field": fname, "before": bf[fname], "after": af[fname]})
+					changes.append({"kind": "changed", "node": path, "field": fname, "before": _sanitize_summary_value(bf[fname]), "after": _sanitize_summary_value(af[fname])})
 	return changes
 
 
 func _format_val(val: Variant) -> String:
+	if val is Dictionary and val.size() == 1 and val.has("__gdblood_summary"):
+		return str(val["__gdblood_summary"])
 	return JSON.stringify(val)
 
 
@@ -461,12 +641,12 @@ func cmd_diff(rest: String) -> void:
 			play.reply.error = "`diff` has no option `%s`. Use `diff [--since LABEL] [--save LABEL]`" % tok
 			return
 
-	var current := capture_snapshot()
 	if not save_label.is_empty():
-		snapshots[save_label] = current
-		last_diff_snapshot = current
-		play.reply.value = {"label": save_label, "frame": current.frame, "nodes": current.nodes}
-		play.reply.text = "saved snapshot `%s` (%d Blood nodes, frame %d)" % [save_label, current.nodes.size(), current.frame]
+		var saved := capture_snapshot()
+		snapshots[save_label] = saved
+		last_diff_snapshot = saved
+		play.reply.value = {"label": save_label, "frame": saved.frame, "nodes": saved.nodes}
+		play.reply.text = "saved snapshot `%s` (%d Blood nodes, frame %d)" % [save_label, saved.nodes.size(), saved.frame]
 		return
 
 	var baseline := last_diff_snapshot
@@ -490,6 +670,8 @@ func cmd_diff(rest: String) -> void:
 			play.reply.error = "no snapshot named `%s`. Known snapshots: %s" % [since_label, ", ".join(known)]
 			return
 
+	var use_compact := bool(baseline.get("compact", false))
+	var current := capture_compact_snapshot(0) if use_compact else capture_snapshot()
 	if baseline.is_empty():
 		baseline = {"frame": 0, "scene": current.scene, "nodes": {}}
 
@@ -637,14 +819,18 @@ func after_command(ask: Dictionary, before_frame: int) -> void:
 		return
 	if play.reply.has("error") or play.reply.get("stops", false):
 		return
+	var is_quiet := bool(ask.get("quiet", false))
+	if not is_recording and is_quiet:
+		return
 	var cmd_text := " ".join(words)
 	var frames_opt := int(ask.get("frames", 0))
 	if frames_opt > 0:
 		cmd_text += " --frames %d" % frames_opt
+	if not is_recording:
+		_push_dvr(cmd_text, capture_compact_snapshot(BG_SNAPSHOT_BUDGET_US))
+		return
 	var snap := capture_snapshot()
 	_push_dvr(cmd_text, snap)
-	if not is_recording:
-		return
 	var step_idx: int = recording.steps.size()
 	var step_diff := diff_snapshots(record_prev_state, snap)
 	var step_entry := {
