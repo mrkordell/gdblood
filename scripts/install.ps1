@@ -537,4 +537,4 @@ param(
     } finally {
         Remove-TreeSafe $tmpDir
     }
-} $Version $ToolsDir $NoPath $ReleaseBaseUrl $BloodBaseUrl $MingwBaseUrl
+} -Version $Version -ToolsDir $ToolsDir -NoPath:$NoPath -ReleaseBaseUrl $ReleaseBaseUrl -BloodBaseUrl $BloodBaseUrl -MingwBaseUrl $MingwBaseUrl
