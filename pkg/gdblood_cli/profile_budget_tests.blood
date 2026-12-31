@@ -1,0 +1,129 @@
+namespace gdblood_cli
+
+test "GameOptions.read parses --max-us, --max-allocs, and --max-bytes" {
+    let opts = GameOptions.read(["profile", "walk", "--max-us", "500", "--max-allocs=0", "--max-bytes", "0"])?
+    assert opts.verb == "profile" && opts.command == "walk"
+    assert opts.max_us == .Some(500) && opts.max_allocs == .Some(0) && opts.max_bytes == .Some(0)
+
+    assert (try GameOptions.read(["profile", "walk", "--max-us", "-1"])).is_err()
+    assert (try GameOptions.read(["profile", "walk", "--max-us", "1.5"])).is_err()
+    assert (try GameOptions.read(["profile", "walk", "--max-allocs", "none"])).is_err()
+    assert (try GameOptions.read(["profile", "walk", "--max-bytes", "1kb"])).is_err()
+    assert (try GameOptions.read(["profile", "walk", "--max-us", "10", "--max-us", "20"])).is_err()
+}
+
+test "evaluate_profile_budgets enforces zero-alloc and microsecond boundaries" {
+    // Zero-allocation hot rule passes strict --max-allocs 0 --max-bytes 0 and exact boundary --max-us 100.
+    let zero_ok = evaluate_profile_budgets(
+        BudgetLimits { max_us: .Some(100), max_allocs: .Some(0), max_bytes: .Some(0) }
+        .Some(100_000.0)
+        []
+        .Some([])
+    )
+    assert zero_ok.status == .Pass && zero_ok.checks.len() == 3
+    for check in zero_ok.checks { assert check.status == .Pass && check.offenders.is_empty() }
+
+    // Exceeding --max-us by 0.1 us fails and preserves hottest time offenders.
+    let hot: Vec<BudgetOffender> = [BudgetOffender { function: "sim.step", file: "rules/sim.blood", line: 42, detail: "85 µs own (85%)" }]
+    let slow = evaluate_profile_budgets(
+        BudgetLimits { max_us: .Some(100) }
+        .Some(100_100.0)
+        hot
+        .Some([])
+    )
+    assert slow.status == .Fail && slow.checks.len() == 1
+    assert slow.checks[0].metric == "time_us" && slow.checks[0].status == .Fail
+    assert slow.checks[0].offenders.len() == 1 && slow.checks[0].offenders[0].file == "rules/sim.blood" && slow.checks[0].offenders[0].line == 42
+
+    // Exceeding --max-allocs and --max-bytes reports offending sites ordered by count / bytes.
+    let sites: Vec<Allocation> = [
+        Allocation { file: "rules/sim.blood", line: 18, bytes: 256, count: 8, function: "sim.small_many" }
+        Allocation { file: "rules/sim.blood", line: 90, bytes: 4096, count: 2, function: "sim.big_few" }
+    ]
+    let leaky = evaluate_profile_budgets(
+        BudgetLimits { max_allocs: .Some(0), max_bytes: .Some(1024) }
+        .Some(50_000.0)
+        []
+        .Some(sites)
+    )
+    assert leaky.status == .Fail && leaky.checks.len() == 2
+    assert leaky.checks[0].metric == "allocs" && leaky.checks[0].actual_int == .Some(10)
+    assert leaky.checks[0].offenders[0].function == "sim.small_many" && leaky.checks[0].offenders[0].line == 18
+    assert leaky.checks[1].metric == "bytes" && leaky.checks[1].actual_int == .Some(4352)
+    assert leaky.checks[1].offenders[0].function == "sim.big_few" && leaky.checks[1].offenders[0].line == 90
+}
+
+test "evaluate_profile_budgets returns Unknown when allocations cannot be measured" {
+    let unknown = evaluate_profile_budgets(
+        BudgetLimits { max_us: .Some(500), max_allocs: .Some(0), max_bytes: .Some(0) }
+        .Some(50_000.0)
+        []
+        .None
+    )
+    assert unknown.status == .Unknown
+    assert unknown.checks[0].status == .Pass
+    assert unknown.checks[1].status == .Unknown && unknown.checks[2].status == .Unknown
+
+    // Fail takes precedence over Unknown when another metric already failed.
+    let fail_over_unknown = evaluate_profile_budgets(
+        BudgetLimits { max_us: .Some(10), max_allocs: .Some(0) }
+        .Some(50_000.0)
+        []
+        .None
+    )
+    assert fail_over_unknown.status == .Fail
+}
+
+@derive(std.Json)
+priv struct DecodedBudgetOffender {
+    function: str = ""
+    file: str = ""
+    line: u64 = 0
+    detail: str = ""
+}
+
+@derive(std.Json)
+priv struct DecodedBudgetCheck {
+    metric: str = ""
+    passed: Option<bool> = .None
+    limit: u64 = 0
+    actual: Option<f64> = .None
+    message: str = ""
+    offenders: Vec<DecodedBudgetOffender> = []
+}
+
+@derive(std.Json)
+priv struct DecodedBudgetReport {
+    verdict: str = ""
+    checks: Vec<DecodedBudgetCheck> = []
+}
+
+test "budget_report_json emits valid machine-readable verdict" {
+    let report = evaluate_profile_budgets(
+        BudgetLimits { max_us: .Some(25), max_allocs: .Some(0) }
+        .Some(50_000.0)
+        [BudgetOffender { function: "walk", file: "town_rules/walking.blood", line: 61, detail: "40 µs own (80%)" }]
+        .Some([Allocation { file: "town_rules/walking.blood", line: 63, bytes: 128, count: 1, function: "walk" }])
+    )
+    let raw = budget_report_json(report)
+    let parsed = std.json.decode<DecodedBudgetReport>(raw)?
+    assert parsed.verdict == "fail" && parsed.checks.len() == 2
+    assert parsed.checks[0].metric == "time_us" && parsed.checks[0].passed == .Some(false) && parsed.checks[0].limit == 25
+    assert parsed.checks[0].offenders.len() == 1 && parsed.checks[0].offenders[0].file == "town_rules/walking.blood"
+    assert parsed.checks[1].metric == "allocs" && parsed.checks[1].passed == .Some(false) && parsed.checks[1].actual == .Some(1.0)
+    assert parsed.checks[1].offenders.len() == 1 && parsed.checks[1].offenders[0].line == 63
+}
+
+test "AuthorCode.find_named resolves qualified and short function names" {
+    let code = AuthorCode.read("/ws", "function walk town_rules/walking.blood:55\nfunction Walk.person_at town_rules/walking.blood:98\n")
+    let found = code.find_named("town_rules.walk")
+    assert found is .Some(at) && at.file == "town_rules/walking.blood" && at.start == 55 && at.function == "walk"
+    let found_short = code.find_named("Walk.person_at")
+    assert found_short is .Some(at2) && at2.start == 98
+    assert code.find_named("missing_fn") is .None
+}
+
+test "GAME_USAGE documents profile budget gates" {
+    let help = usage_of("game")
+    assert help.contains("--max-us") && help.contains("--max-allocs") && help.contains("--max-bytes")
+}
