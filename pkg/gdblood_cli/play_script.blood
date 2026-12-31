@@ -24,7 +24,12 @@ pub struct PlayScript {
 }
 
 /// What a player does. Each of these has to do something, and an `expect` proves something about the last of them.
-pub const INPUT_VERBS: Vec<str> = ["press", "click", "drag", "wheel", "hover", "hold", "release", "key", "type", "action", "set"]
+pub const INPUT_VERBS: Vec<str> = ["press", "click", "click-world", "drag", "wheel", "hover", "hover-world", "hold", "release", "key", "type", "action", "set"]
+
+/// Built-in frame-time metrics exposed in `expect` expressions (exempt from pre-input `expected_after` / `doubt`).
+priv const PERF_METRICS: Vec<str> = ["max_frame_ms", "p95_frame_ms", "avg_frame_ms", "last_frame_ms", "frame_count", "step_max_frame_ms", "step_p95_frame_ms", "step_avg_frame_ms"]
+
+pub fn uses_perf_metric(command: str) -> bool { PERF_METRICS.any({ name => has_name(command, name) }) }
 
 pub fn ScriptLine.is_input(line: ScriptLine) -> bool { INPUT_VERBS.contains(line.verb) }
 
@@ -48,7 +53,7 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
         if line.verb == "start" || line.verb == "stop" || line.verb == "again" || line.verb == "run" || line.verb == "log" {
             fail Stopped { reason: "$path:$number: `${line.verb}` has no place in a session. Each file is one game, from its start to its end" }
         }
-        if line.verb == "expect" { checks += 1 }
+        if line.verb == "expect" || line.verb == "audit" { checks += 1 }
         if line.verb == "keep" && !is_name(kept_name(line.command)) { fail Stopped { reason: "$path:$number: write it as: keep before = $$Player.score" } }
         if has_pixel(line) && !line.is_anywhere {
             fail Stopped { reason: "$path:$number: a place in the window is another thing as soon as something moves. Name what is there (`look` lists the names), or end the line with `anywhere` if any spot will do" }
@@ -154,7 +159,7 @@ pub fn PlayScript.expected_after(script: PlayScript, at: u64) -> Vec<u64> {
         let line = script.lines[i]
         if line.is_input() { break }
         if line.verb == "keep" { kept.push(kept_name(line.command)) }
-        if line.verb == "expect" && !kept.any({ name => has_name(line.command, name) }) { found.push(i) }
+        if line.verb == "expect" && !uses_perf_metric(line.command) && !kept.any({ name => has_name(line.command, name) }) { found.push(i) }
     }
     found
 }
@@ -219,6 +224,7 @@ priv fn plural(word: str, count: u64) -> str { if count == 1 { word.clone() } el
 
 /// Why an `expect` that is true proves nothing, or "". `before` is what it was right before the last input, if it was asked.
 pub fn ScriptLine.doubt(line: ScriptLine, before: Option<bool>, input: str) -> str {
+    if uses_perf_metric(line.command) { return "" }
     if input == "" { return if line.is_still { "" } else { "no input came before it, so it only says how the game starts. If that is meant: `expect still ..`" } }
     let was = before ?? return ""
     let condition = line.command["expect ".len()..line.command.len()].trim()

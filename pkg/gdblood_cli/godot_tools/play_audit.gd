@@ -82,6 +82,7 @@ func audit(rest: String) -> void:
 	var run_errors := false
 	var max_nodes := DEFAULT_MAX_NODES
 	var fail_on := ""
+	var ignored_kinds := {}
 	var node_parts: PackedStringArray = []
 	var tokens := _split_audit_tokens(rest)
 	var i := 0
@@ -103,10 +104,16 @@ func audit(rest: String) -> void:
 			max_nodes = int(tokens[i + 1])
 			i += 2
 		elif tok == "--fail-on":
-			if i + 1 >= tokens.size() or not (tokens[i + 1] in ["error", "warning"]):
-				play.reply.error = "`audit --fail-on` expects `error` or `warning`"
+			if i + 1 >= tokens.size() or not (tokens[i + 1] in ["error", "warning", "none"]):
+				play.reply.error = "`audit --fail-on` expects `error`, `warning`, or `none`"
 				return
 			fail_on = tokens[i + 1]
+			i += 2
+		elif tok == "--ignore":
+			if i + 1 >= tokens.size() or tokens[i + 1].strip_edges().is_empty():
+				play.reply.error = "`audit --ignore` needs a finding kind (e.g. `missing_material`)"
+				return
+			_add_ignored_kinds(ignored_kinds, tokens[i + 1])
 			i += 2
 		elif tok.begins_with("--"):
 			play.reply.error = "`audit` has no option `%s`" % tok
@@ -114,6 +121,10 @@ func audit(rest: String) -> void:
 		else:
 			node_parts.append(tok)
 			i += 1
+
+	# Inside `.play` runs (`play run`), bare `audit` defaults to `--fail-on error` so a 1-line `audit` acts as a real check.
+	if fail_on.is_empty() and play.proofs and play.proofs.is_asked:
+		fail_on = "error"
 
 	if not run_ui and not run_scene and not run_errors:
 		run_ui = true
@@ -135,7 +146,7 @@ func audit(rest: String) -> void:
 
 	if run_ui:
 		sections.append("ui")
-		var ui_res := _collect_ui_audit(top)
+		var ui_res := _collect_ui_audit(top, ignored_kinds)
 		result["ui"] = ui_res
 		visible_modals = ui_res["visible_modals"]
 		for f in ui_res["findings"]:
@@ -146,7 +157,7 @@ func audit(rest: String) -> void:
 
 	if run_scene:
 		sections.append("scene")
-		var scene_res := _collect_scene_audit(top, max_nodes)
+		var scene_res := _collect_scene_audit(top, max_nodes, ignored_kinds)
 		result["scene"] = scene_res
 		for f in scene_res["findings"]:
 			var tagged: Dictionary = f.duplicate()
@@ -156,7 +167,7 @@ func audit(rest: String) -> void:
 
 	if run_errors:
 		sections.append("errors")
-		var err_res := _collect_error_audit()
+		var err_res := _collect_error_audit(ignored_kinds)
 		result["errors"] = err_res
 		for f in err_res["findings"]:
 			combined_findings.append(f)
@@ -171,6 +182,8 @@ func audit(rest: String) -> void:
 	result["counts"] = summary
 	result["findings"] = combined_findings
 	result["visible_modals"] = visible_modals
+	if not ignored_kinds.is_empty():
+		result["ignored_kinds"] = ignored_kinds.keys()
 
 	var formatted := _format_audit_text("audit", summary, combined_findings, ", ".join(scope_parts))
 	play.reply.value = result
@@ -182,13 +195,29 @@ func audit(rest: String) -> void:
 
 
 func ui_audit(rest: String) -> void:
+	var ignored_kinds := {}
+	var node_parts: PackedStringArray = []
+	var tokens := _split_audit_tokens(rest)
+	var i := 0
+	while i < tokens.size():
+		if tokens[i] == "--ignore":
+			if i + 1 >= tokens.size() or tokens[i + 1].strip_edges().is_empty():
+				play.reply.error = "`ui-audit --ignore` needs a finding kind"
+				return
+			_add_ignored_kinds(ignored_kinds, tokens[i + 1])
+			i += 2
+		elif tokens[i].begins_with("--"):
+			play.reply.error = "`ui-audit` has no option `%s`" % tokens[i]
+			return
+		else:
+			node_parts.append(tokens[i])
+			i += 1
 	var top: Node = play.root
-	var trimmed := rest.strip_edges()
-	if not trimmed.is_empty():
-		top = play.find(trimmed)
+	if not node_parts.is_empty():
+		top = play.find(" ".join(node_parts))
 		if top == null:
 			return
-	var result := _collect_ui_audit(top)
+	var result := _collect_ui_audit(top, ignored_kinds)
 	var scope := "checked %d visible controls" % int(result["checked_controls"])
 	var modals: Array = result["visible_modals"]
 	if not modals.is_empty():
@@ -197,14 +226,63 @@ func ui_audit(rest: String) -> void:
 	play.reply.text = _format_audit_text("ui-audit", result["counts"], result["findings"], scope)
 
 
-func _collect_ui_audit(top: Node) -> Dictionary:
+func _add_ignored_kinds(target: Dictionary, raw: String) -> void:
+	for part in raw.split(",", false):
+		var k := part.strip_edges()
+		if not k.is_empty():
+			target[k] = true
+
+
+func _is_kind_ignored(ignored_kinds: Dictionary, kind: String) -> bool:
+	return ignored_kinds.has(kind) or ignored_kinds.has("*") or ignored_kinds.has("all")
+
+
+func _is_node_ignored(node: Node, kind: String) -> bool:
+	var cur: Node = node
+	while cur != null:
+		if cur.has_meta("gdblood_audit_ignore"):
+			var meta: Variant = cur.get_meta("gdblood_audit_ignore")
+			if meta is bool:
+				if meta:
+					return true
+			elif meta is String or meta is StringName:
+				for part in str(meta).split(",", false):
+					var p := part.strip_edges()
+					if p == "*" or p == "all" or p == kind:
+						return true
+			elif meta is Array or meta is PackedStringArray:
+				for item in meta:
+					var p := str(item).strip_edges()
+					if p == "*" or p == "all" or p == kind:
+						return true
+		if cur == play.root:
+			break
+		cur = cur.get_parent()
+	return false
+
+
+func _is_active_subviewport(sv: SubViewport) -> bool:
+	if sv.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		return false
+	if sv.size.x <= 0 or sv.size.y <= 0:
+		return false
+	var p := sv.get_parent()
+	if p is CanvasItem and not (p as CanvasItem).is_visible_in_tree():
+		return false
+	if p is Node3D and not (p as Node3D).is_visible_in_tree():
+		return false
+	return true
+
+
+func _collect_ui_audit(top: Node, ignored_kinds := {}) -> Dictionary:
 	var entries: Array[Dictionary] = []
 	var visible_modals: Array[Dictionary] = []
 	var seen_modals := {}
-	_walk_ui_tree(top, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+	_walk_ui_tree(top, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
 
 	var findings: Array[Dictionary] = []
 	var interactive: Array[Dictionary] = []
+	var stoppers: Array[Dictionary] = []
 	var interactive_total := 0
 	var checked := 0
 
@@ -216,6 +294,8 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 		checked += 1
 		var path: String = play.short_path(ctrl)
 		var vp: Viewport = ctrl.get_viewport()
+		var vp_id := vp.get_instance_id() if vp != null else 0
+		var cl_id := _canvas_layer_id(ctrl)
 		var vp_rect: Rect2 = vp.get_visible_rect() if vp != null else play.root.get_visible_rect()
 		var rect: Rect2 = entry["rect"]
 		var vis_rect: Rect2 = entry["vis_rect"]
@@ -225,10 +305,20 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 		var own_alpha: float = entry["own_alpha"]
 		var in_scroll := _has_scroll_ancestor(ctrl)
 
-		# 1a. Zero-size visible controls (ignore when clipped outside ancestor clip rect or own-faded).
+		if not is_clipped_out and ctrl.mouse_filter == Control.MOUSE_FILTER_STOP and vis_rect.has_area() and not (ctrl is BaseButton or ctrl is LineEdit or ctrl is TextEdit):
+			stoppers.append({
+				"node": ctrl,
+				"vis_rect": vis_rect,
+				"viewport_id": vp_id,
+				"canvas_layer_id": cl_id,
+				"order": int(entry["order"]),
+				"abs_z": int(entry["abs_z"]),
+			})
+
+		# 1a. Zero-size visible controls (ignore when clipped outside ancestor clip rect, own-faded, or empty text/texture/panel container).
 		if ctrl.size.x <= 0.0 or ctrl.size.y <= 0.0:
 			var point_clipped := has_clip and (clip_rect.size.x <= 0.0 or clip_rect.size.y <= 0.0 or not clip_rect.has_point(rect.position))
-			if not point_clipped and own_alpha > 0.01 and _should_flag_zero_size(ctrl):
+			if not point_clipped and own_alpha > 0.01 and _should_flag_zero_size(ctrl) and not _is_kind_ignored(ignored_kinds, "zero_size") and not _is_node_ignored(ctrl, "zero_size"):
 				findings.append({
 					"kind": "zero_size",
 					"severity": "error",
@@ -239,7 +329,7 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 				})
 		elif not is_clipped_out:
 			# 1b. Outside viewport bounds (skip items scrolled inside a ScrollContainer; use clipped visible rect).
-			if not in_scroll and not _is_hidden_window_child(ctrl):
+			if not in_scroll and not _is_hidden_window_child(ctrl) and not _is_kind_ignored(ignored_kinds, "outside_viewport") and not _is_node_ignored(ctrl, "outside_viewport"):
 				var outside := _viewport_overflow(vis_rect, vp_rect)
 				if not outside.is_empty():
 					findings.append({
@@ -255,13 +345,13 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 					})
 
 			# 1c. Text clipped or overflowing Label / Button / RichTextLabel rect.
-			if own_alpha > 0.01:
+			if own_alpha > 0.01 and not _is_kind_ignored(ignored_kinds, "text_clipped") and not _is_node_ignored(ctrl, "text_clipped"):
 				var clip := _check_text_clipped(ctrl, path)
 				if not clip.is_empty():
 					findings.append(clip)
 
 			# 1d. Visible TextureRect with null texture and size > 4x4 inside current clip rect.
-			if own_alpha > 0.01 and ctrl is TextureRect and (ctrl as TextureRect).texture == null:
+			if own_alpha > 0.01 and ctrl is TextureRect and (ctrl as TextureRect).texture == null and not _is_kind_ignored(ignored_kinds, "empty_textures") and not _is_node_ignored(ctrl, "empty_textures"):
 				if ctrl.size.x > 4.0 and ctrl.size.y > 4.0 and vis_rect.size.x > 4.0 and vis_rect.size.y > 4.0:
 					findings.append({
 						"kind": "empty_textures",
@@ -281,34 +371,46 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 						"node": ctrl,
 						"path": path,
 						"rect": vis_rect,
-						"viewport_id": vp.get_instance_id() if vp != null else 0,
-						"canvas_layer_id": _canvas_layer_id(ctrl),
+						"viewport_id": vp_id,
+						"canvas_layer_id": cl_id,
+						"order": int(entry["order"]),
+						"abs_z": int(entry["abs_z"]),
 					})
 
 		# 1e. Broken or invalid focus neighbors (skip clipped-out scrolled items).
-		if not is_clipped_out and ctrl.focus_mode != Control.FOCUS_NONE:
+		if not is_clipped_out and ctrl.focus_mode != Control.FOCUS_NONE and not _is_kind_ignored(ignored_kinds, "broken_focus_neighbor") and not _is_node_ignored(ctrl, "broken_focus_neighbor"):
 			_check_focus_neighbors(ctrl, path, findings)
 
-	# 1f. Overlapping clickable BaseButtons / LineEdits.
-	for i in range(interactive.size()):
-		play.watch.beat += 1
-		var a: Dictionary = interactive[i]
-		var na: Control = a["node"]
-		var ra: Rect2 = a["rect"]
-		for j in range(i + 1, interactive.size()):
-			var b: Dictionary = interactive[j]
-			if a["viewport_id"] != b["viewport_id"] or a["canvas_layer_id"] != b["canvas_layer_id"]:
+	# 1f. Overlapping clickable BaseButtons / LineEdits (>2px on both axes AND >=5% of smaller control; skip overlay-covered HUD).
+	if not _is_kind_ignored(ignored_kinds, "overlapping_interactive"):
+		for i in range(interactive.size()):
+			play.watch.beat += 1
+			var a: Dictionary = interactive[i]
+			var na: Control = a["node"]
+			var ra: Rect2 = a["rect"]
+			if _is_node_ignored(na, "overlapping_interactive"):
 				continue
-			var nb: Control = b["node"]
-			if na.is_ancestor_of(nb) or nb.is_ancestor_of(na):
-				continue
-			var rb: Rect2 = b["rect"]
-			if not ra.intersects(rb):
-				continue
-			var inter := ra.intersection(rb)
-			if inter.size.x > 1.0 and inter.size.y > 1.0:
+			for j in range(i + 1, interactive.size()):
+				var b: Dictionary = interactive[j]
+				if a["viewport_id"] != b["viewport_id"] or a["canvas_layer_id"] != b["canvas_layer_id"]:
+					continue
+				var nb: Control = b["node"]
+				if _is_node_ignored(nb, "overlapping_interactive"):
+					continue
+				if na.is_ancestor_of(nb) or nb.is_ancestor_of(na):
+					continue
+				var rb: Rect2 = b["rect"]
+				if not ra.intersects(rb):
+					continue
+				var inter := ra.intersection(rb)
+				if inter.size.x <= 2.0 or inter.size.y <= 2.0:
+					continue
 				var min_area := minf(ra.get_area(), rb.get_area())
 				var pct := snappedf((inter.get_area() / min_area) * 100.0, 0.1) if min_area > 0.0 else 100.0
+				if pct < 5.0:
+					continue
+				if _is_overlay_separated(a, b, inter, stoppers):
+					continue
 				findings.append({
 					"kind": "overlapping_interactive",
 					"severity": "error",
@@ -335,7 +437,40 @@ func _collect_ui_audit(top: Node) -> Dictionary:
 	}
 
 
-func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: float, entries: Array[Dictionary], visible_modals: Array[Dictionary], seen_modals: Dictionary) -> void:
+func _is_overlay_separated(a: Dictionary, b: Dictionary, inter: Rect2, stoppers: Array[Dictionary]) -> bool:
+	var a_in_front: bool = int(a["abs_z"]) > int(b["abs_z"]) or (int(a["abs_z"]) == int(b["abs_z"]) and int(a["order"]) > int(b["order"]))
+	var front: Dictionary = a if a_in_front else b
+	var back: Dictionary = b if a_in_front else a
+	var back_node: Control = back["node"]
+	var front_node: Control = front["node"]
+	var back_z := int(back["abs_z"])
+	var back_order := int(back["order"])
+	var front_z := int(front["abs_z"])
+	var front_order := int(front["order"])
+	var vp_id := int(back["viewport_id"])
+	var cl_id := int(back["canvas_layer_id"])
+	var need_area := inter.get_area() * 0.9
+	for s in stoppers:
+		if int(s["viewport_id"]) != vp_id or int(s["canvas_layer_id"]) != cl_id:
+			continue
+		var sn: Control = s["node"]
+		if sn == back_node or sn == front_node or sn.is_ancestor_of(back_node):
+			continue
+		var sz := int(s["abs_z"])
+		var sorder := int(s["order"])
+		var after_back: bool = sz > back_z or (sz == back_z and sorder > back_order)
+		if not after_back:
+			continue
+		var before_or_holds_front: bool = sn.is_ancestor_of(front_node) or sz < front_z or (sz == front_z and sorder < front_order)
+		if not before_or_holds_front:
+			continue
+		var sr: Rect2 = s["vis_rect"]
+		if sr.intersects(inter) and sr.intersection(inter).get_area() >= need_area:
+			return true
+	return false
+
+
+func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: float, eff_z: int, entries: Array[Dictionary], visible_modals: Array[Dictionary], seen_modals: Dictionary) -> void:
 	if node == null or node.name == "_GdBloodPlayOverlay":
 		return
 	if node is Window and node != play.root:
@@ -352,17 +487,19 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 				"rect": _rect_arr(Rect2(Vector2(win.position), Vector2(win.size))),
 			})
 		for child in win.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
 		return
 	if node is CanvasLayer:
 		if not (node as CanvasLayer).visible:
 			return
 		for child in node.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
 		return
 	if node is SubViewport:
+		if not _is_active_subviewport(node as SubViewport):
+			return
 		for child in node.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
 		return
 	if node is CanvasItem:
 		var ci := node as CanvasItem
@@ -372,6 +509,7 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 		if child_alpha <= 0.01:
 			return
 		var own_alpha: float = child_alpha * ci.self_modulate.a
+		var my_z: int = (eff_z + ci.z_index) if ci.z_as_relative and not ci.top_level else ci.z_index
 		var cur_has_clip := false if ci.top_level else has_clip
 		var cur_clip := Rect2() if ci.top_level else clip_rect
 		var next_has_clip := cur_has_clip
@@ -397,6 +535,8 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 				"clip_rect": cur_clip,
 				"is_clipped_out": is_clipped_out,
 				"own_alpha": own_alpha,
+				"order": entries.size(),
+				"abs_z": my_z,
 			})
 			if ctrl.clip_contents or ctrl is ScrollContainer:
 				next_has_clip = true
@@ -405,13 +545,13 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 				else:
 					next_clip = rect
 		for child in node.get_children():
-			_walk_ui_tree(child, next_has_clip, next_clip, child_alpha, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, next_has_clip, next_clip, child_alpha, my_z, entries, visible_modals, seen_modals)
 		return
 	for child in node.get_children():
-		_walk_ui_tree(child, has_clip, clip_rect, eff_alpha, entries, visible_modals, seen_modals)
+		_walk_ui_tree(child, has_clip, clip_rect, eff_alpha, eff_z, entries, visible_modals, seen_modals)
 
 
-func _collect_error_audit() -> Dictionary:
+func _collect_error_audit(ignored_kinds := {}) -> Dictionary:
 	var findings: Array[Dictionary] = []
 	var snapshot: Array[Dictionary] = []
 	play.lock.lock()
@@ -421,9 +561,12 @@ func _collect_error_audit() -> Dictionary:
 	for e in snapshot:
 		var kind_str := str(e.get("kind", "error"))
 		var is_err := kind_str in ["error", "script"]
+		var finding_kind := "runtime_error" if is_err else "runtime_warning"
+		if _is_kind_ignored(ignored_kinds, finding_kind):
+			continue
 		findings.append({
 			"section": "errors",
-			"kind": "runtime_error" if is_err else "runtime_warning",
+			"kind": finding_kind,
 			"severity": "error" if is_err else "warning",
 			"file": str(e.get("file", "")),
 			"line": int(e.get("line", 0)),
@@ -441,10 +584,24 @@ func _collect_error_audit() -> Dictionary:
 
 
 func _should_flag_zero_size(ctrl: Control) -> bool:
-	# Flag any interactive or visual control with zero width/height; ignore pure empty layout spacers.
-	if ctrl is BaseButton or ctrl is LineEdit or ctrl is TextEdit or ctrl is Label or ctrl is RichTextLabel:
+	# Empty Labels, RichTextLabels, TextureRects without textures, and empty PanelContainers naturally collapse to 0px.
+	if ctrl is Label:
+		return not (ctrl as Label).text.strip_edges().is_empty()
+	if ctrl is RichTextLabel:
+		return not (ctrl as RichTextLabel).get_parsed_text().strip_edges().is_empty()
+	if ctrl is TextureRect:
+		return (ctrl as TextureRect).texture != null
+	if ctrl is PanelContainer:
+		for ch in ctrl.get_children():
+			if ch is Control and ch.visible:
+				if ch.size.x > 0.0 and ch.size.y > 0.0:
+					return true
+				if _should_flag_zero_size(ch):
+					return true
+		return false
+	if ctrl is BaseButton or ctrl is LineEdit or ctrl is TextEdit:
 		return true
-	if ctrl is ColorRect or ctrl is Panel or ctrl is PanelContainer or ctrl is TextureRect or ctrl is ProgressBar or ctrl is Slider or ctrl is TabBar or ctrl is ItemList or ctrl is Tree:
+	if ctrl is ColorRect or ctrl is Panel or ctrl is ProgressBar or ctrl is Slider or ctrl is TabBar or ctrl is ItemList or ctrl is Tree:
 		return true
 	return false
 
@@ -530,13 +687,17 @@ func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 			return {}
 		var clipped := false
 		var need := Vector2.ZERO
+		var trims_overrun: bool = lbl.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
 		if lbl.autowrap_mode == TextServer.AUTOWRAP_OFF:
 			need = font.get_multiline_string_size(text, lbl.horizontal_alignment, -1, font_size)
-			if need.x > lbl.size.x + 2.0 or need.y > lbl.size.y + 2.0:
+			if trims_overrun:
+				if need.y > lbl.size.y + 2.0:
+					clipped = true
+			elif need.x > lbl.size.x + 2.0 or need.y > lbl.size.y + 2.0:
 				clipped = true
 		else:
 			need = font.get_multiline_string_size(text, lbl.horizontal_alignment, lbl.size.x, font_size)
-			if lbl.get_visible_line_count() < lbl.get_line_count() or need.y > lbl.size.y + 2.0:
+			if not trims_overrun and (lbl.get_visible_line_count() < lbl.get_line_count() or need.y > lbl.size.y + 2.0):
 				clipped = true
 		if clipped:
 			return {
@@ -567,7 +728,9 @@ func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 			icon_w = float(ctrl.icon.get_width()) + float(ctrl.get_theme_constant("h_separation"))
 		var text_sz := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1 if ctrl.autowrap_mode == TextServer.AUTOWRAP_OFF else maxf(1.0, ctrl.size.x - pad.x - icon_w), font_size)
 		var need := Vector2(text_sz.x + pad.x + icon_w, text_sz.y + pad.y)
-		if need.x > ctrl.size.x + 2.0 or need.y > ctrl.size.y + 2.0:
+		var trims_overrun: bool = ctrl.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
+		var clipped_btn := (need.y > ctrl.size.y + 2.0) if trims_overrun else (need.x > ctrl.size.x + 2.0 or need.y > ctrl.size.y + 2.0)
+		if clipped_btn:
 			return {
 				"kind": "text_clipped",
 				"severity": "warning",
@@ -661,6 +824,7 @@ func _check_focus_neighbors(ctrl: Control, path: String, findings: Array[Diction
 
 func scene_audit(rest: String) -> void:
 	var max_nodes := DEFAULT_MAX_NODES
+	var ignored_kinds := {}
 	var top: Node = play.root
 	var node_parts: PackedStringArray = []
 	var tokens := _split_audit_tokens(rest)
@@ -671,6 +835,12 @@ func scene_audit(rest: String) -> void:
 				play.reply.error = "`scene-audit --max-nodes` needs a positive integer"
 				return
 			max_nodes = int(tokens[i + 1])
+			i += 2
+		elif tokens[i] == "--ignore":
+			if i + 1 >= tokens.size() or tokens[i + 1].strip_edges().is_empty():
+				play.reply.error = "`scene-audit --ignore` needs a finding kind"
+				return
+			_add_ignored_kinds(ignored_kinds, tokens[i + 1])
 			i += 2
 		elif tokens[i].begins_with("--"):
 			play.reply.error = "`scene-audit` has no option `%s`" % tokens[i]
@@ -683,7 +853,7 @@ func scene_audit(rest: String) -> void:
 		top = play.find(target_path)
 		if top == null:
 			return
-	var result := _collect_scene_audit(top, max_nodes)
+	var result := _collect_scene_audit(top, max_nodes, ignored_kinds)
 	play.reply.value = result
 	play.reply.text = _format_audit_text(
 		"scene-audit",
@@ -693,7 +863,7 @@ func scene_audit(rest: String) -> void:
 	)
 
 
-func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
+func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}) -> Dictionary:
 	var findings: Array[Dictionary] = []
 	var meshes: Array[Dictionary] = []
 	var total_nodes := 0
@@ -704,6 +874,10 @@ func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
 	var queue: Array[Node] = [top]
 	while not queue.is_empty():
 		var node: Node = queue.pop_back()
+		if node == null or node.name == "_GdBloodPlayOverlay":
+			continue
+		if node is SubViewport and not _is_active_subviewport(node as SubViewport):
+			continue
 		total_nodes += 1
 		if total_nodes % 128 == 0:
 			play.watch.beat += 1
@@ -713,17 +887,20 @@ func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
 		if node is Node3D:
 			count_3d += 1
 			var path: String = play.short_path(node)
-			var xf_bad := _check_transform_3d(node, path, findings)
+			var check_xf := not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform")
+			var xf_bad := _check_transform_3d(node, path, findings) if check_xf else false
 			if node is MeshInstance3D and node.is_visible_in_tree():
 				if node.mesh == null:
-					findings.append({
-						"kind": "missing_mesh",
-						"severity": "error",
-						"node": path,
-						"message": "%s (MeshInstance3D) is visible with no mesh assigned" % path,
-					})
+					if not _is_kind_ignored(ignored_kinds, "missing_mesh") and not _is_node_ignored(node, "missing_mesh"):
+						findings.append({
+							"kind": "missing_mesh",
+							"severity": "warning",
+							"node": path,
+							"message": "%s (MeshInstance3D) is visible with no mesh assigned" % path,
+						})
 				else:
-					_check_mesh_materials(node, path, findings)
+					if not _is_kind_ignored(ignored_kinds, "missing_material") and not _is_node_ignored(node, "missing_material"):
+						_check_mesh_materials(node, path, findings)
 					if not xf_bad and meshes.size() < MAX_ZFIGHT_MESHES:
 						var local_aabb: AABB = node.get_aabb()
 						if _aabb_is_finite(local_aabb):
@@ -737,30 +914,38 @@ func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
 		elif node is Node2D:
 			count_2d += 1
 			var path: String = play.short_path(node)
-			_check_transform_2d(node, path, findings)
+			if not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform"):
+				_check_transform_2d(node, path, findings)
 
 		var children := node.get_children()
 		for ci in range(children.size() - 1, -1, -1):
 			queue.append(children[ci])
 
 	# 2c. Coplanar AABB z-fighting candidates.
-	for a_idx in range(meshes.size()):
-		play.watch.beat += 1
-		var a: Dictionary = meshes[a_idx]
-		var ba: AABB = a["aabb"]
-		for b_idx in range(a_idx + 1, meshes.size()):
-			var b: Dictionary = meshes[b_idx]
-			var bb: AABB = b["aabb"]
-			var axis := _zfighting_axis(ba, bb)
-			if not axis.is_empty():
-				findings.append({
-					"kind": "z_fighting_candidate",
-					"severity": "warning",
-					"node": a["path"],
-					"other": b["path"],
-					"axis": axis,
-					"message": "%s and %s have coplanar overlapping AABBs on %s axis (z-fighting candidate)" % [a["path"], b["path"], axis],
-				})
+	if not _is_kind_ignored(ignored_kinds, "z_fighting_candidate"):
+		for a_idx in range(meshes.size()):
+			play.watch.beat += 1
+			var a: Dictionary = meshes[a_idx]
+			var na: Node = a["node"]
+			if _is_node_ignored(na, "z_fighting_candidate"):
+				continue
+			var ba: AABB = a["aabb"]
+			for b_idx in range(a_idx + 1, meshes.size()):
+				var b: Dictionary = meshes[b_idx]
+				var nb: Node = b["node"]
+				if _is_node_ignored(nb, "z_fighting_candidate"):
+					continue
+				var bb: AABB = b["aabb"]
+				var axis := _zfighting_axis(ba, bb)
+				if not axis.is_empty():
+					findings.append({
+						"kind": "z_fighting_candidate",
+						"severity": "warning",
+						"node": a["path"],
+						"other": b["path"],
+						"axis": axis,
+						"message": "%s and %s have coplanar overlapping AABBs on %s axis (z-fighting candidate)" % [a["path"], b["path"], axis],
+					})
 
 	# 2d. All-black / uniform viewport frame check (skipped in --headless).
 	var viewport_status := "skipped_headless"
@@ -775,16 +960,18 @@ func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
 			var uniform := _check_uniform_image(img)
 			viewport_status = uniform["status"]
 			if uniform["is_uniform"]:
-				findings.append({
-					"kind": "blank_viewport" if uniform["is_black"] else "uniform_viewport",
-					"severity": "error" if uniform["is_black"] else "warning",
-					"node": "root",
-					"color": uniform["hex"],
-					"message": "viewport frame is all black (#%s)" % uniform["hex"] if uniform["is_black"] else "viewport frame is a uniform solid color (#%s)" % uniform["hex"],
-				})
+				var vp_kind := "blank_viewport" if uniform["is_black"] else "uniform_viewport"
+				if not _is_kind_ignored(ignored_kinds, vp_kind) and not _is_node_ignored(top, vp_kind):
+					findings.append({
+						"kind": vp_kind,
+						"severity": "error" if uniform["is_black"] else "warning",
+						"node": "root",
+						"color": uniform["hex"],
+						"message": "viewport frame is all black (#%s)" % uniform["hex"] if uniform["is_black"] else "viewport frame is a uniform solid color (#%s)" % uniform["hex"],
+					})
 
 	# 2e. Runaway node count check.
-	if total_nodes > max_nodes:
+	if total_nodes > max_nodes and not _is_kind_ignored(ignored_kinds, "runaway_node_count") and not _is_node_ignored(top, "runaway_node_count"):
 		var top_classes := _top_class_counts(class_counts, 3)
 		findings.append({
 			"kind": "runaway_node_count",
@@ -946,6 +1133,12 @@ func _zfighting_axis(a: AABB, b: AABB) -> String:
 			if absf(ca - cb) < ZFIGHT_EPS:
 				return axis_names[k]
 		elif overlaps[k] > 0.001:
+			# Suppress enclosing room / container meshes whose floor/wall plane touches an interior prop's AABB.
+			if not thin_a and not thin_b:
+				var a_encloses_b := a.grow(ZFIGHT_EPS).encloses(b)
+				var b_encloses_a := b.grow(ZFIGHT_EPS).encloses(a)
+				if (a_encloses_b and a.get_volume() > b.get_volume() * 1.5) or (b_encloses_a and b.get_volume() > a.get_volume() * 1.5):
+					continue
 			if absf(a_min[k] - b_min[k]) < ZFIGHT_EPS or absf(a_max[k] - b_max[k]) < ZFIGHT_EPS:
 				return axis_names[k]
 	return ""

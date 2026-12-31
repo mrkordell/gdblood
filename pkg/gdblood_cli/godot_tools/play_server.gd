@@ -37,6 +37,7 @@ var audit: RefCounted
 var dvr: RefCounted
 var pins: RefCounted
 var turn: RefCounted
+var perf: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var recent_errors: Array[Dictionary] = []
@@ -116,6 +117,8 @@ func _initialize() -> void:
 	root.window_input.connect(pins.on_window_input)
 	turn = load(get_script().resource_path.get_base_dir().path_join("play_turn.gd")).new()
 	turn.play = self
+	perf = load(get_script().resource_path.get_base_dir().path_join("play_perf.gd")).new()
+	perf.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -164,6 +167,8 @@ func _initialize() -> void:
 	await frames(2)
 	if OS.get_environment("GDBLOOD_PLAY_QUIET") != "1" and OS.get_environment("GDBLOOD_PLAY_UI_ONLY") != "1":
 		dvr.init_baseline()
+	if perf:
+		perf.ready = true
 	is_busy = false
 
 
@@ -175,7 +180,9 @@ func frames(count: int) -> void:
 
 func _process(_delta: float) -> bool:
 	watch.beat += 1
-	work_us = Time.get_ticks_usec() - began_us
+	work_us = Time.get_ticks_usec() - began_us if began_us > 0 else 0
+	if began_us > 0 and perf:
+		perf.record_frame(frame, work_us)
 	# This comes before everything else in a frame, so what the last frame put off until its end is done by now.
 	if RenderingServer.frame_pre_draw.get_connections() or RenderingServer.frame_post_draw.get_connections():
 		draw()
@@ -301,9 +308,13 @@ func serve() -> bool:
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
 	var dvr_before := frame
+	if perf:
+		perf.begin_command(" ".join(ask.words))
 	proofs.begin(ask)
 	turn.begin_turn(ask)
 	await run(ask)
+	if perf:
+		perf.end_command(frame)
 	turn.end_turn(ask)
 	dvr.after_command(ask, dvr_before)
 	proofs.tell()
@@ -329,10 +340,14 @@ func run(ask: Dictionary) -> void:
 		"stop":
 			reply.stops = true
 			reply.text = player.let_go(player.kept.keys())
+			if perf:
+				reply.perf = perf.summary()
 		"step", "frames":
 			if rest and (not rest.is_valid_int() or int(rest) < 1):
 				reply.error = "`%s` takes a number of frames, and `%s` is none" % [words[0], rest]
 				return
+			if perf:
+				perf.begin_step()
 			await player.changes.pass_time(int(rest) if rest else 1)
 		"keep":
 			proofs.keep(rest)
@@ -343,6 +358,8 @@ func run(ask: Dictionary) -> void:
 		"load":
 			await proofs.load_save(rest)
 		"wait":
+			if perf:
+				perf.begin_step()
 			await wait_for(rest, count if count else 600)
 		"tree":
 			var opts := _parse_inspect_options(rest, "tree")
@@ -385,6 +402,8 @@ func run(ask: Dictionary) -> void:
 			await player.press(rest, count)
 		"hover":
 			await player.hover(rest, count)
+		"hover-world":
+			await player.hover_world(rest, count)
 		"look":
 			var opts := _parse_inspect_options(rest, "look")
 			if opts.has("error"):
@@ -407,6 +426,10 @@ func run(ask: Dictionary) -> void:
 			await places.tell(rest)
 		"click":
 			await player.click(rest, count)
+		"click-world":
+			await player.click_world(rest, count)
+		"camera":
+			await player.camera(rest)
 		"hold":
 			await player.hold(rest)
 		"release":
@@ -475,7 +498,10 @@ func wait_for(condition: String, most: int) -> void:
 # Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
 # while it is drawn, such as `TIME` in a shader.
 func draw() -> void:
+	var t0 := Time.get_ticks_usec()
 	RenderingServer.force_draw(false, float(frame - drawn) / Engine.physics_ticks_per_second)
+	if perf:
+		perf.record_draw(Time.get_ticks_usec() - t0)
 	drawn = frame
 
 
@@ -989,6 +1015,16 @@ func evaluate(text: String) -> Variant:
 	for name in proofs.names_in(code):
 		names.append(name)
 		values.append(proofs.kept[name])
+	if perf:
+		for name in perf.names_in(code):
+			if name in names:
+				continue
+			var guard_err: String = perf.guard_error(name)
+			if not guard_err.is_empty():
+				reply.error = guard_err
+				return null
+			names.append(name)
+			values.append(perf.metric_value(name))
 	# `Expression` knows Godot's functions, and none of its singletons.
 	for name in Engine.get_singleton_list():
 		if code.contains(name + "."):

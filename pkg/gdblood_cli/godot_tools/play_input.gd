@@ -76,9 +76,9 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 			event.relative = to_vp.basis_xform(event.relative)
 			event.screen_relative = event.relative
 		if counts:
-			play.proofs.around(outlet.push_input.bind(event, true), outlet, control_at(at, outlet))
+			play.proofs.around(_push_vp_input.bind(outlet, event, true), outlet, control_at(at, outlet))
 		else:
-			outlet.push_input(event, true)
+			_push_vp_input(outlet, event, true)
 		return
 	var to_window: Transform2D = play.root.get_final_transform()
 	event.position = to_window * at
@@ -92,10 +92,20 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 		give(event)
 
 
+func _push_vp_input(viewport: Viewport, event: InputEvent, in_local_coords := false) -> void:
+	var t0 := Time.get_ticks_usec()
+	viewport.push_input(event, in_local_coords)
+	if play.perf:
+		play.perf.add_input_work(Time.get_ticks_usec() - t0)
+
+
 func give(event: InputEvent) -> void:
 	is_injecting = true
+	var t0 := Time.get_ticks_usec()
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+	if play.perf:
+		play.perf.add_input_work(Time.get_ticks_usec() - t0)
 	is_injecting = false
 
 
@@ -279,7 +289,7 @@ func is_taken(verb: String, rest: String) -> bool:
 	match verb:
 		"press":
 			name = "left"
-		"click", "drag", "hold":
+		"click", "click-world", "drag", "hold":
 			if verb != "hold" or not keys_in(rest):
 				name = split_hands(rest)[1].get("button", "")
 		"key":
@@ -775,6 +785,7 @@ func place_in_world(node: Node) -> Dictionary:
 func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 	var name := name_of(node)
 	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var parts := world_parts()
 	var free: Array[Vector2] = []
 	var outside := {}
 	var covered := {}
@@ -792,11 +803,11 @@ func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 			if not window.has_point(at):
 				outside = {"at": at}
 				continue
-			var first := drawn_at(at)
+			var first := drawn_at(at, parts)
 			if first and (first == node or node.is_ancestor_of(first)):
 				free.append(at)
 			elif not covered:
-				covered = {"at": at, "world": ". But %s is not in front there: look at a `shot`%s" % [name, there_is(first)]}
+				covered = {"at": at, "occluder": first, "world": ". But %s is not in front there: look at a `shot`%s" % [name, there_is(first)]}
 	# The middle of what is in sight, as the first place may be a sliver at its edge.
 	var middle: Vector2 = free.reduce(func(sum, at): return sum + at, Vector2.ZERO) / maxi(free.size(), 1)
 	free.sort_custom(func(a, b): return a.distance_squared_to(middle) < b.distance_squared_to(middle))
@@ -809,7 +820,7 @@ func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 			return {"at": at, "world": ", where %s is in front, as at %d of %d places tried%s" % [name, free.size(), tried, "" if free.size() * 5 > tried else ". Little of it is in sight"]}
 		over = hit if not over else over
 	if free:
-		return {"at": free[0], "world": ". But %s lies over %s: hide it, or turn the camera" % [name_of(over), name]}
+		return {"at": free[0], "ui_blocker": over, "world": ". But %s lies over %s: hide it, or turn the camera" % [name_of(over), name]}
 	if covered or outside:
 		return covered if covered else outside
 	if drawn or camera.is_position_behind(node.global_position):
@@ -818,7 +829,7 @@ func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 	var body := body_at(at)
 	if body and (body == node or node.is_ancestor_of(body)):
 		return {"at": at, "world": ", where %s is in front" % name}
-	return {"at": at, "world": ". That is where %s lies, but it draws nothing%s" % [name, there_is(drawn_at(at))]}
+	return {"at": at, "world": ". That is where %s lies, but it draws nothing%s" % [name, there_is(drawn_at(at, parts))]}
 
 
 # Middles of some of its triangles, spread over the whole.
@@ -1334,7 +1345,7 @@ func choose(menu: PopupMenu, index: int) -> void:
 	var event := InputEventKey.new()
 	event.keycode = KEY_ENTER
 	event.pressed = true
-	play.proofs.around(holder.push_input.bind(event), holder, null)
+	play.proofs.around(_push_vp_input.bind(holder, event, false), holder, null)
 	await play.frames(1)
 	stop_listening(ear)
 	if "index_pressed" in ear.heard or "id_pressed" in ear.heard:
@@ -1779,3 +1790,477 @@ func hold_key(code: int, frames: int) -> void:
 	await play.frames(frames)
 	send_key(code, false)
 	await play.frames(1)
+
+
+# ---------------------------------------------------------------------------
+# 3D world clicking, hovering, and camera staging
+# ---------------------------------------------------------------------------
+
+func _fmt_vec3(v: Vector3) -> String:
+	return "%s,%s,%s" % [str(snappedf(v.x, 0.01)), str(snappedf(v.y, 0.01)), str(snappedf(v.z, 0.01))]
+
+
+func _parse_vec3(text: String) -> Variant:
+	var cleaned := text.strip_edges()
+	if cleaned.begins_with("(") and cleaned.ends_with(")"):
+		cleaned = cleaned.substr(1, cleaned.length() - 2)
+	var parts := cleaned.split(",")
+	if parts.size() != 3:
+		return null
+	var p0 := parts[0].strip_edges()
+	var p1 := parts[1].strip_edges()
+	var p2 := parts[2].strip_edges()
+	if not (p0.is_valid_float() and p1.is_valid_float() and p2.is_valid_float()):
+		return null
+	var v := Vector3(float(p0), float(p1), float(p2))
+	if is_nan(v.x) or is_inf(v.x) or is_nan(v.y) or is_inf(v.y) or is_nan(v.z) or is_inf(v.z):
+		return null
+	return v
+
+
+func _world_center_of(node: Node3D) -> Vector3:
+	for part in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+		if part is GeometryInstance3D and part.is_visible_in_tree() and mesh_of(part):
+			return part.global_transform * part.get_aabb().get_center()
+	return node.global_position
+
+
+# Resolves `<x,y,z | Node3D | @N | @place>` into a 3D world target dictionary without requiring on-screen visibility.
+func _resolve_world_target(text: String) -> Dictionary:
+	var wanted := unquoted(text.strip_edges())
+	if wanted.is_empty():
+		play.reply.error = "needs a 3D target: x,y,z, Node3D path/name, @N handle, or @place"
+		return {}
+	var parsed: Variant = _parse_vec3(wanted)
+	if parsed is Vector3:
+		var pt: Vector3 = parsed
+		return {"kind": "point", "point": pt, "label": "(%s)" % _fmt_vec3(pt), "cure_target": _fmt_vec3(pt), "node": null, "thing": null}
+	if play.handles and play.handles.is_handle(wanted):
+		var target: Node = play.node_for(wanted)
+		if target == null:
+			play.reply.error = play.handles.why_missing(wanted)
+			return {}
+		if not (target is Node3D):
+			play.reply.error = "%s (%s) is not a Node3D; use `click %s` for 2D/UI nodes" % [name_of(target), target.get_class(), wanted]
+			return {}
+		var n3 := target as Node3D
+		return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
+	if wanted.begins_with("@"):
+		var named_place: Dictionary = things.world_point_of(wanted)
+		if named_place.has("error"):
+			play.reply.error = str(named_place.error)
+			return {}
+		if named_place.has("point"):
+			var pt: Vector3 = named_place.point
+			return {"kind": "place", "point": pt, "label": str(named_place.label), "cure_target": _fmt_vec3(pt), "node": named_place.node, "thing": named_place.thing}
+		# Fall through to Node3D lookup for Godot auto-generated names like `@MeshInstance3D@42`.
+		var auto_node: Node = play.find(wanted)
+		if auto_node != null:
+			if not (auto_node is Node3D):
+				play.reply.error = "%s (%s) is not a Node3D; use `click` for 2D/UI nodes" % [name_of(auto_node), auto_node.get_class()]
+				return {}
+			var n3 := auto_node as Node3D
+			return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
+		play.reply.error = "no 3D @place or Node3D matches %s" % JSON.stringify(wanted)
+		return {}
+	var node: Node = play.find(wanted)
+	if node != null:
+		if node is Node3D:
+			var n3 := node as Node3D
+			return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
+		var place_hit: Dictionary = things.world_point_of(wanted)
+		if place_hit.has("point"):
+			var pt: Vector3 = place_hit.point
+			return {"kind": "place", "point": pt, "label": str(place_hit.label), "cure_target": _fmt_vec3(pt), "node": place_hit.node, "thing": place_hit.thing}
+		play.reply.error = "%s (%s) is not a Node3D; use `click` for 2D/UI nodes" % [name_of(node), node.get_class()]
+		return {}
+	var unknown_err: String = play.reply.error
+	play.reply.erase("error")
+	var by_place: Dictionary = things.world_point_of(wanted)
+	if by_place.has("error"):
+		play.reply.error = str(by_place.error)
+		return {}
+	if by_place.has("point"):
+		var pt: Vector3 = by_place.point
+		return {"kind": "place", "point": pt, "label": str(by_place.label), "cure_target": _fmt_vec3(pt), "node": by_place.node, "thing": by_place.thing}
+	play.reply.error = "%s (expected x,y,z, Node3D, @N, or @place)" % unknown_err
+	return {}
+
+
+func _set_world_error(kind: String, message: String, extra := {}) -> void:
+	play.reply.error = message
+	play.reply.error_kind = kind
+	var val := {"error": kind}
+	for k in extra:
+		val[k] = extra[k]
+	play.reply.value = val
+
+
+# Projects a 3D world target through the active Camera3D and checks behind_camera / off_screen / blocked.
+func _place_world_3d(text: String) -> Dictionary:
+	var camera: Camera3D = play.root.get_camera_3d()
+	if camera == null:
+		_set_world_error("no_camera", "no active Camera3D in the scene; cannot project 3D target %s" % JSON.stringify(text), {"target": text})
+		return {}
+	var target := _resolve_world_target(text)
+	if target.is_empty():
+		return {}
+	var exclusive := taker()
+	if exclusive != null and exclusive.visible:
+		var blk := node_diag(exclusive)
+		play.reply.blocker = blk
+		_set_world_error("blocked", "blocked: %s is open and takes all input; close it before clicking %s" % [name_of(exclusive), target.label], {"target": target.label, "blocker": blk})
+		return {}
+	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var point: Vector3 = target.point
+	var cure := "camera look-at %s" % str(target.cure_target)
+	if target.kind == "node":
+		var node: Node3D = target.node
+		if not node.is_visible_in_tree():
+			play.reply.error = "%s is hidden. If the game is still building it, `step 30` first" % name_of(node)
+			return {}
+		var parts := world_parts()
+		var free: Array[Vector2] = []
+		var outside := {}
+		var covered := {}
+		var drawn := false
+		var tried := 0
+		for part in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+			if not part is GeometryInstance3D or not part.is_visible_in_tree():
+				continue
+			drawn = true
+			for pt in points_of(part):
+				tried += 1
+				if camera.is_position_behind(pt):
+					continue
+				var at := camera.unproject_position(pt)
+				if not window.has_point(at):
+					outside = {"at": at}
+					continue
+				var first := drawn_at(at, parts)
+				if first and (first == node or node.is_ancestor_of(first)):
+					free.append(at)
+				elif not covered:
+					covered = {"at": at, "occluder": first}
+		if not free.is_empty():
+			var middle: Vector2 = free.reduce(func(sum, at): return sum + at, Vector2.ZERO) / free.size()
+			free.sort_custom(func(a, b): return a.distance_squared_to(middle) < b.distance_squared_to(middle))
+			var over: Control = null
+			for at in free:
+				move(at)
+				var hit := control_at(at, null)
+				if not things.stops(hit):
+					return {
+						"at": at,
+						"outlet": null,
+						"node": node,
+						"point": point,
+						"label": target.label,
+						"world": ", on %s at world (%s)" % [name_of(node), _fmt_vec3(point)],
+					}
+				over = hit if over == null else over
+			var target_info := node_diag(node)
+			var blk := node_diag(over)
+			play.reply.target = target_info
+			play.reply.blocker = blk
+			_set_world_error(
+				"blocked",
+				"blocked: %s at %d,%d is covered by UI %s (%s). Hide it or move the camera (`camera set <x,y,z> look-at %s`)" % [name_of(node), roundi(free[0].x), roundi(free[0].y), name_of(over), play.kind_of(over), str(target.cure_target)],
+				{"target": target_info, "blocker": blk, "world_point": play.plain(point), "screen": play.plain(free[0]), "cure": cure},
+			)
+			return {}
+		if not covered.is_empty():
+			var occ: Node = covered.get("occluder")
+			var target_info := node_diag(node)
+			var blk := node_diag(occ) if occ and is_instance_valid(occ) else {}
+			play.reply.target = target_info
+			if not blk.is_empty():
+				play.reply.blocker = blk
+			var occ_label := name_in_world(occ) if occ and is_instance_valid(occ) else "another 3D object"
+			_set_world_error(
+				"blocked",
+				"blocked: %s is occluded in 3D by %s at %d,%d. Move the camera to see it, e.g. `camera set <x,y,z> look-at %s`" % [name_of(node), occ_label, roundi(covered.at.x), roundi(covered.at.y), str(target.cure_target)],
+				{"target": target_info, "blocker": blk, "world_point": play.plain(point), "screen": play.plain(covered.at), "cure": "camera set <x,y,z> look-at %s" % str(target.cure_target)},
+			)
+			return {}
+		if not outside.is_empty():
+			var out_at: Vector2 = outside.at
+			_set_world_error(
+				"off_screen",
+				"%s is off-screen at %d,%d (viewport %dx%d). Aim first: `%s`" % [name_of(node), roundi(out_at.x), roundi(out_at.y), int(window.size.x), int(window.size.y), cure],
+				{"target": node_diag(node), "world_point": play.plain(point), "screen": play.plain(out_at), "viewport": play.plain(window.size), "cure": cure},
+			)
+			return {}
+		if drawn or camera.is_position_behind(point):
+			_set_world_error(
+				"behind_camera",
+				"%s is behind the camera. Aim first: `%s`" % [name_of(node), cure],
+				{"target": node_diag(node), "world_point": play.plain(point), "cure": cure},
+			)
+			return {}
+		# Node3D without visible GeometryInstance3D: project its world origin directly.
+		var origin_at := camera.unproject_position(point)
+		if not window.has_point(origin_at):
+			_set_world_error(
+				"off_screen",
+				"%s is off-screen at %d,%d (viewport %dx%d). Aim first: `%s`" % [name_of(node), roundi(origin_at.x), roundi(origin_at.y), int(window.size.x), int(window.size.y), cure],
+				{"target": node_diag(node), "world_point": play.plain(point), "screen": play.plain(origin_at), "viewport": play.plain(window.size), "cure": cure},
+			)
+			return {}
+		move(origin_at)
+		var origin_hit := control_at(origin_at, null)
+		if things.stops(origin_hit):
+			var target_info := node_diag(node)
+			var blk := node_diag(origin_hit)
+			play.reply.target = target_info
+			play.reply.blocker = blk
+			_set_world_error(
+				"blocked",
+				"blocked: %s at %d,%d is covered by UI %s (%s). Hide it or move the camera (`camera set <x,y,z> look-at %s`)" % [name_of(node), roundi(origin_at.x), roundi(origin_at.y), name_of(origin_hit), play.kind_of(origin_hit), str(target.cure_target)],
+				{"target": target_info, "blocker": blk, "world_point": play.plain(point), "screen": play.plain(origin_at), "cure": cure},
+			)
+			return {}
+		return {
+			"at": origin_at,
+			"outlet": null,
+			"node": node,
+			"point": point,
+			"label": target.label,
+			"world": ", on %s at world (%s)" % [name_of(node), _fmt_vec3(point)],
+		}
+	# Raw `x,y,z` point or `@place` Vector3.
+	if camera.is_position_behind(point):
+		_set_world_error(
+			"behind_camera",
+			"%s is behind the camera. Aim first: `%s`" % [target.label, cure],
+			{"target": target.label, "world_point": play.plain(point), "cure": cure},
+		)
+		return {}
+	var at := camera.unproject_position(point)
+	if not window.has_point(at):
+		_set_world_error(
+			"off_screen",
+			"%s projects off-screen to %d,%d (viewport %dx%d). Aim first: `%s`" % [target.label, roundi(at.x), roundi(at.y), int(window.size.x), int(window.size.y), cure],
+			{"target": target.label, "world_point": play.plain(point), "screen": play.plain(at), "viewport": play.plain(window.size), "cure": cure},
+		)
+		return {}
+	move(at)
+	var hit := control_at(at, null)
+	if things.stops(hit):
+		var blk := node_diag(hit)
+		play.reply.blocker = blk
+		_set_world_error(
+			"blocked",
+			"blocked: %s projects to %d,%d, covered by UI %s (%s). Hide it or move the camera (`camera set <x,y,z> look-at %s`)" % [target.label, roundi(at.x), roundi(at.y), name_of(hit), play.kind_of(hit), str(target.cure_target)],
+			{"target": target.label, "blocker": blk, "world_point": play.plain(point), "screen": play.plain(at), "cure": cure},
+		)
+		return {}
+	var place := {
+		"at": at,
+		"outlet": null,
+		"node": target.node,
+		"point": point,
+		"label": target.label,
+		"world": ", at world (%s)" % _fmt_vec3(point),
+	}
+	if target.thing != null and target.node != null and target.node.has_method("_play_pointed"):
+		place.thing = target.thing
+	return place
+
+
+# `click-world <x,y,z | Node3D | @N | @place> [right|middle] [shift|ctrl|alt|meta]`
+func click_world(what: String, frames: int) -> void:
+	var split := split_hands(what)
+	if str(split[0]).strip_edges().is_empty():
+		play.reply.error = "write it as: click-world <x,y,z | Node3D | @N | @place> [right|middle] [shift|ctrl|alt|meta]"
+		return
+	var place := _place_world_3d(split[0])
+	if place.is_empty():
+		return
+	await with_changes(holding.bind(split[1].keys, _click_world_at.bind(place, split[1], frames)))
+
+
+func _click_world_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
+	await click_at(place, hands, frames)
+	if not play.reply.has("error"):
+		var val := {
+			"world_point": play.plain(place.point),
+			"screen": play.plain(place.at),
+			"target": place.label,
+		}
+		if place.node is Node3D and is_instance_valid(place.node):
+			val["node"] = play.short_path(place.node)
+		play.reply.value = val
+
+
+# `hover-world <x,y,z | Node3D | @N | @place>`
+func hover_world(what: String, frames: int) -> void:
+	is_hovering = true
+	await with_changes(_hover_world_at.bind(unquoted(what), frames))
+	is_hovering = false
+
+
+func _hover_world_at(what: String, frames: int) -> void:
+	var place := _place_world_3d(what)
+	if place.is_empty():
+		return
+	move(place.at, null)
+	await play.frames(maxi(frames, 2))
+	var val := {
+		"world_point": play.plain(place.point),
+		"screen": play.plain(place.at),
+		"target": place.label,
+	}
+	if place.node is Node3D and is_instance_valid(place.node):
+		val["node"] = play.short_path(place.node)
+	play.reply.value = val
+	play.reply.text = "the mouse is at %s%s" % [place.at, place.get("world", "")]
+
+
+# Staging verb `camera` / `camera look-at <target>` / `camera set <x,y,z> [look-at <target>]` / `camera turn <yaw,pitch>`
+func camera(rest: String) -> void:
+	var cam: Camera3D = play.root.get_camera_3d()
+	if cam == null:
+		_set_world_error("no_camera", "no active Camera3D in the scene")
+		return
+	var trimmed := rest.strip_edges()
+	if trimmed.is_empty() or trimmed == "info" or trimmed == "get":
+		var info := _camera_info(cam)
+		play.reply.value = info
+		play.reply.text = "camera %s at (%s) rot (%s) deg fov %.1f" % [
+			info.node,
+			_fmt_vec3(cam.global_position),
+			_fmt_vec3(cam.global_rotation_degrees),
+			cam.fov,
+		]
+		return
+	if trimmed.begins_with("look-at "):
+		var target_str := trimmed.substr("look-at ".length()).strip_edges()
+		var target := _resolve_world_target(target_str)
+		if target.is_empty():
+			return
+		var pt: Vector3 = target.point
+		if cam.global_position.is_equal_approx(pt):
+			play.reply.error = "camera %s is already at (%s); move it first with `camera set <x,y,z> look-at ...`" % [play.short_path(cam), _fmt_vec3(pt)]
+			return
+		_safe_look_at(cam, pt)
+		await _verify_camera_staged(cam, "aimed camera %s at %s" % [play.short_path(cam), target.label])
+		return
+	if trimmed.begins_with("set "):
+		var args := trimmed.substr("set ".length()).strip_edges()
+		var pos_str := args
+		var look_str := ""
+		var la_idx := args.find(" look-at ")
+		if la_idx >= 0:
+			pos_str = args.left(la_idx).strip_edges()
+			look_str = args.substr(la_idx + " look-at ".length()).strip_edges()
+		var parsed_pos: Variant = _parse_vec3(pos_str)
+		if not (parsed_pos is Vector3):
+			play.reply.error = "write it as: camera set x,y,z [look-at <target>]"
+			return
+		var pos: Vector3 = parsed_pos
+		if not look_str.is_empty():
+			var target := _resolve_world_target(look_str)
+			if target.is_empty():
+				return
+			var pt: Vector3 = target.point
+			if pos.is_equal_approx(pt):
+				play.reply.error = "camera position (%s) and look-at target (%s) are identical" % [_fmt_vec3(pos), _fmt_vec3(pt)]
+				return
+			cam.global_position = pos
+			_safe_look_at(cam, pt)
+			await _verify_camera_staged(cam, "moved camera %s to (%s) looking at %s" % [play.short_path(cam), _fmt_vec3(pos), target.label])
+		else:
+			cam.global_position = pos
+			await _verify_camera_staged(cam, "moved camera %s to (%s)" % [play.short_path(cam), _fmt_vec3(pos)])
+		return
+	if trimmed.begins_with("turn "):
+		var args := trimmed.substr("turn ".length()).strip_edges()
+		var parts := args.split(",")
+		if parts.size() != 2 or not parts[0].strip_edges().is_valid_float() or not parts[1].strip_edges().is_valid_float():
+			play.reply.error = "write it as: camera turn yaw,pitch (degrees, e.g. camera turn 45,-15)"
+			return
+		var yaw := float(parts[0].strip_edges())
+		var pitch := float(parts[1].strip_edges())
+		var rot := cam.global_rotation_degrees
+		rot.y += yaw
+		rot.x = clampf(rot.x + pitch, -89.0, 89.0)
+		cam.global_rotation_degrees = rot
+		await _verify_camera_staged(cam, "turned camera %s by yaw=%.1f, pitch=%.1f deg" % [play.short_path(cam), yaw, pitch])
+		return
+	play.reply.error = "write it as: camera, camera look-at <target>, camera set x,y,z [look-at <target>], or camera turn yaw,pitch"
+
+
+func _safe_look_at(cam: Camera3D, target_pos: Vector3) -> void:
+	var dir := (target_pos - cam.global_position).normalized()
+	var up := Vector3.UP
+	if absf(dir.dot(up)) > 0.999:
+		up = Vector3.FORWARD
+	cam.look_at(target_pos, up)
+
+
+func _camera_info(cam: Camera3D) -> Dictionary:
+	var proj := "perspective"
+	if cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		proj = "orthogonal"
+	elif cam.projection == Camera3D.PROJECTION_FRUSTUM:
+		proj = "frustum"
+	return {
+		"node": play.short_path(cam),
+		"position": play.plain(cam.global_position),
+		"rotation_deg": play.plain(cam.global_rotation_degrees),
+		"forward": play.plain(-cam.global_transform.basis.z),
+		"fov": snappedf(cam.fov, 0.01),
+		"projection": proj,
+		"near": snappedf(cam.near, 0.001),
+		"far": snappedf(cam.far, 0.01),
+	}
+
+
+func _camera_controller_name(cam: Node) -> String:
+	var cur: Node = cam
+	while cur != null and cur != play.root:
+		if cur.get_script() != null or ClassDB.class_get_api_type(cur.get_class()) == ClassDB.API_EXTENSION:
+			return "%s (%s)" % [play.short_path(cur), play.kind_of(cur)]
+		cur = cur.get_parent()
+	return "%s (%s)" % [play.short_path(cam), play.kind_of(cam)]
+
+
+func _verify_camera_staged(cam: Camera3D, ok_msg: String) -> void:
+	var wanted_pos := cam.global_position
+	var wanted_basis := cam.global_transform.basis.orthonormalized()
+	await play.frames(1)
+	if not is_instance_valid(cam) or not cam.is_inside_tree():
+		_set_world_error("camera_overridden", "camera_overridden: camera was freed or removed on the next frame")
+		return
+	var active := play.root.get_camera_3d()
+	if active != cam:
+		var ctrl := _camera_controller_name(active if active else cam)
+		_set_world_error(
+			"camera_overridden",
+			"camera_overridden: active camera switched to %s on the next frame (controlled by %s)" % [play.short_path(active) if active else "none", ctrl],
+			{"camera": play.short_path(cam), "active_camera": play.short_path(active) if active else "", "controller": ctrl},
+		)
+		return
+	var actual_pos := cam.global_position
+	var actual_basis := cam.global_transform.basis.orthonormalized()
+	var pos_drift := actual_pos.distance_to(wanted_pos)
+	var dir_dot := wanted_basis.z.dot(actual_basis.z)
+	var right_dot := wanted_basis.x.dot(actual_basis.x)
+	if pos_drift > 0.02 or dir_dot < 0.999 or right_dot < 0.999:
+		var ctrl := _camera_controller_name(cam)
+		_set_world_error(
+			"camera_overridden",
+			"camera_overridden: %s moved/rotated the camera back on the next frame (requested pos=%s, got pos=%s). Move the game's camera controller instead" % [ctrl, _fmt_vec3(wanted_pos), _fmt_vec3(actual_pos)],
+			{
+				"camera": play.short_path(cam),
+				"controller": ctrl,
+				"requested_position": play.plain(wanted_pos),
+				"actual_position": play.plain(actual_pos),
+				"position_drift": snappedf(pos_drift, 0.001),
+			},
+		)
+		return
+	var info := _camera_info(cam)
+	play.reply.value = info
+	play.reply.text = "%s (at %s, rot %s deg)" % [ok_msg, _fmt_vec3(actual_pos), _fmt_vec3(cam.global_rotation_degrees)]

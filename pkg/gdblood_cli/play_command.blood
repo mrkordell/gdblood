@@ -6,7 +6,7 @@ namespace gdblood_cli
 pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..] | again | log [LINES] | stop
-           gdblood play [run] [--jobs N] [--shot-on-fail DIR] [--max-fps 10] FILE.play ..
+           gdblood play [run] [--jobs N] [--perf] [--shot-on-fail DIR] [--max-fps 10] FILE.play ..
            gdblood play help more
 
     Plays a Godot game with nobody at the screen (frozen between commands).
@@ -16,6 +16,8 @@ pub const PLAY_USAGE: str = """
       "look [NODE] [--interactive] [--filter TEXT]"  what is on screen (words, place, [@N] handle)
       "press TARGET"                                 press a button, menu item, tab, or row
       "click TARGET|x,y [right|middle] [--index N]"  click by words, @N handle, node, or pixels
+      "click-world TARGET" / "hover-world TARGET"    project 3D `x,y,z`, Node3D, @N, or @place
+      "camera [look-at T | set x,y,z | turn y,p]"    inspect or aim active Camera3D
       "key KEY" / "type [@N] TEXT"                   press keys (`Space`, `Ctrl+S`) or type text
       "drag FROM TO" / "wheel TARGET dir N"          drag controls/world or scroll (`scroll`)
       "hover TARGET" / "hold TARGET" / "release"     hover for tooltips or keep buttons/keys down
@@ -28,7 +30,7 @@ pub const PLAY_USAGE: str = """
       start --close ...      isolated one-shot session; always stops Godot on pass, failure, or signal
       start --ui-only ...    sticky UI-only mode (`GDBLOOD_PLAY_UI_ONLY=1`); skips Blood FFI reads
       .gdblood-play-ignore   glob patterns (`spent_us`, `World/Grid.occupancy_bytes`) skipped in deltas
-      gdblood play F.play    run `.play` scripts (parallel by default, `--jobs N` / `GDBLOOD_PLAY_JOBS`)
+      gdblood play F.play    run `.play` scripts (parallel by default, `--jobs N`, `--perf`)
 
     Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`,
     `filmstrip`, `diff-shot`, `zoom`, `record`/`replay`, `say`, `pin`/`pins`) and `.play` syntax.
@@ -38,7 +40,7 @@ pub const PLAY_USAGE_MORE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only]
                               [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
                               [--game GAME] [--save FILE] [COMMAND ..]
-           gdblood play run [--jobs N | -j N] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play run [--jobs N | -j N] [--perf] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
            gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
            gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
@@ -91,7 +93,9 @@ pub const PLAY_USAGE_MORE: str = """
       expect $$Player.score == before + 1    # must be true now and false before the last input
       expect "Buy" disabled                 # or enabled, on, off, gone; `expect look "Sold"` checks screen text
       key F9 quiet                          # an input that does nothing fails unless it ends with `quiet`
-      expect still $$Player.lives == 3       # true before and after the input
+      "expect still $$Player.lives == 3"     # true before and after the input
+      "expect max_frame_ms < 25"            # CPU frame-time gate (`p95_frame_ms`, `step_max_frame_ms`, ...)
+      "audit [--ignore KIND]"               # 1-line check in `.play` (defaults to `--fail-on error`)
 
     `gdblood play run shop.play` (or `gdblood play shop.play`) runs scripts in isolated games, parallel by default
     (`min(files, 4)` workers; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pixel clicks require `anywhere`.
@@ -99,7 +103,7 @@ pub const PLAY_USAGE_MORE: str = """
     `log [N]` prints Godot's output. Idle games end after 15 minutes; hangs stop after `--patience` seconds (default 10).
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "press", "action", "key", "type", "click", "click-world", "camera", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -196,6 +200,8 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub before: Vec<bool> = []
     /// Lines whose input shows only by what moves without it too, and what that is.
     @std.Json(omit_empty) pub clocks: Vec<SeenClock> = []
+    /// Session CPU frame-time summary attached on `stop`.
+    @std.Json(omit_empty, raw: true) pub perf: str = ""
 }
 
 /// What all of `play` needs.
@@ -477,7 +483,7 @@ pub fn is_direct_play_script(left: Vec<str>) -> bool {
     let i: u64 = 0
     while i < left.len() {
         let word = left[i]
-        if word == "--turn-deltas" || word == "--ui-only" || word.starts_with("--jobs=") || (word.starts_with("-j") && word.len() > 2) {
+        if word == "--turn-deltas" || word == "--ui-only" || word == "--perf" || word.starts_with("--jobs=") || (word.starts_with("-j") && word.len() > 2) {
             i += 1
             continue
         }
@@ -581,7 +587,7 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
     if words[0].contains(" ") || rest_is_commands { return words.clone() }
     let v = words[0].clone()
-    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "hover" {
+    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "click-world" || v == "hover" || v == "hover-world" || v == "camera" {
         let parts: Vec<str> = [v]
         for i in 1..words.len() { parts.push(quote_dvr_token(words[i])) }
         return [std.text.join(parts, " ")]
@@ -615,7 +621,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say" || verb == "pin"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say" || verb == "pin"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -1220,9 +1226,14 @@ priv fn Player.what_ended(p: Player) -> str {
 
 /// Returns what it let go: `released left at 700,450`.
 pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    p.stop_answer()?.text
+}
+
+/// Ends the session and returns the full `stop` reply (including any `perf` summary).
+pub fn Player.stop_answer(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
-    if folder == "" || !exists(folder) { return "" }
+    if folder == "" || !exists(folder) { return PlayAnswer { command: "stop" } }
     p.save()?
     // Whatever it answers, it has ended when the list in its folder is gone.
     let endpoint = (try read_play_endpoint(folder)).ok()
@@ -1230,15 +1241,14 @@ pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.
         send_to(ep, "{\"words\":[\"stop\"],\"token\":${std.json.encode<str>(ep.token)}}\n", 5000) catch { Stopped { .. } => "{}", std.sys.IoError { .. } => "{}" }
     } else { "{}" }
     let last = p.read_answer("stop", answer) catch { std.json.Bad { .. } => PlayAnswer { command: "stop" }, Stopped { .. } => PlayAnswer { command: "stop" } }
-    let released = last.text
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return released }
+        if is_session_over(folder) { return last }
         pause()
     }
     // It hangs, or its supervisor was killed and could not clean up.
     let _ = stop_play_session(folder)
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return released }
+        if is_session_over(folder) { return last }
         pause()
     }
     fail Stopped { reason: "the last game does not end. Its folder is $folder" }
@@ -1524,6 +1534,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
     if c.get_field("blocker")? is .Some(blocker) { answer.blocker = std.text.from_utf8_lossy(blocker.raw()?) }
     if c.get_field("candidates")? is .Some(candidates) { answer.candidates = std.text.from_utf8_lossy(candidates.raw()?) }
     if c.get_field("turn")? is .Some(turn) { answer.turn = std.text.from_utf8_lossy(turn.raw()?) }
+    if c.get_field("perf")? is .Some(perf) { answer.perf = std.text.from_utf8_lossy(perf.raw()?) }
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }

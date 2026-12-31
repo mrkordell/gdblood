@@ -349,13 +349,56 @@ func apart(spots: PackedVector2Array, from: Vector2) -> Array:
 
 # Whether the thing is still where it was found, now that the mouse is there: a game may move it away. Says so if not.
 func is_still(place: Dictionary) -> bool:
-	if not place.get("thing") or not is_instance_valid(place.node):
+	if not place.get("thing") or not is_instance_valid(place.node) or not place.node.has_method("_play_pointed"):
 		return true
 	var now := ask(place.node, place.at)
 	if now.get("key", "") == place.thing.key:
 		return true
 	play.reply.error = "%s went away from %d,%d when the mouse came, and %s there now" % [JSON.stringify(place.thing.text), place.at.x, place.at.y, JSON.stringify(now.text) + " is" if now else "nothing is"]
 	return false
+
+
+# Looks up a named 3D place (`Vector3`) from nodes implementing `_play_places` (`/// @places`).
+# Accepts `@name`, `name`, or `key=name`. Returns `{"point": Vector3, "thing": Dictionary, "node": Node, "label": String}`,
+# `{"error": String}` if ambiguous, or `{}` if not found.
+func world_point_of(wanted: String) -> Dictionary:
+	var raw: String = play.player.names.clean(wanted)
+	if raw.is_empty():
+		return {}
+	var trimmed := raw.trim_prefix("@") if raw.begins_with("@") else raw
+	var key_query := trimmed.trim_prefix("key=") if trimmed.begins_with("key=") else ""
+	var low := trimmed.to_lower()
+	var exact_matches := []
+	var ci_matches := []
+	for node in play.root.find_children("*", "", true, false):
+		if not node.has_method("_play_places") or node.get_viewport() != play.root:
+			continue
+		if (node is CanvasItem or node is Node3D) and not node.is_visible_in_tree():
+			continue
+		var raw_places: Variant = node._play_places()
+		if not (raw_places is Array):
+			continue
+		for place in raw_places:
+			var thing := read(place)
+			if not thing or not (thing.at is Vector3):
+				continue
+			var entry := {"point": thing.at, "thing": thing, "node": node, "label": thing.text}
+			if not key_query.is_empty():
+				if thing.key == key_query:
+					exact_matches.append(entry)
+			elif thing.key == trimmed or thing.text == trimmed or thing.key == raw or thing.text == raw:
+				exact_matches.append(entry)
+			elif thing.text.to_lower() == low or thing.key.to_lower() == low:
+				ci_matches.append(entry)
+	var found := exact_matches if not exact_matches.is_empty() else ci_matches
+	if found.size() > 1:
+		var labels := found.slice(0, 8).map(func(item):
+			var p: Vector3 = item.point
+			return "%s (key=%s at %.2f,%.2f,%.2f)" % [JSON.stringify(item.label), item.thing.key, p.x, p.y, p.z])
+		return {"error": "%d 3D places match %s. Pick one by `key=...`: %s" % [found.size(), JSON.stringify(wanted), ", ".join(labels)]}
+	if found.size() == 1:
+		return found[0]
+	return {}
 
 
 # A place where the game names nothing and no panel lies.
