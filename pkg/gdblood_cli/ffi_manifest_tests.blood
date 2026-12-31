@@ -1,0 +1,299 @@
+namespace gdblood_cli
+
+test "package_in parses legacy Ffi link tables without corrupting top-level fields" {
+    let manifest = """
+        Package {
+            name: "audio_bridge"
+            deps: [
+                Dep { name: "gdblood", allow_ffi: true }
+                Dep { name: "rules" }
+            ]
+            ffi: Ffi {
+                symbols: ["gdblood_*", "audio_*"]
+                common: Link {
+                    c_sources: ["bridge.c"]
+                    include_dirs: ["include"]
+                    c_flags: ["-O2"]
+                }
+                linux: Link {
+                    libs: ["asound", "m"]
+                    lib_dirs: ["lib/linux"]
+                    link_flags: ["-Wl,--as-needed"]
+                }
+                macos: Link {
+                    frameworks: ["CoreAudio", "AudioToolbox"]
+                }
+                windows: Link {
+                    libs: ["winmm"]
+                }
+            }
+        }
+        """
+    let pkg = package_in(SourceFile.read("package.blood", "", manifest), "audio_bridge")
+    assert pkg.name == "audio_bridge"
+    assert pkg.dependencies == ["gdblood", "rules"]
+    assert pkg.allowed_c == ["gdblood"]
+    assert pkg.test_dependencies.is_empty()
+    assert pkg.symbols == ["gdblood_*", "audio_*"]
+    assert pkg.has_ffi
+    assert !pkg.has_ffi_links
+    assert pkg.ffi_links.len() == 4
+    assert pkg.ffi_links[0] == FfiLink {
+        target: "common"
+        c_sources: ["bridge.c"]
+        include_dirs: ["include"]
+        c_flags: ["-O2"]
+    }
+    assert pkg.ffi_links[1] == FfiLink {
+        target: "linux"
+        libs: ["asound", "m"]
+        lib_dirs: ["lib/linux"]
+        link_flags: ["-Wl,--as-needed"]
+    }
+    assert pkg.ffi_links[2] == FfiLink {
+        target: "macos"
+        frameworks: ["CoreAudio", "AudioToolbox"]
+    }
+    assert pkg.ffi_links[3] == FfiLink {
+        target: "windows"
+        libs: ["winmm"]
+    }
+}
+
+test "package_in parses Blood 0.0.29 target-filtered Ffi.links manifests" {
+    let manifest = """
+        Package {
+            ffi: Ffi {
+                links: [
+                    Link {
+                        target: "linux-x86_64"
+                        c_sources: ["native/linux.c"]
+                        libs: ["m", "dl"]
+                    }
+                    Link {
+                        target: "windows-x86_64"
+                        libs: ["ws2_32"]
+                        link_flags: ["-lntdll"]
+                    }
+                    Link {
+                        target: .Macos
+                        frameworks: ["Metal"]
+                    }
+                    Link {
+                        c_sources: ["native/common.c"]
+                    }
+                ]
+                symbols: ["gdblood_*"]
+            }
+            name: "my_game"
+            deps: [
+                Dep { name: "gdblood", allow_ffi: true }
+            ]
+        }
+        """
+    let pkg = package_in(SourceFile.read("package.blood", "", manifest), "my_game")
+    assert pkg.name == "my_game"
+    assert pkg.dependencies == ["gdblood"]
+    assert pkg.allowed_c == ["gdblood"]
+    assert pkg.symbols == ["gdblood_*"]
+    assert pkg.has_ffi
+    assert pkg.has_ffi_links
+    assert pkg.ffi_links.len() == 4
+    assert pkg.ffi_links[0] == FfiLink {
+        target: "linux-x86_64"
+        c_sources: ["native/linux.c"]
+        libs: ["m", "dl"]
+    }
+    assert pkg.ffi_links[1] == FfiLink {
+        target: "windows-x86_64"
+        libs: ["ws2_32"]
+        link_flags: ["-lntdll"]
+    }
+    assert pkg.ffi_links[2] == FfiLink {
+        target: ".Macos"
+        frameworks: ["Metal"]
+    }
+    assert pkg.ffi_links[3] == FfiLink {
+        target: ""
+        c_sources: ["native/common.c"]
+    }
+}
+
+test "package_in supports hybrid legacy common and Blood 0.0.29 Ffi.links together" {
+    let manifest = """
+        Package {
+            name: "hybrid"
+            deps: [Dep { name: "gdblood", allow_ffi: true }]
+            ffi: Ffi {
+                symbols: ["gdblood_*"]
+                common: Link { c_sources: ["shared.c"] }
+                links: [
+                    Link { target: "linux-x86_64", libs: ["m"] }
+                ]
+            }
+        }
+        """
+    let pkg = package_in(SourceFile.read("package.blood", "", manifest), "hybrid")
+    assert pkg.name == "hybrid"
+    assert pkg.has_ffi
+    assert pkg.has_ffi_links
+    assert pkg.symbols == ["gdblood_*"]
+    assert pkg.ffi_links == [
+        FfiLink { target: "common", c_sources: ["shared.c"] }
+        FfiLink { target: "linux-x86_64", libs: ["m"] }
+    ]
+}
+
+test "package_in separates test_deps from deps and never corrupts package name" {
+    let manifest = """
+        Package {
+            test_deps: [
+                Dep { name: "gdblood_state", allow_ffi: true }
+                Dep { name: "test_kit" }
+            ]
+            name: "rules"
+            deps: [
+                Dep { name: "core_math" }
+            ]
+        }
+        """
+    let pkg = package_in(SourceFile.read("package.blood", "", manifest), "rules")
+    assert pkg.name == "rules"
+    assert pkg.dependencies == ["core_math"]
+    assert pkg.allowed_c.is_empty()
+    assert pkg.test_dependencies == ["gdblood_state", "test_kit"]
+    assert pkg.test_allowed_c == ["gdblood_state"]
+}
+
+test "check_symbols accepts Ffi.links with gdblood_* and gives non-duplicate hint when symbols missing" {
+    let ok_manifest = """
+        Package {
+            name: "my_game"
+            deps: [Dep { name: "gdblood", allow_ffi: true }]
+            ffi: Ffi {
+                symbols: ["gdblood_*"]
+                links: [Link { target: "linux-x86_64", libs: ["m"] }]
+            }
+        }
+        """
+    let ok_ws = GameWorkspace {
+        root: "/"
+        packages: [package_in(SourceFile.read("package.blood", "", ok_manifest), "my_game")]
+        games: [Game { package: "my_game", project_folder: "godot", extension: "res://my_game.gdextension", libraries: [] }]
+    }
+    let ok_res = try ok_ws.check_symbols()
+    assert ok_res.is_ok()
+
+    let missing_symbols_manifest = """
+        Package {
+            name: "my_game"
+            deps: [Dep { name: "gdblood", allow_ffi: true }]
+            ffi: Ffi {
+                links: [Link { target: "linux-x86_64", libs: ["m"] }]
+            }
+        }
+        """
+    let missing_ws = GameWorkspace {
+        root: "/"
+        packages: [package_in(SourceFile.read("package.blood", "", missing_symbols_manifest), "my_game")]
+        games: [Game { package: "my_game", project_folder: "godot", extension: "res://my_game.gdextension", libraries: [] }]
+    }
+    let err_msg = match (try missing_ws.check_symbols()) {
+        .Ok(_) => ""
+        .Err(Stopped { reason }) => reason
+    }
+    assert err_msg.contains("Add `symbols: [\"gdblood_*\"]` inside its `ffi: Ffi { ... }` block.")
+
+    let no_ffi_manifest = """
+        Package {
+            name: "my_game"
+            deps: [Dep { name: "gdblood", allow_ffi: true }]
+        }
+        """
+    let no_ffi_ws = GameWorkspace {
+        root: "/"
+        packages: [package_in(SourceFile.read("package.blood", "", no_ffi_manifest), "my_game")]
+        games: [Game { package: "my_game", project_folder: "godot", extension: "res://my_game.gdextension", libraries: [] }]
+    }
+    let no_ffi_msg = match (try no_ffi_ws.check_symbols()) {
+        .Ok(_) => ""
+        .Err(Stopped { reason }) => reason
+    }
+    assert no_ffi_msg.contains("Add these lines before its last `}`:")
+}
+
+test "upgrade and c_permissions preserve Blood 0.0.29 Ffi.links and test_deps intact" {
+    let with_links = """
+        Package {
+            name: "rules"
+            deps: [
+                Dep { name: "curves" }
+            ]
+            test_deps: [
+                Dep { name: "fixture_kit" }
+            ]
+            ffi: Ffi {
+                symbols: ["rules_*"]
+                links: [
+                    Link { target: "linux-x86_64", c_sources: ["extra.c"], libs: ["m"] }
+                    Link { target: "windows-x86_64", libs: ["ws2_32"] }
+                ]
+            }
+        }
+        """
+    let with_state = add_state_dependency(with_links) ?? ""
+    assert with_state != ""
+    assert with_state.contains("Dep { name: \"gdblood_state\" }")
+    assert with_state.contains("Link { target: \"linux-x86_64\", c_sources: [\"extra.c\"], libs: [\"m\"] }")
+    assert with_state.contains("test_deps:")
+    assert add_state_dependency(with_state) == .Some(with_state.clone())
+
+    let with_perm = add_c_permission(with_state, "gdblood_state") ?? ""
+    assert with_perm != ""
+    assert with_perm.contains("Dep { name: \"gdblood_state\", allow_ffi: true }")
+    assert with_perm.contains("Link { target: \"windows-x86_64\", libs: [\"ws2_32\"] }")
+    let parsed_perm = package_in(SourceFile.read("package.blood", "", with_perm), "rules")
+    assert parsed_perm.has_ffi && parsed_perm.has_ffi_links
+    assert parsed_perm.ffi_links.len() == 2
+    assert parsed_perm.allowed_c == ["gdblood_state"]
+    assert parsed_perm.test_dependencies == ["fixture_kit"]
+
+    // `add_empty_ffi` must never insert a duplicate `ffi:` when `Ffi { links: [...] }` is present.
+    assert add_empty_ffi(with_links) is .None
+
+    // A package with only `test_deps` (and no `deps` yet) still gets `deps: [Dep { name: "gdblood_state" }]`.
+    let only_test_deps = """
+        Package {
+            name: "rules"
+            test_deps: [
+                Dep { name: "fixture_kit" }
+            ]
+        }
+        """
+    let added = add_state_dependency(only_test_deps) ?? ""
+    assert added != ""
+    let parsed_added = package_in(SourceFile.read("package.blood", "", added), "rules")
+    assert parsed_added.dependencies == ["gdblood_state"]
+    assert parsed_added.test_dependencies == ["fixture_kit"]
+}
+
+test "missing_for_libm treats Ffi.links as satisfying has_ffi and respects test_deps allow_ffi" {
+    let curves = """
+        Package {
+            name: "curves"
+            test_deps: [Dep { name: "gdblood_state", allow_ffi: true }]
+            ffi: Ffi {
+                links: [Link { target: "linux-x86_64", libs: ["m"] }]
+            }
+        }
+        """
+    let workspace = GameWorkspace {
+        root: "/"
+        packages: [package_in(SourceFile.read("package.blood", "", curves), "curves")]
+    }
+    let layer = SourceFile.read("curves/a.blood", "curves", "pub layer Real: Trig needs { gdblood_state.Libm } { fn sin(x: f64) -> f64 { gdblood_state.Libm.sin(x) } }")
+    let test_file = SourceFile.read("curves/b.blood", "curves", "test \"x\" { provide { gdblood_state.Libm, Real } { } }")
+    let missing = workspace.missing_for_libm("curves", [move layer, move test_file])
+    assert missing.manifests.is_empty()
+    assert missing.permissions.is_empty()
+}

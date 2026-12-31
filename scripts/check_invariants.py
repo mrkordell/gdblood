@@ -16,6 +16,8 @@ Enforces structural rules shared across local development and CI:
      and only values that need it take the longer way through the stage.
   9. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
  10. While the box with a state is open, the runtime calls nothing in C that may allocate or let go of an object.
+ 11. All Blood toolchain version and SHA-256 pin files match `.github/toolchain.env` and `.github/workflows/release.yml`.
+ 12. Every `@export` and `extern service` C symbol in every package is admitted by its `package.blood` `ffi.symbols` (Blood 0.0.29 `pkg_symbols_gate`).
 """
 
 from __future__ import annotations
@@ -360,6 +362,150 @@ def check_tracked_artifacts(errors: list[str]) -> None:
                 errors.append(f"tracked build/cache path: {line}")
 
 
+def check_blood_toolchain_pins(errors: list[str]) -> None:
+    """Enforces single-sourced Blood version and SHA-256 pins across CI, installers, CLI, and scripts."""
+    toolchain_env = (ROOT / ".github/toolchain.env").read_text(encoding="utf-8")
+    ver_match = re.search(r"^BLOOD_VERSION=(\S+)$", toolchain_env, re.M)
+    linux_sha_match = re.search(r"^BLOOD_SHA256=([0-9a-f]{64})$", toolchain_env, re.M)
+    if not ver_match or not linux_sha_match:
+        errors.append(".github/toolchain.env missing BLOOD_VERSION or BLOOD_SHA256")
+        return
+    ver = ver_match.group(1)
+    linux_sha = linux_sha_match.group(1)
+
+    release_yml = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    rel_ver = re.search(r'^\s*BLOOD_VERSION:\s*"([^"]+)"', release_yml, re.M)
+    win_sha_m = re.search(r'^\s*BLOOD_WINDOWS_SHA256:\s*"([0-9a-f]{64})"', release_yml, re.M)
+    macos_sha_m = re.search(r'^\s*BLOOD_MACOS_SHA256:\s*"([0-9a-f]{64})"', release_yml, re.M)
+    macos_inst_m = re.search(r'^\s*BLOOD_MACOS_INSTALLER_SHA256:\s*"([0-9a-f]{64})"', release_yml, re.M)
+    if not (rel_ver and win_sha_m and macos_sha_m and macos_inst_m):
+        errors.append(".github/workflows/release.yml missing Blood pin variables")
+        return
+    if rel_ver.group(1) != ver:
+        errors.append(
+            f".github/workflows/release.yml BLOOD_VERSION ({rel_ver.group(1)}) != "
+            f".github/toolchain.env ({ver})"
+        )
+    win_sha = win_sha_m.group(1)
+    macos_sha = macos_sha_m.group(1)
+    macos_inst_sha = macos_inst_m.group(1)
+
+    required_substrings = [
+        ("pkg/gdblood_cli/library_source.blood", f'pub const WANTED_BLOOD: str = "{ver}"'),
+        ("scripts/library_source.sh", f'BLOOD_VERSION="blood {ver}"'),
+        ("starter/godot/addons/gdblood/source_hash.gd", f'const FALLBACK_WANTED_BLOOD := "{ver}"'),
+        ("benchmarks/workspace.blood", f'toolchain: "{ver}"'),
+        ("scripts/install.sh", f'BLOOD_VERSION="{ver}"'),
+        ("scripts/install.sh", f'BLOOD_LINUX_SHA256="{linux_sha}"'),
+        ("scripts/install.sh", f'BLOOD_MACOS_SHA256="{macos_sha}"'),
+        ("scripts/install.sh", f'BLOOD_MACOS_INSTALLER_SHA256="{macos_inst_sha}"'),
+        ("scripts/install.ps1", f"$BloodVersion = '{ver}'"),
+        ("scripts/install.ps1", f"$BloodWindowsSha256 = '{win_sha}'"),
+        ("scripts/macos_native/downloads.sh", f"blood_archive=blood-{ver}-macos-arm64.tar.gz"),
+        ("scripts/macos_native/downloads.sh", f"blood_sum={macos_sha}"),
+        ("scripts/macos_native/downloads.sh", f"releases/download/v{ver}/"),
+        ("scripts/macos_native/downloads.sh", f"anomalyco/blood/v{ver}/tools/install/install.sh"),
+        ("scripts/macos_native/downloads.sh", macos_inst_sha),
+        ("scripts/macos_native/downloads.sh", f"--version {ver}"),
+        ("scripts/windows_native/build_on_pc.ps1", f"releases/download/v{ver}/blood-{ver}-windows-x86_64.zip"),
+        ("scripts/windows_native/build_on_pc.ps1", f"anomalyco/blood/v{ver}/tools/install/install.ps1"),
+        ("scripts/windows_native/build_on_pc.ps1", f"{win_sha}  blood-{ver}-windows-x86_64.zip"),
+        ("scripts/windows_native/play_on_pc.ps1", f"releases/download/v{ver}/blood-{ver}-windows-x86_64.zip"),
+        ("scripts/windows_native/play_on_pc.ps1", win_sha),
+    ]
+    for rel, expected in required_substrings:
+        path = ROOT / rel
+        if not path.is_file():
+            errors.append(f"missing Blood pin file: {rel}")
+            continue
+        if expected not in path.read_text(encoding="utf-8"):
+            errors.append(f"{rel} is out of sync with Blood {ver} pins (missing `{expected}`)")
+
+
+def _admits_symbol(patterns: list[str], symbol: str) -> bool:
+    for pattern in patterns:
+        if pattern == symbol:
+            return True
+        if pattern.endswith("*") and symbol.startswith(pattern[:-1]):
+            return True
+    return False
+
+
+def _package_blood_files(pkg_dir: pathlib.Path) -> list[pathlib.Path]:
+    files: list[pathlib.Path] = []
+    stack = [pkg_dir]
+    while stack:
+        current = stack.pop()
+        for entry in sorted(current.iterdir()):
+            if entry.is_dir():
+                if entry.name.startswith(".") or entry.name == "generated":
+                    continue
+                if (entry / "package.blood").is_file():
+                    continue
+                stack.append(entry)
+            elif entry.suffix == ".blood" and entry.name != "package.blood":
+                files.append(entry)
+    return files
+
+
+def check_ffi_symbols_declared(errors: list[str]) -> None:
+    """Verifies every package's `@export` and `extern service` C symbols are admitted by its `ffi.symbols`."""
+    roots = ("pkg", "examples", "starter", "starter_existing", "benchmarks", "scripts")
+    manifests: list[pathlib.Path] = []
+    for folder in roots:
+        base = ROOT / folder
+        if not base.is_dir():
+            continue
+        for manifest in sorted(base.rglob("package.blood")):
+            if {".blood", ".gdblood", "generated"} & set(manifest.parts):
+                continue
+            manifests.append(manifest)
+
+    export_re = re.compile(r'^\s*@export\(\s*"([^"]+)"\s*\)')
+    extern_start_re = re.compile(r"^\s*(?:pub\s+|priv\s+)?extern\s+service\b")
+    extern_fn_re = re.compile(r'^\s*(?:pub\s+|priv\s+)?fn\s+\w+.*=\s*"([^"]+)"')
+
+    for manifest in manifests:
+        text = "\n".join(line.split("//", 1)[0] for line in manifest.read_text(encoding="utf-8").splitlines())
+        sym_match = re.search(r"\bsymbols\s*:\s*\[([^\]]*)\]", text, re.S)
+        patterns = re.findall(r'"([^"]+)"', sym_match.group(1)) if sym_match else []
+        for blood_file in _package_blood_files(manifest.parent):
+            extern_depth = 0
+            in_extern = False
+            in_multiline_str = False
+            for lineno, raw_line in enumerate(blood_file.read_text(encoding="utf-8").splitlines(), 1):
+                if in_multiline_str:
+                    if raw_line.count('"""') % 2 == 1:
+                        in_multiline_str = False
+                    continue
+                line = raw_line.split("//", 1)[0]
+                if line.count('"""') % 2 == 1:
+                    in_multiline_str = True
+                    continue
+                m = export_re.match(line)
+                if m and not _admits_symbol(patterns, m.group(1)):
+                    errors.append(
+                        f"{blood_file.relative_to(ROOT)}:{lineno}: @export(\"{m.group(1)}\") "
+                        f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
+                    )
+                if not in_extern and extern_start_re.match(line):
+                    in_extern = True
+                    extern_depth = line.count("{") - line.count("}")
+                    if extern_depth <= 0 and "{" in line:
+                        in_extern = False
+                    continue
+                if in_extern:
+                    fn_m = extern_fn_re.match(line)
+                    if fn_m and not _admits_symbol(patterns, fn_m.group(1)):
+                        errors.append(
+                            f"{blood_file.relative_to(ROOT)}:{lineno}: extern symbol \"{fn_m.group(1)}\" "
+                            f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
+                        )
+                    extern_depth += line.count("{") - line.count("}")
+                    if extern_depth <= 0:
+                        in_extern = False
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_files(errors)
@@ -368,6 +514,8 @@ def main() -> int:
     check_calls_with_open_box(errors)
     check_generated_banners(errors)
     check_extensions_are_blood_only(errors)
+    check_blood_toolchain_pins(errors)
+    check_ffi_symbols_declared(errors)
     dumps = load_godot_dumps(errors)
     check_built_for_minimum(errors, dumps)
     if MINIMUM_GODOT in dumps:
