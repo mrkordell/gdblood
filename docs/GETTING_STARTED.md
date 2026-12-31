@@ -5,7 +5,7 @@ write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build sys
 
 **Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.28,
 and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
-or `-Version v0.2.0` to pin a release):
+or `-Version v0.5.0` to pin a release):
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.2.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.5.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ### Create your first game
 
@@ -87,7 +87,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, and a short run](#is-it-good) |
 | `gdblood doctor [--json]` | Check Blood version, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
-| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): `@N` handles, automatic Turn Deltas, unified `audit`, pure-Godot `zoom`, `filmstrip`/`diff-shot`, visual `record --shots`/`replay`, target-aware `say`, Human Pins (`F9`/`Ctrl+Shift+Click`, `pin`/`pins`), and live `state`/`diff`/`trace` |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): parallel `.play` runs (`--jobs`, `--perf`, `expect max_frame_ms`), `start --close`, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas, `zoom`, visual `record --shots`/`replay`, `say`, Human Pins, and `state`/`diff`/`trace` |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
@@ -734,10 +734,12 @@ gdblood/gdblood play stop
 
 `press` finds a button, menu item, tab or row of an `ItemList` by its text (or stable `@N` session handle from `look`), scrolls to it, and clicks it as a player
 would, or reports structured `blocked` / `ambiguous` diagnostics (with the occluding blocker or `--index N` candidates). Every
-mutating action automatically returns what `changed` during it plus a per-turn delta (`visible_modals`, Blood `Node.field` state changes, new errors, and debug traces; pass `--quiet` to opt out). What also changes without input, such as a
+mutating action automatically returns what `changed` during it plus a per-turn delta (`visible_modals`, Blood `Node.field` state changes prioritized scalars-first within a 25 ms / 4 KB budget, new errors, and debug traces). Pass `--quiet` to omit turn deltas, `--ui-only` (global, per-command, sticky `start --ui-only`, or `GDBLOOD_PLAY_UI_ONLY=1`) to skip Blood state reads while keeping UI/modals/errors/traces, or list glob patterns in `.gdblood-play-ignore` (repo root) / `.gdblood/play-ignore` (local) to skip noisy fields before FFI reads. Use `start --close ...` for isolated one-shot runs that always stop Godot on pass, failure, or signal. What also changes without input, such as a
 clock, is listed apart, under `meanwhile` (and smart settle skips known ambient movers). `look` and `tree` accept `--interactive`, `--filter TEXT`, and `--max-depth N`. `hover` says a tooltip. `again` goes on after a command that failed.
 
-For visual inspection and human-agent collaboration, `play` also includes unified `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error|warning]` (alongside `ui-audit` and `scene-audit`), `filmstrip`, `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`).
+In 3D scenes, `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (reporting `no_camera`, `behind_camera`, `off_screen`, or `blocked` with `camera look-at` hints), and `camera` inspects or aims the camera (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`).
+
+For visual inspection and human-agent collaboration, `play` also includes unified `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error|warning]` (alongside `ui-audit` and `scene-audit`), `filmstrip`, `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`). CLI commands share the exact same parser as `.play` scripts.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -790,7 +792,7 @@ expect $Shop.stock == before - 1
 expect still $Shop.is_open
 ```
 
-`gdblood/gdblood play run shop.play` plays it, windowless unless it takes a picture. It is made so that it cannot pass
+`gdblood/gdblood play run shop.play` (or simply `gdblood/gdblood play shop.play`) plays it, windowless unless it takes a picture. Multiple `.play` files run in parallel by default (`min(files, 4)` isolated workers after building once; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pass `--perf` for per-script CPU frame-time summaries, gate hitches directly inside scripts with `expect max_frame_ms < 25` (`p95_frame_ms`, `avg_frame_ms`, `step_max_frame_ms`, ...), and add a one-line `audit` (defaults to `--fail-on error` in `.play`, with `--ignore KIND` or `gdblood_audit_ignore` metadata for intentional exceptions). Turn Deltas stay off in `play run` unless you pass `--turn-deltas`. It is made so that it cannot pass
 while it shows nothing: an input that did nothing fails, and so does an `expect` that was already true before the last
 input. An `expect` may call a rule of the state, `pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`,
 but nothing that takes the object or a `mut`, because that could change the game. For the same reason `keep` and `wait` only
@@ -814,7 +816,7 @@ may still be in the file, so write no secret there. What you name `_play_..` you
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
-`gdblood/gdblood play help` lists all commands. Runs natively on Linux, Windows, and macOS over loopback TCP (on Linux, non-headless pictures use `Xvfb`).
+`gdblood/gdblood play help` lists core commands (`gdblood/gdblood play help more` shows advanced commands and `.play` syntax). Runs natively on Linux, Windows, and macOS over loopback TCP (on Linux, non-headless pictures use `Xvfb`).
 
 ## Game commands
 
@@ -1133,6 +1135,7 @@ After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label
 
 - **There is only one `Input`, so its methods need no object.** So it is with `OS`, `Engine`, `ResourceLoader` and every other class that
   Godot has one object of. For a signal of theirs, or to pass one on, take the object: `gdblood.Input.singleton()`.
+  To handle a single key or mouse event in `_input` / `_gui_input`, downcast `event.as_object()` with `gdblood.InputEventKey.downcast(event.as_object())` (or `gdblood.InputEventMouseButton.downcast(...)`).
 - **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
   and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
   `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.

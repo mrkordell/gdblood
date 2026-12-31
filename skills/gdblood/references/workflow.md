@@ -58,7 +58,7 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   ```sh
   gdblood update --check                  # check current vs latest GitHub Release without writing
   gdblood update                          # download, SHA-256 verify, and atomically replace binaries
-  gdblood update --version v0.3.0         # pin a specific release tag
+  gdblood update --version v0.5.0         # pin a specific release tag
   ```
 - **Install this agent skill:**
   ```sh
@@ -66,4 +66,4 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   gdblood skill install --global          # -> ~/.agents/skills/gdblood
   ```
 - **Manifest forward-compatibility (`Ffi.links`):** `package.blood` manifests dual-accept both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29` target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks (plus `test_deps`), preserving user `ffi:` entries across `check`, `generate`, `build`, and `upgrade`.
-- **Press-Play editor safety:** Godot's `addons/gdblood` plugin pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.
+- **Press-Play editor safety:** Godot's `addons/gdblood` plugin pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, reloads clean open Blood scenes after guided setup builds (protecting stale `MissingNode` tabs from corrupting `.tscn` on save), and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.

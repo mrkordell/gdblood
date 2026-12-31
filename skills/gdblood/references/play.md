@@ -2,31 +2,33 @@
 
 `gdblood play` builds your game, starts Godot over loopback TCP (zero Bash on Linux, Windows, and macOS), and freezes the game between commands so nothing drifts while you inspect state.
 
-## Interactive session
+## Interactive & one-shot sessions
 
 ```sh
-gdblood play start "look --interactive"                  # build, boot, list interactive UI with [@N] handles
-gdblood play "click @1" "step 60" "look"                 # act via stable @N handle; returns automatic Turn Delta
-gdblood play "get Main"                                  # fields, properties, signal connections
-gdblood play "get \$Player.position.x"                   # evaluate expression on node (use $Node)
-gdblood play "places"                                    # 12x8 spatial map of clickable/drawn things
-gdblood play "shot screen.png"                           # capture screenshot (omit --headless for shots)
-gdblood play again                                       # rebuild, restart, replay every command so far
-gdblood play log 40                                      # last 40 lines of Godot output
-gdblood play stop                                        # ALWAYS call when finished
+gdblood play start --close "look --interactive" "shot out.png"   # isolated one-shot: auto-stops Godot on pass/fail/signal
+gdblood play start --ui-only "look --interactive"                # sticky UI-only mode (skips Blood FFI state reads)
+gdblood play "click @1" "step 60" "look"                         # act via stable @N handle; returns automatic Turn Delta
+gdblood play "click-world 10,0,5" "camera look-at @place"        # 3D world click (projected via Camera3D) & camera aim
+gdblood play "get Main"                                          # fields, properties, signal connections
+gdblood play "get \$Player.position.x"                           # evaluate expression on node (use $Node)
+gdblood play "places"                                            # 12x8 spatial map of clickable/drawn things
+gdblood play "shot screen.png"                                   # capture screenshot (omit --headless for shots)
+gdblood play again                                               # rebuild, restart, replay every command so far
+gdblood play log 40                                              # last 40 lines of Godot output
+gdblood play stop                                                # ALWAYS call for non-`--close` sessions
 ```
 
-Useful `start` flags: `--scene res://other.tscn`, `--headless` (faster, no `shot`), `--size 1280x720`, `--max-fps 60`, `--seed 1`, `--patience 10`, `--save file.json`, `--json`, `--quiet`.
+Useful `start` flags: `--scene res://other.tscn`, `--headless` (faster, no `shot`), `--close` (guaranteed cleanup), `--ui-only` (skip Blood state reads), `--size 1280x720`, `--max-fps 60`, `--seed 1`, `--patience 10`, `--save file.json`, `--json`, `--quiet`. CLI commands share the exact same parser as `.play` files (modifiers like `click 742,657 right anywhere`, `key F9 quiet`, and `# comments` work identically in both). Run `gdblood play help more` for the full advanced reference.
 
 ## Core command vocabulary
 
 | Category | Commands |
 |---|---|
 | Inspect | `look [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `places [24x16\|hover]`, `get NODE`, `get $Node.prop`, `shot file.png`, `log [N]` |
-| Visual audits & zoom | `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error\|warning]` (`--json`), `ui-audit [NODE]`, `scene-audit [NODE] [--max-nodes N]`, `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--threshold N] [--expect-same] [--json]`, `zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]`, `zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]` |
+| Visual audits & zoom | `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error\|warning]` (`--json`), `ui-audit [NODE]`, `scene-audit [NODE] [--max-nodes N]`, `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--threshold N] [--expect-same] [--json]`, `zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]`, `zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]` |
 | Live DVR & trace | `state [Node.field]`, `diff [--since LABEL] [--save LABEL]`, `record NAME [--shots]` / `record-stop`, `replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]`, `trace [--tag TAG] [--actor ID] [--clear]` (`--json`) |
 | Whiteboard & pins | `say "MSG" [--at TARGET\|x,y] [--arrow TARGET\|x1,y1,x2,y2] [--clear]`, `pin "NOTE" [--at TARGET\|x,y]`, `pins [--clear] [--json]` (live window: `F9` or `Ctrl+Shift+Click`) |
-| UI & mouse | `press TARGET [--index N]`, `click TARGET\|x,y [--index N]`, `hover TARGET [--index N]`, `drag A B`, `hold ...` / `release`, `wheel TARGET down 3` (alias `scroll`) |
+| UI, 3D & mouse | `press TARGET [--index N]`, `click TARGET\|x,y [--index N]`, `click-world x,y,z\|Node3D\|@N\|@place [right\|middle]`, `hover TARGET [--index N]`, `hover-world TARGET`, `camera [inspect \| look-at TARGET \| set x,y,z \| turn yaw,pitch]`, `drag A B`, `hold ...` / `release`, `wheel TARGET down 3` (alias `scroll`) |
 | Keyboard & state | `key Space`, `key Ctrl+S`, `type [@N] "hello"`, `action jump`, `set Player.hp = 5` |
 | Time | `step 60` (alias `frames`), `wait $Player.score >= 3 [--frames 600]`, `wait look "Victory"` |
 
@@ -36,7 +38,8 @@ Modifiers after `click`/`drag`: `right`, `middle`, `shift`, `ctrl`, `alt`, `meta
 
 - **Session handles (`@N`):** `look` assigns each visible node a stable `@N` handle for the session (and returns `handles` under `--json`). Use `@N` anywhere a target is accepted: `click @3`, `press @3`, `hover @3`, `drag @4 @7`, `hold @3`, `wheel @3 down 3`, `type @4 "hello"` (focuses and types), `say "Here" --at @3`, `pin "Bug" --at @3`. Freed or detached handles report why they are gone. `LineEdit.secret` fields mask text as `*`.
 - **Smart ambient settle:** Persistent ambient motion (clocks, spinners, pulsing widgets) is tracked automatically so future settles do not stall. When an action only observes known ambient motion, `--json` sets `"only_by_itself": true` with `ambient_note`.
-- **Automatic Turn Deltas:** Every mutating action (`click`, `press`, `hover`, `type`, `key`, `action`, `wheel`/`scroll`, `drag`, `hold`, `release`, `step`/`frames`, `set`) automatically returns a `turn` summary (`visible_modals`, Blood `Node.field` `state_changes`, `new_errors`, `new_traces`). Pass `--quiet` (`gdblood play --quiet ...`) to opt out.
+- **Automatic Turn Deltas & noise control:** Every mutating action (`click`, `press`, `hover`, `click-world`, `hover-world`, `type`, `key`, `action`, `wheel`/`scroll`, `drag`, `hold`, `release`, `step`/`frames`, `set`) automatically returns a `turn` summary (`visible_modals`, Blood `Node.field` `state_changes` prioritized scalars-first within a 25ms/4KB budget, `new_errors`, `new_traces`). Opt out with `--quiet`, skip Blood state reads while keeping UI/modals/errors/traces via `--ui-only` (global, per-command, sticky `start --ui-only`, or `GDBLOOD_PLAY_UI_ONLY=1`), or add glob patterns (e.g. `spent_us`, `World/Grid.occupancy_bytes`) to `.gdblood-play-ignore` (repo root) or `.gdblood/play-ignore` (local) so noisy fields are skipped before FFI reads.
+- **3D world clicking & camera aiming:** `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (returning structured `no_camera`, `behind_camera`, `off_screen`, or `blocked` errors with `camera look-at` hints). `camera` inspects or aims the active `Camera3D` (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`) and detects if game code overrides the camera on the next frame.
 - **Blocker & ambiguity diagnostics:** Occluded clicks return `error_kind: "blocked"` with `target` and occluding `blocker` details. Ambiguous text matches return `error_kind: "ambiguous"` with indexed `candidates` — disambiguate directly with `--index N` (e.g. `gdblood play click "Buy" --index 1`) or by `@N` handle.
 
 ## Unified audits, filmstrips, diffs, and pure-Godot zoom
@@ -73,7 +76,7 @@ gdblood play "trace --tag ai --actor 1" --json           # query debug-only gdbl
 gdblood play "trace --clear"                             # reset ring buffer
 ```
 
-## Reusable `.play` regression scripts
+## Reusable `.play` regression scripts (parallel, 1-line `audit`, frame-time gates)
 
 Save a sequence to `tests/shop.play`:
 
@@ -85,14 +88,19 @@ wait look "Bought" "purchase confirmation"
 expect $Shop.coins == before - 10
 expect "Buy" disabled
 expect still $Shop.stock >= 0
+expect max_frame_ms < 25
+audit
 ```
 
-Run it cleanly in its own fresh process:
+Run scripts in parallel (builds once, spawns isolated workers — default `min(files, 4)` or `--jobs N` / `-j N` / `GDBLOOD_PLAY_JOBS`):
 
 ```sh
-gdblood play run --shot-on-fail shots/ tests/shop.play
+gdblood play --jobs 4 --perf --shot-on-fail shots/ tests/*.play
+# equivalent to: gdblood play run --jobs 4 --perf --shot-on-fail shots/ tests/*.play
 ```
 
-- Every input that has no visible effect fails unless suffixed with `quiet` (e.g. `key F9 quiet`).
+- **1-line `audit`:** inside `.play`, `audit` defaults to `--fail-on error`, counts toward `checks`, preserves `--headless`, and supports `--ignore KIND` (or `set_meta("gdblood_audit_ignore", ["kind"])` on specific nodes).
+- **Built-in frame-time / hitch gates:** `expect` exposes pure CPU+physics+input frame metrics (excluding `--max-fps` idle sleep and frame 0 startup): `max_frame_ms`, `p95_frame_ms`, `avg_frame_ms`, `last_frame_ms`, `frame_count`, `step_max_frame_ms`, `step_p95_frame_ms`, `step_avg_frame_ms`. Add `--perf` to `play run` to print per-script `max`/`p95`/`avg` ms summaries (and include them in `--json`).
+- **Turn Deltas off by default in `play run`:** pass `--turn-deltas` to opt in for debugging; every input that has no visible effect fails unless suffixed with `quiet` (e.g. `key F9 quiet`).
 - Any Godot/Blood runtime error fails the script immediately and prints the failing line, state values, and last input.
-- Coordinate clicks in `.play` files require `anywhere` (prefer node/label names so tests survive layout tweaks).
+- Coordinate clicks in `.play` files require `anywhere` (prefer node/label names, or `click-world` in 3D, so tests survive layout tweaks).

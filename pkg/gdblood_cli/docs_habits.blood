@@ -88,12 +88,17 @@ pub fn habits() -> Vec<Habit> {
         }
         Habit {
             names: ["input"]
-            about: "Ask `gdblood.Input` in `_process`, or override `_input` for single events."
+            about: "Ask `gdblood.Input` in `_process`, or override `_input` and downcast the `InputEvent` (e.g. `gdblood.InputEventKey.downcast(event.as_object())`)."
             example: """
                 pub fn Game._process(me: Game, delta: f64) needs { gdblood.Godot } {
                     if gdblood.Input.is_action_just_pressed("ui_accept") { gdblood.print_godot("jump") }
                     let step = gdblood.Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down").scale((200.0 * delta).to_f32())
                     me.node().set_position(me.node().get_position().add(step))
+                }
+                pub fn Game._input(_me: Game, event: gdblood.InputEvent) needs { gdblood.Godot } {
+                    if gdblood.InputEventKey.downcast(event.as_object()) is .Some(key) {
+                        if event.is_pressed() && key.get_keycode() == .SPACE { gdblood.print_godot("space") }
+                    }
                 }
                 """
         }

@@ -24,11 +24,10 @@ Native Blood (`0.0.28`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Cl
    ```sh
    gdblood check                  # full build, .tscn/.tres/[sub_resource]/script/signal checks, 120-frame run
    ```
-4. **Drive the game like a player (always call `stop` when done):**
+4. **Drive the game like a player (use `--close` for one-shot runs, or `stop` when done):**
    ```sh
-   gdblood play start "look --interactive"
-   gdblood play "click @1" "step 60" "audit --fail-on error" "shot out.png"
-   gdblood play stop
+   gdblood play start --close "look --interactive" "click @1" "step 60" "audit" "shot out.png"
+   gdblood play --jobs 4 --perf tests/*.play               # parallel .play scripts + CPU frame-time summary
    ```
 
 > Never edit `gdblood/` or `*/gdblood_generated/` — `gdblood` regenerates or replaces them on build and upgrade.
@@ -48,7 +47,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood build [GAME] [--release\|--debug\|--for-debugger\|--exports]` | Build native extension (`--to FILE` writes a standalone library) |
 | `gdblood build [GAME] --target TARGET` | Cross-compile (`linux-x86_64`, `windows-x86_64`, `macos-arm64`, `macos-x86_64`, `all`) + `.made-from` hashes |
 | `gdblood run / watch [GAME] [-- GODOT ARGS]` | Build and run; `watch` rebuilds on save and live-applies `.tres` edits on Linux (`--build-only` for editor) |
-| `gdblood play start \| COMMAND \| run FILE \| replay \| stop` | Agent+Human UI & scene harness: stable `@N` handles, automatic Turn Deltas (`--quiet` opt-out), filtered `look`/`tree`, unified `audit` (`ui-audit`/`scene-audit`), `filmstrip`, `diff-shot`, pure-Godot `zoom`, `state`/`diff`/`trace`, `record --shots`/`replay`, target-aware `say`, and Human Pins (`F9`/`Ctrl+Shift+Click`, `pin`, `pins`) |
+| `gdblood play start \| COMMAND \| [run] FILE.play \| replay \| stop` | Agent+Human UI, 3D & perf harness: parallel `.play` runs (`--jobs N`, `--perf`, `expect max_frame_ms`), `start --close` one-shots, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas (`--quiet`), `zoom`, `state`/`diff`/`trace`, `record --shots`/`replay`, `say`, and Human Pins (`play help more` for full list) |
 | `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits, and profile `/// @command` rules with hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
 | `gdblood docs NAME \| --find WORD \| guides` | Offline signature, description, and verified example lookup |
 | `gdblood generate [--clean] [--godot 4.7\|4.8]` | Regenerate bindings; `--godot 4.8` opts the workspace into Godot 4.8 APIs (`// @godot 4.8`) |
@@ -59,7 +58,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood version` (`--version`, `-V`) | Print gdblood version, active Blood version, and host target |
 | `gdblood source LOG` | Identify the exact source/commit that built the library named in a player's log |
 
-## Modern v0.4 architecture & idioms
+## Modern v0.5 architecture & idioms
 
 - **Pure `State` first, Godot second:** put game data and rules on `Foo.State` (`fn Foo.State.tick(mut s: Foo.State)`), including pure frame ticks `pub fn Foo.State._process(mut s: Foo.State, delta: f64)` (uses gdblood's direct plain-state fast path — zero Godot boundary overhead and directly unit-testable!).
 - **Reactive `changed(me, s)`:** runs after `_ready` and whenever state mutates. Sync UI with `gdblood.show_rows(...)` (one per container) and `line.show_text(s.name)` (preserves caret). Never call `changed` manually.

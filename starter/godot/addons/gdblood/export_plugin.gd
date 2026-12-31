@@ -117,8 +117,43 @@ func _apply_changes() -> void:
 	_guard.come_first()
 
 
+## Restores default values for fields added across plugin upgrades when Godot hot-reloads
+## `export_plugin.gd` on top of an already-instantiated `EditorPlugin` / `LibraryBuilder`.
+func _ensure_hot_reload_state() -> void:
+	if not (get("_builder") is LibraryBuilder):
+		_builder = LibraryBuilder.new()
+		_builder.is_running = _is_running
+	_builder.ensure_hot_reload_state()
+	if not (get("_last_setup_context") is Dictionary):
+		_last_setup_context = {}
+	if not (get("_missing_blood_status") is String):
+		_missing_blood_status = ""
+	if not (get("_unowned_library_path") is String):
+		_unowned_library_path = ""
+	if not (get("_setup_from_play") is bool):
+		_setup_from_play = false
+	if not (get("_using_prebuilt") is bool):
+		_using_prebuilt = false
+	if not (get("_copies") is Dictionary):
+		_copies = {}
+	if not (get("_loaded") is Dictionary):
+		_loaded = {}
+	if not (get("_skipped_source") is String):
+		_skipped_source = ""
+	if not (get("_early_builds") is Array):
+		_early_builds = []
+	if _panel != null:
+		if _panel.has_signal("setup_guide_chosen") and not _panel.is_connected("setup_guide_chosen", _open_setup_dialog):
+			_panel.connect("setup_guide_chosen", _open_setup_dialog)
+		if _panel.has_signal("check_and_build_chosen") and not _panel.is_connected("check_and_build_chosen", _check_again_and_build):
+			_panel.connect("check_and_build_chosen", _check_again_and_build)
+		if _panel.has_signal("replace_library_chosen") and not _panel.is_connected("replace_library_chosen", _replace_and_rebuild):
+			_panel.connect("replace_library_chosen", _replace_and_rebuild)
+
+
 # Godot calls this before it plays any scene, here or on another device. `false` keeps it from starting.
 func _build() -> bool:
+	_ensure_hot_reload_state()
 	if _is_building:
 		return false
 	_is_building = true
@@ -143,6 +178,7 @@ func _build() -> bool:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_APPLICATION_FOCUS_IN or _is_building or DisplayServer.get_name() == "headless":
 		return
+	_ensure_hot_reload_state()
 	if _early_builds.any(OS.is_process_running):
 		return
 	_early_builds.clear()
@@ -153,12 +189,13 @@ func _notification(what: int) -> void:
 	if command.is_empty() or workspace.is_empty():
 		return
 	for extension: String in _builder.find_extensions():
-		_early_builds.append(RunningBuild.new().start(command + PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace]), _builder.discovered_env_cache))
+		_early_builds.append(RunningBuild.new().start(command + PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace]), _builder.get_discovered_env()))
 
 
 # Gives the editor the library of the present source: there is none in a fresh clone, and after a pull it is old. Godot has
 # made the autoloads already, and opens the scenes after this.
 func _prepare_editor() -> bool:
+	_ensure_hot_reload_state()
 	var is_shown := DisplayServer.get_name() != "headless"
 	var to_load: Array[String] = []
 	var all_ready := true
@@ -299,7 +336,7 @@ func _make_ready(extension: String) -> bool:
 	var code := NO_BLOOD
 	var build_args := PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace])
 	if not command.is_empty():
-		code = build.run("Building the Blood code…", command + build_args, _builder.discovered_env_cache)
+		code = build.run("Building the Blood code…", command + build_args, _builder.get_discovered_env())
 	if code != 0 and code != RunningBuild.STOPPED and code != NO_BLOOD and code != NO_COMPILER:
 		var comp := _builder._probe_compiler(BuildPanel.current_os())
 		if str(comp.get("status", "")) != "ok":
@@ -309,7 +346,7 @@ func _make_ready(extension: String) -> bool:
 		var fresh_env := _builder.discovered_env(probe)
 		if bool(probe.get("ready", false)):
 			var probed_cmd: PackedStringArray = probe["gdblood"]["command"]
-			if not probed_cmd.is_empty() and (command.is_empty() or fresh_env != _builder.discovered_env_cache):
+			if not probed_cmd.is_empty() and (command.is_empty() or fresh_env != _builder.get_discovered_env()):
 				_builder.discovered_env_cache = fresh_env
 				build = RunningBuild.new()
 				code = build.run("Building the Blood code…", probed_cmd + build_args, fresh_env)
@@ -426,6 +463,7 @@ static func move_library_aside(library: String) -> String:
 
 
 func _replace_and_rebuild() -> void:
+	_ensure_hot_reload_state()
 	if _is_building:
 		return
 	var target := _unowned_library_path
@@ -491,6 +529,7 @@ func _present_setup_dialog(probe: Dictionary, context: Dictionary) -> void:
 
 
 func _open_setup_dialog() -> void:
+	_ensure_hot_reload_state()
 	var project := ProjectSettings.globalize_path("res://")
 	var gdblood := _builder.find_gdblood(project)
 	var probe := _builder.probe_toolchain(gdblood)
@@ -509,6 +548,7 @@ func _open_setup_dialog() -> void:
 ## Re-probes standard install paths live on disk (without restarting Godot), updates UI, builds locally,
 ## reloads the GDExtension, and launches Play if setup was triggered by pressing Play.
 func _check_again_and_build() -> void:
+	_ensure_hot_reload_state()
 	if _is_building:
 		return
 	var project := ProjectSettings.globalize_path("res://")
@@ -698,10 +738,21 @@ class LibraryBuilder:
 	var _folder := ""
 	var _has_old_editor := false
 
+	func ensure_hot_reload_state() -> void:
+		if not (get("discovered_env_cache") is Dictionary):
+			discovered_env_cache = {}
+		if not (get("_libraries") is Dictionary):
+			_libraries = {}
+
+	func get_discovered_env() -> Dictionary:
+		ensure_hot_reload_state()
+		return discovered_env_cache
+
 	func _get_name() -> String:
 		return "gdblood"
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, path: String, _flags: int) -> void:
+		ensure_hot_reload_state()
 		_export_path = path
 		_libraries.clear()
 		_began = int(Time.get_unix_time_from_system())
@@ -1334,13 +1385,13 @@ class LibraryBuilder:
 			return _error_text(output, "%s is outdated." % in_project) + " gdblood cannot build it on this computer."
 		var export_args := PackedStringArray(["build", extension.get_file().get_basename(), "--" + kind, "--to", own, "--in", project])
 		var running := RunningBuild.new()
-		answer = running.run("Building the Blood library for this export…", command + export_args, discovered_env_cache)
+		answer = running.run("Building the Blood library for this export…", command + export_args, get_discovered_env())
 		if answer == NO_BLOOD or answer == NO_COMPILER:
 			var probe := probe_toolchain(gdblood)
 			var fresh_env := discovered_env(probe)
 			if bool(probe.get("ready", false)):
 				var probed_cmd: PackedStringArray = probe["gdblood"]["command"]
-				if not probed_cmd.is_empty() and fresh_env != discovered_env_cache:
+				if not probed_cmd.is_empty() and fresh_env != get_discovered_env():
 					discovered_env_cache = fresh_env
 					running = RunningBuild.new()
 					answer = running.run("Building the Blood library for this export…", probed_cmd + export_args, fresh_env)
@@ -1878,9 +1929,10 @@ class LibraryBuilder:
 					text = text.replace(letter, "\\" + letter)
 			line.append(text)
 		var saved := {}
-		for key: String in discovered_env_cache:
+		var env_map := get_discovered_env()
+		for key: String in env_map:
 			saved[key] = {"had": OS.has_environment(key), "value": OS.get_environment(key)}
-			OS.set_environment(key, str(discovered_env_cache[key]))
+			OS.set_environment(key, str(env_map[key]))
 		var code := OS.execute(line[0], line.slice(1), output, true)
 		for key: String in saved:
 			if saved[key]["had"]:

@@ -195,3 +195,16 @@ pub fn Guard.choose_action(me: Guard, actor_id: i64, dist: f64) needs { gdblood.
 ```
 
 Query or clear events live from a running session with `gdblood play "trace --tag ai --actor 1"` / `gdblood play "trace --clear"` (or read in-process via `gdblood.trace_count()`, `gdblood.trace_json()`, and `gdblood.trace_clear()`).
+
+## 11. Downcasting `InputEvent` in `_input` / `_gui_input`
+
+Downcast `event.as_object()` to the concrete event subclass (`InputEventKey`, `InputEventMouseButton`, etc.):
+
+```blood
+pub fn Player._input(_me: Player, event: gdblood.InputEvent) needs { gdblood.Godot } {
+    let .Some(key) = gdblood.InputEventKey.downcast(event.as_object()) else { return }
+    if event.is_pressed() && !event.is_echo() && key.get_keycode() == .SPACE {
+        gdblood.print_godot("jump")
+    }
+}
+```

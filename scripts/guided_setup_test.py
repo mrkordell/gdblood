@@ -208,6 +208,24 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
 \t\t\t\t\tfor ch in cur.get_children():
 \t\t\t\t\t\tstack.append(ch)
 \t\t\tprint("PLAY_TEST open_scene: class=", cls, " missing=", has_missing)
+\t\t"hot_reload_nil":
+\t\t\tvar found_plugin: Node = null
+\t\t\tfor node in get_tree().root.find_children("*", "", true, false):
+\t\t\t\tvar scr = node.get_script()
+\t\t\t\tif scr != null and str(scr.resource_path).ends_with("addons/gdblood/export_plugin.gd"):
+\t\t\t\t\tfound_plugin = node
+\t\t\t\t\tbreak
+\t\t\tif found_plugin != null:
+\t\t\t\tfound_plugin.set("_last_setup_context", null)
+\t\t\t\tfound_plugin.set("_missing_blood_status", null)
+\t\t\t\tfound_plugin.set("_unowned_library_path", null)
+\t\t\t\tfound_plugin.set("_setup_from_play", null)
+\t\t\t\tfound_plugin.set("_using_prebuilt", null)
+\t\t\t\tfound_plugin._builder.set("discovered_env_cache", null)
+\t\t\t\tfound_plugin._builder.set("_libraries", null)
+\t\t\t\tprint("PLAY_TEST hot_reload_nil_armed=true")
+\t\t\telse:
+\t\t\t\tprint("PLAY_TEST hot_reload_nil_armed=false")
 '''
     if '\t\t"change":' not in base_pt:
         fail("could not extend play_test_plugin.gd")
@@ -243,6 +261,8 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
         "choose gdblood:check-and-build",
         "check_open_scene",
         "play",
+        "hot_reload_nil",
+        "play",
     ])
     env = os.environ.copy()
     env.pop("GDBLOOD_TOOLS", None)
@@ -272,18 +292,23 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
     proc = subprocess.run(
         [godot, "--headless", "--path", str(game / "godot"), "--editor"],
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
         timeout=300,
     )
-    log = proc.stdout + proc.stderr
+    log = proc.stdout
     if proc.returncode != 0:
         fail(f"Godot editor exited with {proc.returncode}", log)
 
     plays_false = len(re.findall(r"^PLAY_TEST plays: false$", log, re.MULTILINE))
     plays_true = len(re.findall(r"^PLAY_TEST plays: true$", log, re.MULTILINE))
-    if plays_false != 1 or plays_true != 1:
-        fail(f"expected 1 failed Play then 1 successful Play without restart (got false={plays_false}, true={plays_true})", log)
+    if plays_false != 1 or plays_true != 2:
+        fail(f"expected 1 failed Play then 2 successful Plays (normal + post hot-reload Nil) (got false={plays_false}, true={plays_true})", log)
+    if "PLAY_TEST hot_reload_nil_armed=true" not in log:
+        fail("failed to locate live export_plugin.gd instance for hot-reload Nil regression check", log)
+    if "Cannot convert argument" in log or "SCRIPT ERROR" in log or log.count("An EditorPlugin build callback failed") > 1:
+        fail("plugin hot-reload Nil regression triggered build callback error", log)
     if "Play with prebuilt library" in log:
         fail("must not show 'Play with prebuilt library' when no binary exists", log)
     if "Open Setup Guide" not in log or "Check Again & Build" not in log:
