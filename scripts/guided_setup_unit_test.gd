@@ -384,6 +384,21 @@ func _initialize() -> void:
 	_expect(not scene_guard_script.resource_has_missing(Resource.new()), "resource_has_missing ignores normal Resource")
 	clean_root.free()
 
+	# Plugin hot-reload safety: newly added fields can be Nil in memory when Godot reloads scripts on live instances.
+	var running_build_script: GDScript = load(gdblood_root.path_join("starter/godot/addons/gdblood/running_build.gd"))
+	if not OS.has_feature("windows"):
+		var rb = running_build_script.new()
+		_expect(rb.run("hot-reload nil env", PackedStringArray(["/bin/true"]), null) == 0, "RunningBuild.run accepts Nil env_overrides after hot-reload")
+		var start_pid: int = rb.start(PackedStringArray(["/bin/true"]), null)
+		_expect(start_pid > 0, "RunningBuild.start accepts Nil env_overrides after hot-reload")
+	var panel_script: GDScript = load(gdblood_root.path_join("starter/godot/addons/gdblood/build_panel.gd"))
+	var hr_panel = panel_script.new()
+	hr_panel.set("_copy_command", null)
+	hr_panel.set("_copied_note_shown", null)
+	hr_panel._open(panel_script.COPY_COMMAND)
+	_expect(hr_panel.get("_copy_command") is String, "BuildPanel._open recovers from Nil _copy_command")
+	hr_panel.free()
+
 	dialog.queue_free()
 
 	if _failures == 0:

@@ -412,6 +412,10 @@ func _open(meta: String) -> void:
 	elif meta == REPLACE_LIBRARY:
 		replace_library_chosen.emit()
 	elif meta == COPY_COMMAND:
+		if not (get("_copy_command") is String):
+			_copy_command = ""
+		if not (get("_copied_note_shown") is bool):
+			_copied_note_shown = false
 		if not _copy_command.is_empty():
 			DisplayServer.clipboard_set(_copy_command)
 			if not _copied_note_shown:

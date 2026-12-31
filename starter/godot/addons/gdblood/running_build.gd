@@ -30,7 +30,7 @@ static var _can_tie := -1
 ## Returns the build's exit code, or `STOPPED` if somebody pressed Esc or it could not start.
 ##
 ## With `--if-needed` in the command, nobody sees anything of it until it says that it has something to build.
-func run(title: String, command: PackedStringArray, env_overrides := {}) -> int:
+func run(title: String, command: PackedStringArray, env_overrides: Variant = {}) -> int:
 	_title = title
 	# This hands over each argument as it is. `OS.execute` would have a shell read them.
 	var program := command[0]
@@ -79,7 +79,7 @@ func run(title: String, command: PackedStringArray, env_overrides := {}) -> int:
 
 
 ## Starts a build that nobody waits for or hears of. Returns its process, or -1.
-func start(command: PackedStringArray, env_overrides := {}) -> int:
+func start(command: PackedStringArray, env_overrides: Variant = {}) -> int:
 	command = _tied_to_editor(command)
 	var saved_env := _apply_env(env_overrides)
 	var pid := OS.create_process(command[0], command.slice(1))
@@ -87,8 +87,10 @@ func start(command: PackedStringArray, env_overrides := {}) -> int:
 	return pid
 
 
-func _apply_env(overrides: Dictionary) -> Dictionary:
+func _apply_env(overrides: Variant) -> Dictionary:
 	var saved := {}
+	if not (overrides is Dictionary):
+		return saved
 	for key: String in overrides:
 		saved[key] = {"had": OS.has_environment(key), "value": OS.get_environment(key)}
 		OS.set_environment(key, str(overrides[key]))
