@@ -944,6 +944,9 @@ func assign(rest: String) -> void:
 		reply.error = "write it as: set Player.position = Vector2(10, 20)"
 		return
 	var node_path := target.left(dot)
+	if node_path.is_empty() and not current_scene:
+		reply.error = "there is no current scene for `$.`"
+		return
 	var node := find("." if node_path.is_empty() else node_path)
 	if not node:
 		return
@@ -957,7 +960,8 @@ func assign(rest: String) -> void:
 	if reply.has("error"):
 		return
 	node.set(name, value)
-	reply.text = "%s = %s" % [target, show(node.get(name))]
+	var shown_target := ("$" + target) if node_path.is_empty() else target
+	reply.text = "%s = %s" % [shown_target, show(node.get(name))]
 	await frames(1)
 
 

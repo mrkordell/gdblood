@@ -242,7 +242,7 @@ priv fn AuthorSource.advise_array_method(source: AuthorSource, r: Rejection, kin
     let elem = text_between(kind, "[", "; ") ?? return ""
     if source.find_file(r.path) is .Some(index) {
         let file = source.files[index]
-        if file.token_at(r.line, r.column) is .Some(at) && file.kind_at(at) is .Some(.Name) {
+        if file.token_at(r.line, r.column) is .Some(at) && file.kind_at(at) is .Some(.Name) && !(at > 0 && file.token_is(at - 1, ".")) {
             let name = file.token_text(at)
             if file.array_literal_binding(name, at) is .Some((_, literal, _)) {
                 return "`$name` is a fixed-size array (`$kind`), not a `Vec`: write `let $name: Vec<$elem> = $literal`"
@@ -261,14 +261,22 @@ pub fn SourceFile.array_literal_binding(file: SourceFile, name: str, before_at: 
         if !file.token_is(from, "let") || !file.token_is(from + 1, name) { continue }
         if !file.token_is(from + 2, "=") || !file.token_is(from + 3, "[") || file.token_is(from + 4, "]") { return .None }
         let close = after_brackets(file, from + 3)
-        let literal = if close > from + 4 { file.code_on_one_line(from + 3, close - 1) } else { "" }
+        if close <= from + 4 { return .None }
+        // Make sure `[..]` closes the `let` RHS (rejects e.g. `let n = [1i64][0]` or `let v = [1i64].to_vec()`).
+        let ends_rhs = close >= file.tokens.len()
+            || ((file.tokens[close].line > file.tokens[close - 1].line || file.token_is(close, ";") || file.token_is(close, "}"))
+                && !file.token_is(close, "[")
+                && !file.token_is(close, "."))
+        if !ends_rhs { return .None }
+        let literal = file.code_on_one_line(from + 3, close - 1)
         return .Some((from, if literal != "" { literal } else { "[...]" }, from + 4))
     }
     .None
 }
 
-/// Guesses a simple element type from a literal token (or empty when unknown without type lookup).
+/// Guesses a simple element type from a standalone literal token (or empty when compound/unknown).
 pub fn SourceFile.literal_elem_type(file: SourceFile, elem_at: u64) -> str {
+    if !file.token_is(elem_at + 1, ",") && !file.token_is(elem_at + 1, "]") { return "" }
     match file.kind_at(elem_at) {
         .Some(.Text) => "str"
         .Some(.Name) => {
@@ -286,6 +294,13 @@ pub fn SourceFile.literal_elem_type(file: SourceFile, elem_at: u64) -> str {
     }
 }
 
+priv fn is_expr_keyword(word: str) -> bool {
+    match word {
+        "return" | "else" | "in" | "move" | "mut" | "try" | "fail" | "if" | "while" | "for" | "match" | "assert" | "let" | "const" => true
+        _ => false
+    }
+}
+
 /// `let does = [one]; does.push(two)` in a package importing `gdblood`: Blood falls back to `gdblood.CaseNumber.push`.
 pub fn AuthorSource.explain_array_push(source: AuthorSource, r: Rejection) -> Option<OwnWords> {
     if (r.code != "convention_mismatch" && r.code != "trait_impl") || !r.message.contains("`gdblood.CaseNumber`") { return .None }
@@ -298,7 +313,7 @@ pub fn AuthorSource.explain_array_push(source: AuthorSource, r: Rejection) -> Op
         if column_of(file, file.tokens[at].start) <= r.column { push_at = .Some(at) }
     }
     let at = push_at ?? return .None
-    if file.kind_at(at - 2) is .Some(.Name) {
+    if file.kind_at(at - 2) is .Some(.Name) && !(at >= 3 && file.token_is(at - 3, ".")) {
         let name = file.token_text(at - 2)
         if file.array_literal_binding(name, at - 2) is .Some((let_at, literal, elem_at)) {
             let elem = file.literal_elem_type(elem_at)
@@ -324,7 +339,13 @@ pub fn AuthorSource.explain_array_push(source: AuthorSource, r: Rejection) -> Op
             if open == 0 { return .None }
             open -= 1
         }
-        if file.token_is(open + 1, "]") { return .None }
+        // Reject indexing like `nums[0].push(out)` or `f()[0].push(out)`.
+        let is_indexing = open > 0 && match file.kind_at(open - 1) {
+            .Some(.Number) => true
+            .Some(.Name) => !is_expr_keyword(file.token_text(open - 1))
+            _ => file.token_is(open - 1, ")") || file.token_is(open - 1, "]")
+        }
+        if is_indexing || file.token_is(open + 1, "]") { return .None }
         let literal = file.code_on_one_line(open, at - 2)
         let shown_lit = if literal != "" { literal } else { "[...]" }
         let elem = file.literal_elem_type(open + 1)

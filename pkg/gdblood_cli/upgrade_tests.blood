@@ -112,10 +112,12 @@ test "a change shows its lines and no others" {
     ] { assert show_changes(ChangedFile { path: "f", before: before.clone(), after: after.clone() }) == "f\n$shown" }
 }
 
-test "upgrade reports the pinned Blood version and blood rewrite --in hint" {
+test "upgrade reports the pinned Blood version and blood rewrite --from --to --in hint" {
     assert blood_in_workspace("Workspace {\n    toolchain: \"0.0.28\"\n    members: [\"game\"]\n}\n") == "0.0.28"
     assert blood_in_workspace("Workspace { members: [\"game\"] }\n") == ""
-    assert rewrite_hint("", ["game"]) == ""
-    assert rewrite_hint("0.0.29", ["game", "rules"]) == "Note: if you run `blood rewrite`, pass `--in game --in rules` (Blood refuses rewriting the hidden `.gdblood/` folder): `blood rewrite --to 0.0.29 --in game --in rules --apply`."
-    assert rewrite_hint("0.0.29", []) == "Note: if you run `blood rewrite`, pass `--in <pkg>` (Blood refuses rewriting the hidden `.gdblood/` folder): `blood rewrite --to 0.0.29 --in <pkg> --apply`."
+    assert rewrite_hint("", "0.0.29", ["game"]) == ""
+    assert rewrite_hint("0.0.28", "", ["game"]) == ""
+    assert rewrite_hint("0.0.29", "0.0.29", ["game"]) == ""
+    assert rewrite_hint("0.0.28", "0.0.29", ["game", "rules"]) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in game --in rules` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in game --in rules --apply`."
+    assert rewrite_hint("0.0.28", "0.0.29", []) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in <pkg>` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in <pkg> --apply`."
 }

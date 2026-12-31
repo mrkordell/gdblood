@@ -68,3 +68,40 @@ test "non-empty array literal with .push gives crisp Vec advice instead of CaseN
     let dot_advice = source.advise_blood(r_dot)
     assert dot_advice.contains("`let does: Vec<str> = [one]`")
 }
+
+test "indexed, field, postfixed, annotated, and compound-element push calls do not false-positive" {
+    let text = """
+        namespace game
+        pub fn indexed(nums: Vec<i64>, out: Vec<u8>) {
+            nums[0].push(out)
+        }
+        pub fn field_access(s: S, out: Vec<u8>) {
+            let x = [1i64]
+            s.x.push(out)
+        }
+        pub fn postfixed(out: Vec<u8>) {
+            let n = [1i64][0]
+            n.push(out)
+        }
+        pub fn compound_elem() {
+            let xs = ["a".len()]
+            xs.push(2u64)
+        }
+        pub fn annotated(one: str, two: str) {
+            let xs: Vec<str> = [one]
+            xs.push(two)
+        }
+        """
+    let source = AuthorSource.from_files([SourceFile.read("game/b.blood", "game", text)])
+    let msg = "`gdblood.CaseNumber` takes argument 2 by `mut`, but this argument is `view`"
+    assert source.own_words(Rejection { code: "convention_mismatch", message: msg.clone(), path: "game/b.blood", line: 3, column: 18 }) is .None
+    assert source.own_words(Rejection { code: "convention_mismatch", message: msg.clone(), path: "game/b.blood", line: 7, column: 14 }) is .None
+    assert source.own_words(Rejection { code: "convention_mismatch", message: msg.clone(), path: "game/b.blood", line: 11, column: 12 }) is .None
+    assert source.own_words(Rejection { code: "convention_mismatch", message: msg.clone(), path: "game/b.blood", line: 19, column: 13 }) is .None
+
+    let .Some(own_compound) = source.own_words(Rejection { code: "convention_mismatch", message: msg, path: "game/b.blood", line: 15, column: 13 }) else { assert false; return }
+    assert own_compound.fix == "write `let xs: Vec<...> = [\"a\".len()]`"
+
+    let field_dot = source.advise_blood(Rejection { code: "dot_call", message: "no method `.push` on `[i64; 1]`", path: "game/b.blood", line: 7, column: 7 })
+    assert !field_dot.contains("`let x: Vec<i64> = [1i64]`") && field_dot.contains("`let xs: Vec<i64> = [...]`")
+}
