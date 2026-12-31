@@ -65,4 +65,5 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   gdblood skill install --project         # -> .agents/skills/gdblood
   gdblood skill install --global          # -> ~/.agents/skills/gdblood
   ```
+- **Manifest forward-compatibility (`Ffi.links`):** `package.blood` manifests dual-accept both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29` target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks (plus `test_deps`), preserving user `ffi:` entries across `check`, `generate`, `build`, and `upgrade`.
 - **Press-Play editor safety:** Godot's `addons/gdblood` plugin pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.

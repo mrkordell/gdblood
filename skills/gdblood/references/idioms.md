@@ -1,4 +1,4 @@
-# Modern gdblood v0.3 Idioms
+# Modern gdblood Idioms
 
 ## 1. Pure `State` + direct `State._process` fast path
 
