@@ -36,7 +36,7 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
     let number: u64 = 0
     for written in text.split("\n") {
         number += 1
-        let line = script_line(number, written)
+        let line = parse_command_line(number, written)
         if line.command == "" { continue }
         if !is_started {
             if line.verb != "start" { fail Stopped { reason: "$path:$number: the first line has to be `start`, with the options of `gdblood play start`" } }
@@ -60,8 +60,11 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
     script
 }
 
-priv fn script_line(number: u64, written: str) -> ScriptLine {
-    let text = written.trim().clone()
+/// Parses a single `play` command line (shared by `.play` scripts and CLI invocations):
+/// strips `#` comments outside quotes, trailing `quiet` and `anywhere` modifiers, and `expect still`,
+/// while leaving `type ...` verbatim and quoted words like `press "Be quiet"` untouched.
+pub fn parse_command_line(number: u64, raw: str) -> ScriptLine {
+    let text = raw.trim().clone()
     // Everything after it is what a player writes.
     if text.starts_with("type ") { return ScriptLine { number, text: text.clone(), verb: "type", command: text } }
     let command = without_comment(text)

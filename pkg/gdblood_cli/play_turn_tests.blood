@@ -1,26 +1,26 @@
 namespace gdblood_cli
 
-test "extract_global_play_flags preserves --quiet in type, say, and after --" {
-    let (w1, j1, q1) = extract_global_play_flags(["--quiet", "click", "Buy"])
-    assert w1 == ["click", "Buy"] && !j1 && q1
+test "parse_global_play_flags preserves --quiet in type, say, and after --" {
+    let f1 = parse_global_play_flags(["--quiet", "click", "Buy"])
+    assert f1.words == ["click", "Buy"] && !f1.is_json && f1.is_quiet
 
-    let (w2, j2, q2) = extract_global_play_flags(["type", "--quiet"])
-    assert w2 == ["type", "--quiet"] && !j2 && !q2
+    let f2 = parse_global_play_flags(["type", "--quiet"])
+    assert f2.words == ["type", "--quiet"] && !f2.is_json && !f2.is_quiet
 
-    let (w3, j3, q3) = extract_global_play_flags(["type", "hello", "--quiet"])
-    assert w3 == ["type", "hello", "--quiet"] && !j3 && !q3
+    let f3 = parse_global_play_flags(["type", "hello", "--quiet"])
+    assert f3.words == ["type", "hello", "--quiet"] && !f3.is_json && !f3.is_quiet
 
-    let (w4, j4, q4) = extract_global_play_flags(["say", "--", "--quiet"])
-    assert w4 == ["say", "--", "--quiet"] && !j4 && !q4
+    let f4 = parse_global_play_flags(["say", "--", "--quiet"])
+    assert f4.words == ["say", "--", "--quiet"] && !f4.is_json && !f4.is_quiet
 
-    let (w5, j5, q5) = extract_global_play_flags(["click Buy", "--quiet", "--json"])
-    assert w5 == ["click Buy"] && j5 && q5
+    let f5 = parse_global_play_flags(["click Buy", "--quiet", "--json"])
+    assert f5.words == ["click Buy"] && f5.is_json && f5.is_quiet
 
-    let (w6, j6, q6) = extract_global_play_flags(["say \"Look here\" --at @3", "--json"])
-    assert w6 == ["say \"Look here\" --at @3"] && j6 && !q6
+    let f6 = parse_global_play_flags(["say \"Look here\" --at @3", "--json"])
+    assert f6.words == ["say \"Look here\" --at @3"] && f6.is_json && !f6.is_quiet
 
-    let (w7, j7, q7) = extract_global_play_flags(["type @3 \"hi\"", "--quiet", "--json"])
-    assert w7 == ["type @3 \"hi\""] && j7 && q7
+    let f7 = parse_global_play_flags(["type @3 \"hi\"", "--quiet", "--json"])
+    assert f7.words == ["type @3 \"hi\""] && f7.is_json && f7.is_quiet
 }
 
 test "split_quiet_flag strips unquoted --quiet including duplicates and ignores quoted --quiet" {
@@ -55,11 +55,11 @@ test "split_quiet_flag and extract_global_play_flags handle multi-byte UTF-8 saf
     let (u5, uq5) = split_quiet_flag("click αβγ -× --quiet")
     assert u5 == "click αβγ -×" && uq5
 
-    let (gw, gj, gq) = extract_global_play_flags(["say", "3 × 13 tiles", "--quiet"])
-    assert gw == ["say", "3 × 13 tiles", "--quiet"] && !gj && !gq
+    let gf1 = parse_global_play_flags(["say", "3 × 13 tiles", "--quiet"])
+    assert gf1.words == ["say", "3 × 13 tiles", "--quiet"] && !gf1.is_json && !gf1.is_quiet
 
-    let (gw2, gj2, gq2) = extract_global_play_flags(["--quiet", "click", "3 × 13 tiles"])
-    assert gw2 == ["click", "3 × 13 tiles"] && !gj2 && gq2
+    let gf2 = parse_global_play_flags(["--quiet", "click", "3 × 13 tiles"])
+    assert gf2.words == ["click", "3 × 13 tiles"] && !gf2.is_json && gf2.is_quiet
 }
 
 test "format_indexed_input_command preserves quoted names with --index" {
@@ -95,4 +95,54 @@ test "format_turn_summary, format_blocker_summary, and format_candidates_summary
     let cands_text = format_candidates_summary("[{\"index\":0,\"handle\":\"@4\",\"path\":\"BuyFirst\",\"type\":\"Button\",\"name\":\"BuyFirst\",\"text\":\"Buy\",\"disabled\":false,\"rect\":[10,10,80,30]},{\"index\":1,\"handle\":\"\",\"path\":\"BuySecond\",\"type\":\"Button\",\"name\":\"BuySecond\",\"text\":\"Buy\",\"disabled\":false,\"rect\":[100,10,80,30]}]")
     assert cands_text.contains("candidate [0]: @4 BuyFirst (Button) \"Buy\"")
     assert cands_text.contains("candidate [1]: BuySecond (Button) \"Buy\"")
+}
+
+test "parse_global_play_flags and split_ui_only_flag handle --ui-only and --close safely" {
+    let f1 = parse_global_play_flags(["--ui-only", "--close", "start", "--headless", "look"])
+    assert f1.is_ui_only && f1.is_close && f1.words == ["start", "--headless", "look"]
+
+    let f2 = parse_global_play_flags(["type", "--ui-only", "--close"])
+    assert !f2.is_ui_only && !f2.is_close && f2.words == ["type", "--ui-only", "--close"]
+
+    let f3 = parse_global_play_flags(["say", "--", "--ui-only"])
+    assert !f3.is_ui_only && f3.words == ["say", "--", "--ui-only"]
+
+    let f4 = parse_global_play_flags(["click Buy", "--ui-only", "--json"])
+    assert f4.is_ui_only && f4.is_json && f4.words == ["click Buy"]
+
+    let (u1, hit1) = split_ui_only_flag("click Buy --ui-only")
+    assert u1 == "click Buy" && hit1
+    let (u2, hit2) = split_ui_only_flag("click \"--ui-only\" --index 0")
+    assert u2 == "click \"--ui-only\" --index 0" && !hit2
+    let (u3, hit3) = split_ui_only_flag("click \"3 × 13 · ok\" --ui-only --ui-only")
+    assert u3 == "click \"3 × 13 · ok\"" && hit3
+}
+
+test "read_cli_start_options accepts --close and --ui-only while .play start rejects --close" {
+    provide { std.sys.Host } {
+        let (s1, close1, rest1) = read_cli_start_options(["--close", "--ui-only", "--headless", "look"])?
+        assert close1 && s1.is_ui_only && s1.is_headless && rest1 == ["look"]
+
+        let (s2, rest2) = read_start_options(["--ui-only", "--headless"])?
+        assert s2.is_ui_only && s2.is_headless && rest2.is_empty()
+
+        assert (try read_start_options(["--close", "--headless"])).is_err()
+
+        // Backward-compatible PlaySession JSON decoding without `is_ui_only`.
+        let decoded = std.json.decode<PlaySession>("{\"workspace\":\"/tmp/w\",\"folder\":\"/tmp/s\"}")?
+        assert !decoded.is_ui_only && decoded.workspace == "/tmp/w"
+    } catch { _ => { assert false } }
+}
+
+test "PLAY_USAGE is slim and starts with Usage while PLAY_USAGE_MORE covers advanced commands" {
+    let lines = PLAY_USAGE.trim().lines()
+    assert lines[0].starts_with("Usage: gdblood play start")
+    assert lines.len() <= 30
+    assert PLAY_USAGE.contains("gdblood play help more")
+    assert PLAY_USAGE.contains("--close")
+    assert PLAY_USAGE.contains("--ui-only")
+    assert PLAY_USAGE.contains(".gdblood-play-ignore")
+    for advanced in ["places", "filmstrip", "diff-shot", "zoom", "replay", "pins", "trace", "state", "diff"] {
+        assert PLAY_USAGE_MORE.contains(advanced)
+    }
 }

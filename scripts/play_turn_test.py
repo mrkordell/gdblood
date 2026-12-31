@@ -28,6 +28,9 @@ pub struct TurnLab.State {
     pub standalone_vp_hits: i64 = 0
     pub noop_ticks: i64 = 0
     pub steps: i64 = 0
+    pub be_quiet_hits: i64 = 0
+    pub spent_us: i64 = 0
+    pub clock: i64 = 0
     pub label: str = "3 × 13 tiles · ok"
     pub tags: Vec<i64> = []
     pub big: Vec<i64> = []
@@ -159,6 +162,31 @@ pub fn TurnLab.on_container_vp_hit(me: TurnLab) needs { gdblood.Godot } {
 pub fn TurnLab.on_standalone_vp_hit(me: TurnLab) needs { gdblood.Godot } {
     me.set_standalone_vp_hits(me.standalone_vp_hits() + 1)
 }
+
+/// @method
+pub fn TurnLab.on_be_quiet(me: TurnLab) needs { gdblood.Godot } {
+    me.set_be_quiet_hits(me.be_quiet_hits() + 1)
+}
+
+/// @method
+pub fn TurnLab.on_tick_noisy(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.spent_us = s.spent_us + 17
+        s.clock = s.clock + 1
+        if !s.big.is_empty() {
+            s.big[0] = s.big[0] + 1
+        }
+    }
+}
+
+/// @method
+pub fn TurnLab.on_tick_both(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.spent_us = s.spent_us + 19
+        s.clock = s.clock + 1
+        s.clicks = s.clicks + 1
+    }
+}
 """
 
 TURN_LAB_GD = """extends Node
@@ -184,6 +212,9 @@ func _ready() -> void:
 	$"../NoopBtn".pressed.connect(func(): pass)
 	$"../VpContainer/InnerVp/ContainerVpBtn".pressed.connect(func(): lab.on_container_vp_hit())
 	$"../StandaloneVp/StandaloneVpBtn".pressed.connect(func(): lab.on_standalone_vp_hit())
+	$"../BeQuietBtn".pressed.connect(func(): lab.on_be_quiet())
+	$"../TickNoisyBtn".pressed.connect(func(): lab.on_tick_noisy())
+	$"../TickBothBtn".pressed.connect(func(): lab.on_tick_both())
 """
 
 TURN_LAB_SCENE = """[gd_scene load_steps=2 format=3]
@@ -359,6 +390,27 @@ offset_top = 20.0
 offset_right = 160.0
 offset_bottom = 70.0
 text = "Standalone VP"
+
+[node name="BeQuietBtn" type="Button" parent="."]
+offset_left = 40.0
+offset_top = 340.0
+offset_right = 180.0
+offset_bottom = 380.0
+text = "Be quiet"
+
+[node name="TickNoisyBtn" type="Button" parent="."]
+offset_left = 200.0
+offset_top = 340.0
+offset_right = 340.0
+offset_bottom = 380.0
+text = "Tick Noisy"
+
+[node name="TickBothBtn" type="Button" parent="."]
+offset_left = 360.0
+offset_top = 340.0
+offset_right = 500.0
+offset_bottom = 380.0
+text = "Tick Both"
 """
 
 
@@ -634,6 +686,82 @@ def main() -> int:
                    "`gdblood play run` failed on 50k-element node + multi-byte UTF-8 expect", (rc_run, run_answers, run_err))
         finally:
             play_script.unlink(missing_ok=True)
+
+        # 9. Unified CLI parser leaves `press "Be quiet"` intact in both single-arg and multi-arg CLI forms.
+        rc_bq1, ans_bq1, _ = run_play('press "Be quiet"')
+        expect(rc_bq1 == 0 and "TurnLab.be_quiet_hits: 0 -> 1" in ans_bq1[0].get("turn", {}).get("state_changes", []),
+               "`play 'press \"Be quiet\"'` stripped `quiet` from quoted button name", (rc_bq1, ans_bq1))
+        rc_bq2, ans_bq2, _ = run_play("press", "Be quiet")
+        expect(rc_bq2 == 0 and "TurnLab.be_quiet_hits: 1 -> 2" in ans_bq2[0].get("turn", {}).get("state_changes", []),
+               "`play press \"Be quiet\"` stripped `quiet` from button name", (rc_bq2, ans_bq2))
+
+        # 10. `.gdblood-play-ignore` (workspace root) + `.gdblood/play-ignore` (local) skip fields BEFORE FFI reads with zero ghost fallback!
+        root_ignore = GAME / ".gdblood-play-ignore"
+        local_ignore = GAME / ".gdblood/play-ignore"
+        try:
+            root_ignore.write_text("# noisy timing & big buffer\nspent_us\nTurnLab.big\n")
+            local_ignore.parent.mkdir(parents=True, exist_ok=True)
+            local_ignore.write_text("clock\n")
+            # Only ignored fields mutate -> empty state_changes and ZERO "state changed" ghost fallback!
+            rc_ign, ans_ign, _ = run_play("click", "Tick Noisy")
+            ign_changes = ans_ign[0].get("turn", {}).get("state_changes", [])
+            expect(rc_ign == 0 and ign_changes == [],
+                   "ignored-only mutation emitted fields or ghost `state changed` fallback", (rc_ign, ans_ign))
+            # Both ignored and non-ignored fields mutate -> only non-ignored `clicks` appears!
+            rc_both, ans_both, _ = run_play("click", "Tick Both")
+            both_changes = ans_both[0].get("turn", {}).get("state_changes", [])
+            expect(rc_both == 0
+                   and any(s.startswith("TurnLab.clicks:") for s in both_changes)
+                   and not any("spent_us" in s or "clock" in s or "state changed" in s for s in both_changes),
+                   "mixed ignored/non-ignored mutation did not filter cleanly", (rc_both, ans_both))
+        finally:
+            root_ignore.unlink(missing_ok=True)
+            local_ignore.unlink(missing_ok=True)
+
+        # 11. `--ui-only` (per-command, global, env GDBLOOD_PLAY_UI_ONLY=1, and sticky `play start --ui-only`):
+        #     skips Blood FFI state reads while keeping UI `changed:`, `visible_modals`, `new_errors`, and `new_traces`.
+        rc_u1, ans_u1, _ = run_play('click "Trigger Trace" --ui-only')
+        t_u1 = ans_u1[0].get("turn", {})
+        expect(rc_u1 == 0 and t_u1.get("state_changes") == []
+               and t_u1.get("visible_modals") == 1
+               and any(t.get("decision") == "open_modal" for t in t_u1.get("new_traces", [])),
+               "per-command `--ui-only` did not skip state_changes while keeping modals/traces", (rc_u1, ans_u1))
+        run_play("key", "Escape")
+
+        rc_u2, ans_u2, _ = run_play("--ui-only", "click", "Trigger Trace")
+        t_u2 = ans_u2[0].get("turn", {})
+        expect(rc_u2 == 0 and t_u2.get("state_changes") == [] and t_u2.get("visible_modals") == 1,
+               "global `--ui-only` did not skip state_changes while keeping modals", (rc_u2, ans_u2))
+        run_play("key", "Escape")
+
+        # Env `GDBLOOD_PLAY_UI_ONLY=1`.
+        env_proc = subprocess.run(
+            [str(GAME / "gdblood/gdblood"), "play", "--json", "click", "Trigger Trace"],
+            cwd=GAME,
+            env={**os.environ, "GDBLOOD_PLAY_UI_ONLY": "1"},
+            capture_output=True,
+            text=True,
+            timeout=1500,
+        )
+        env_ans = [json.loads(line) for line in env_proc.stdout.splitlines() if line.strip()]
+        expect(env_proc.returncode == 0 and env_ans
+               and env_ans[0].get("turn", {}).get("state_changes") == []
+               and env_ans[0].get("turn", {}).get("visible_modals") == 1,
+               "`GDBLOOD_PLAY_UI_ONLY=1` did not skip state_changes while keeping modals", (env_proc.returncode, env_ans))
+        run_play("key", "Escape")
+
+        # Sticky `play start --ui-only`: skips `dvr.init_baseline()` AND skips state_changes on follow-up commands.
+        rc_su, ans_su, err_su = run_play("start", "--ui-only", "--scene", "res://turn_lab.tscn")
+        expect(rc_su == 0 and ans_su and not ans_su[0].get("error"), "failed sticky `play start --ui-only`", (rc_su, ans_su, err_su))
+        rc_sdiff, ans_sdiff, _ = run_play("diff", "--since", "start")
+        expect(rc_sdiff == 1 and "no snapshot named `start`" in ans_sdiff[0].get("error", ""),
+               "`play start --ui-only` did not skip `dvr.init_baseline()`", (rc_sdiff, ans_sdiff))
+        rc_sc, ans_sc, _ = run_play("click", "Trigger Trace")
+        t_sc = ans_sc[0].get("turn", {})
+        expect(rc_sc == 0 and t_sc.get("state_changes") == []
+               and t_sc.get("visible_modals") == 1
+               and any(t.get("decision") == "open_modal" for t in t_sc.get("new_traces", [])),
+               "sticky `play start --ui-only` did not persist on follow-up command", (rc_sc, ans_sc))
     finally:
         run_play("stop")
         for path in (blood_file, gd_file, scene_file, GAME / "godot/turn_lab_wiring.gd.uid"):

@@ -112,3 +112,30 @@ test "is_supervisor_alive and is_supervisor_pid fail closed on missing folders a
         }
     } catch { _ => { assert false } }
 }
+
+test "dead run and oneshot dirs are swept while live-PID dirs stay untouched" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-sweep-")?
+        defer { let _ = try dir.close() }
+        let root = resolved(dir.path())?
+        let my_pid = std.os.current_pid().to_u64()
+        let dead_pid: u64 = 4194300
+        if !is_running(dead_pid) {
+            let dead_run = std.path.join(root, ".gdblood/play/runs/r-$dead_pid-dead01")
+            let live_run = std.path.join(root, ".gdblood/play/runs/r-$my_pid-live01")
+            std.sys.Fs.make_dir_all(dead_run)?
+            std.sys.Fs.make_dir_all(live_run)?
+            sweep_dead_run_dirs(root)
+            assert !exists(dead_run)
+            assert exists(live_run)
+
+            let dead_one = std.path.join(root, ".gdblood/play/oneshot-$dead_pid-dead02")
+            let live_one = std.path.join(root, ".gdblood/play/oneshot-$my_pid-live02")
+            std.sys.Fs.make_dir_all(dead_one)?
+            std.sys.Fs.make_dir_all(live_one)?
+            sweep_dead_oneshot_dirs(root)
+            assert !exists(dead_one)
+            assert exists(live_one)
+        }
+    } catch { _ => { assert false } }
+}

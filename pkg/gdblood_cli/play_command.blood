@@ -4,112 +4,99 @@ namespace gdblood_cli
 // `godot_tools/play_server.gd` over loopback TCP, supervised by `gdblood _play-session` (zero bash).
 
 pub const PLAY_USAGE: str = """
-    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1280x720] [--max-fps 10] [--seed 1]
-                              [--patience 10] [--game GAME] [--save FILE] [COMMAND ..]
-           gdblood play COMMAND [COMMAND ..]
-           gdblood play again | log [LINES] | stop
-           gdblood play run [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] FILE ..
+    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only] [COMMAND ..]
+           gdblood play COMMAND [COMMAND ..] | again | log [LINES] | stop
+           gdblood play [run] [--jobs N] [--shot-on-fail DIR] [--max-fps 10] FILE.play ..
+           gdblood play help more
+
+    Plays a Godot game with nobody at the screen (frozen between commands).
+    Global flags: `--json`, `--quiet` (no turn delta), `--ui-only` (skip Blood state reads), `--in DIR`.
+
+    Core commands
+      "look [NODE] [--interactive] [--filter TEXT]"  what is on screen (words, place, [@N] handle)
+      "press TARGET"                                 press a button, menu item, tab, or row
+      "click TARGET|x,y [right|middle] [--index N]"  click by words, @N handle, node, or pixels
+      "key KEY" / "type [@N] TEXT"                   press keys (`Space`, `Ctrl+S`) or type text
+      "drag FROM TO" / "wheel TARGET dir N"          drag controls/world or scroll (`scroll`)
+      "hover TARGET" / "hold TARGET" / "release"     hover for tooltips or keep buttons/keys down
+      "step [N]" / "wait EXPR [--frames N]"          advance frames (`frames`) or wait for truth
+      "get NODE | $$Node.field" / "set N.prop = V"   inspect nodes, fields, or expressions
+      "shot out.png"                                 capture a PNG screenshot (needs non-headless)
+      "audit [NODE] [--ui] [--scene] [--errors]"     check UI hygiene, scene sanity, and errors
+
+    Sessions & scripts
+      start --close ...      isolated one-shot session; always stops Godot on pass, failure, or signal
+      start --ui-only ...    sticky UI-only mode (`GDBLOOD_PLAY_UI_ONLY=1`); skips Blood FFI reads
+      .gdblood-play-ignore   glob patterns (`spent_us`, `World/Grid.occupancy_bytes`) skipped in deltas
+      gdblood play F.play    run `.play` scripts (parallel by default, `--jobs N` / `GDBLOOD_PLAY_JOBS`)
+
+    Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`,
+    `filmstrip`, `diff-shot`, `zoom`, `record`/`replay`, `say`, `pin`/`pins`) and `.play` syntax.
+    """
+
+pub const PLAY_USAGE_MORE: str = """
+    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only]
+                              [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
+                              [--game GAME] [--save FILE] [COMMAND ..]
+           gdblood play run [--jobs N | -j N] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
            gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
            gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
            gdblood play replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]
            gdblood play pins [--clear] [--json]
 
-    Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
-    `gdblood play --in FOLDER ..`. The game stands still between commands, so nothing happens while you think. Each COMMAND
-    is one argument, in quotes, and several can go into one call:
-
-      gdblood play start --max-fps 60 "look"           start, and see what is on the screen
-      gdblood play "press New game" "step 60" "look"   press a button, let a second pass, look again
-      gdblood play "shot now.png"                      take a picture, and open it: only that shows colours and the world
-      gdblood play stop                                always, when you are done
-
-    See
-      "look [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
-                                    what is on the screen, a line for each thing to read or press, with its words, place and [@N] handle
-      "places"                      a map in letters of what lies where, 12 x 8 points: things that the game names, nodes,
-                                    panels, what is out of sight, and what turned the camera. "places 24x16" has more
-                                    points, "places 400,300 800,600" a part of the window. "places hover" moves the mouse
-                                    over them, and says what the game answers there with the tool in hand
-      "shot name.png"               a picture. What is in the 2D or 3D world has no words, so read its place, x,y, off this
+    Advanced & inspection commands
+      "places [WxH | x1,y1 x2,y2 | hover]"
+                                    a map in letters of what lies where, 12 x 8 points (or custom grid/region/hover)
+      "tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
+                                    every node with class, text and place, down to what is hidden
+      "ui-audit [NODE]"             walks visible Controls for overlaps, clipped text, out-of-bounds, zero-size, focus
+      "scene-audit [--max-nodes N]" walks Node3D/Node2D for NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
       "filmstrip out.png [--frames 60] [--shots 6]"
                                     steps the game, captures N frames, and writes one labeled contact-sheet PNG
       "diff-shot a.png b.png [--out diff.png] [--expect-same]"
                                     compares two PNGs (changed pixels, percent, bbox, optional highlighted diff PNG)
       "zoom in.png WxH+X+Y [--scale 3] --out out.png"
                                     crops & nearest-neighbor zooms a PNG region, or `--from-diff a.png b.png` for changed bbox
-      "audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error|warning]"
-                                    unified UI hygiene + 3D/2D scene sanity + recent runtime errors in one pass
-      "ui-audit [NODE]"             walks visible Controls for overlaps, clipped text, out-of-bounds, zero-size, empty textures, bad focus
-      "scene-audit [--max-nodes N]" walks Node3D/Node2D for NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
-      "tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
-                                    every node with class, text and place, down to what is hidden
-      "get NODE"                    its properties, its own fields, and its signal connections
-      "get $$Player.position.x"      any value or expression. A node needs its `$$` there
       "state [Node.field]"          reads Blood node state (targeted field via fast inspection, or all Blood nodes)
       "diff [--since LABEL]"        shows exact Blood field changes (`before -> after`); `--save LABEL` saves a snapshot
       "trace [--tag T] [--actor N]" reads the debug-only Blood trace/decision ring buffer (`--clear` resets it)
       "say \"MSG\" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] [--clear]"
-                                    draws a callout box and optional arrow on a node target (`@N`, path, or text) or pixel coords
+                                    draws a callout box and optional arrow on a node target (`@N`, path, or text) or pixels
       "pin \"NOTE\" [--at TARGET|x,y]"
                                     drops a visual pin marker and saves a pin record + screenshot + Blood state into `.gdblood/pins/`
                                     (interactively in a live window: press F9 or Ctrl+Shift+Click; read with `gdblood play pins`)
       "record NAME [--shots]" / "record-stop"
                                     records inputs and per-step Blood state (plus baseline PNGs with `--shots`) into `.gdblood/takes/NAME/`
-    Do
-      "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
-                                    and says why the button did not fire, or that a player could not press it
-      "click 320,200"               the mouse at a place of the picture, a `@N` handle from `look`, a node, or anything by its words. A node of
-                                    the 3D world is clicked where it is in sight, and the answer says if it is not.
-                                    Add `--index N` when multiple controls match; add `--quiet` to omit the turn delta
-      "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5" or drag @4 @7
-      "hold 700,450"                the mouse button stays down there over the next commands: `hover`, `look`, `key Escape`,
-                                    until "release". Also "hold Crate right shift", "hold W", "hold Ctrl+W", and "release W"
-      "wheel Rows down 3"           three turns: up, down, left or right (alias: `scroll`)
-      "hover Start"                 the mouse moves there and stays (`hover @4` too). Says the tooltip
-      "key Space" "key Ctrl+S"      "type hello" writes into the focused field, or `type @4 "hello"` focuses and types into `@4`
-      "action jump"                 an action of the project's input map
-                                    --frames 30 after press, click, drag, hover, key and action holds it for so long
-                                    `right` or `middle` after click and drag is for that button of the mouse, and shift,
-                                    ctrl, alt or meta is held meanwhile: "drag 700,400 900,400 right" turns many cameras
-      "set Player.position = Vector2(10, 20)"
-    Let time pass
-      "step 60"                     60 frames, which are one second of the game (alias: `frames`)
-      "wait $$Player.score >= 3 [--frames 600]"       until it is true. Fails after so many frames
 
-    After each input you read what `changed` during it: words first, then buttons, panels and the scene, and the 3D world as
-    numbers. What also changes without input, such as a clock, is under `meanwhile`. If an effect takes longer, `step 30`
-    and `look`. A game's own errors are shown with the command they happened in. When a command fails, those after it in
-    the same call are left out, and the exit code is 1.
-    A game can name its tiles, cards or drawn parts, and `look` then lists them: `click "tile 3,1"`, `look tile` for all of
-    them, `click key=3,1`, `click nothing`, and `drag "tile 3,1" +200,+0` for so far from there.
-    A button that the game draws itself goes by its name for screen readers or its tooltip. If a thing has no words at all,
-    use the name that `look` gives it, such as @Button@12, or its place.
+    Input modifiers & custom targets
+      --frames N after press, click, drag, hover, key, and action holds it for N frames.
+      `right` or `middle` after click and drag selects that mouse button; shift, ctrl, alt, or meta is held meanwhile.
+      A game can name its tiles, cards, or drawn parts: `click "tile 3,1"`, `look tile`, `click key=3,1`,
+      `click nothing`, `drag "tile 3,1" +200,+0`.
 
-    To keep what you played as a check, write it into a file, a command on each line:
+    Turn deltas & ignore filters
+      After each mutating input you see what `changed` in UI plus Blood `state:` changes, `modals:`, `trace:`, and errors.
+      Use `--quiet` to omit turn deltas, or `--ui-only` (global, per-command, sticky `play start --ui-only`, or
+      `GDBLOOD_PLAY_UI_ONLY=1`) to skip Blood FFI state reads while keeping UI `changed:`, modals, errors, and traces.
+      List glob patterns in `.gdblood-play-ignore` (repo root) or `.gdblood/play-ignore` (local), one per line
+      (e.g. `spent_us`, `clock`, `World/Grid.occupancy_bytes`), to skip noisy fields before FFI reads.
 
-      start res://main.tscn --seed 1        # the first line, with any option of `start`
+    Writing `.play` scripts
+      start res://main.tscn --seed 1        # first line, with any option of `start`
       keep before = $$Player.score
       press "Buy"
-      wait look "Sold" "the sale is done"   the last text says what it waits for
-      wait look "Halftime.."                `..` for a text that goes on, such as "Halftime, 6 min"
-      expect $$Player.score == before + 1    fails if it is not true, and if it was true before the last input too
-      expect "Buy" disabled                 or enabled, on, off, gone. `expect look "Sold"`: it is on the screen
-      key F9 quiet                          an input that does nothing fails, unless its line ends in `quiet`
-      expect still $$Player.lives == 3       true before the input and after it
+      wait look "Sold" "the sale is done"   # trailing quoted text names what it waits for
+      wait look "Halftime.."                # `..` matches a prefix
+      expect $$Player.score == before + 1    # must be true now and false before the last input
+      expect "Buy" disabled                 # or enabled, on, off, gone; `expect look "Sold"` checks screen text
+      key F9 quiet                          # an input that does nothing fails unless it ends with `quiet`
+      expect still $$Player.lives == 3       # true before and after the input
 
-    `gdblood play run shop.play` plays it in a game of its own, and says at which line it failed, with the values and what
-    the last input did. It takes names, and a place such as 320,200 only if the line ends in `anywhere`. An error of the
-    game fails it too. `expect` reads fields, and calls only what cannot change anything. `--save`
-    starts from a save beside the file, if the game says how it loads one (see the guide). The game gets a copy.
-
-    `start` builds the game first, and opens a window that nobody sees. --headless opens none, and then there is no `shot`.
-    10 frames pass in a second, so that other programs come first. --max-fps 60 is as fast as a player's.
-    `again` builds, starts over and repeats every command of the session, also after one that failed, and says at the end
-    which did. `log` is what Godot wrote. A game that nobody asks anything for 15 minutes ends, and so does one that
-    computes for 10 seconds without a frame (--patience): then `play` says where it was.
-    With --json each answer is a line of JSON: `value` has what `get`, `look` or `tree` found, and `problems` the errors
-    with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
+    `gdblood play run shop.play` (or `gdblood play shop.play`) runs scripts in isolated games, parallel by default
+    (`min(files, 4)` workers; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pixel clicks require `anywhere`.
+    `--save` copies a save beside the `.play` file. `again` rebuilds, restarts, and replays all session commands.
+    `log [N]` prints Godot's output. Idle games end after 15 minutes; hangs stop after `--patience` seconds (default 10).
     """
 
 priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
@@ -141,6 +128,8 @@ pub struct PlaySession {
     /// How long a frame took in the last long command, for the next one's estimate.
     pub frame_us: u64 = 0
     pub is_headless: bool = false
+    /// Sticky `--ui-only` mode: skips Blood FFI state reads in turn deltas while keeping UI changes, modals, errors, and traces.
+    pub is_ui_only: bool = false
     /// A save of the game to begin with. The game gets a copy.
     pub save: str = ""
     /// Ended by `stop`, and not by itself.
@@ -215,6 +204,11 @@ pub struct Player {
     gdblood: str
     is_json: bool
     is_quiet: bool = false
+    is_ui_only: bool = false
+    /// When true, `_play-session run-tied` stops Godot + Xvfb as soon as this process exits.
+    tie_to_starter: bool = false
+    /// Optional isolated user-data directory (`XDG_DATA_HOME` on Linux, `APPDATA` on Windows).
+    user_data_dir: str = ""
     session: PlaySession
     /// Where it writes. A game of `play run` has a folder of its own, and leaves the one alone that somebody plays.
     place: str
@@ -228,66 +222,124 @@ priv fn Player.root(p: Player) -> str { p.knowledge.workspace.root.clone() }
 priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), "${p.place}/$name") }
 
 /// Returns the exit status.
-pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let (left, is_json, is_quiet) = extract_global_play_flags(words)
+pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if words.len() >= 2 && words[0] == "_run-worker" {
+        return run_script_worker(words[1])?
+    }
+    let flags = parse_global_play_flags(words)
+    let left = flags.words
+    let is_json = flags.is_json
+    let is_quiet = flags.is_quiet
+    let is_ui_only = flags.is_ui_only
+    let is_close = flags.is_close
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
     left = normalize_single_zoom(left)
+    if left.len() >= 2 && left[0] == "help" && left[1] == "more" {
+        std.sys.Stdio.write_out("$PLAY_USAGE_MORE\n")?
+        return 0
+    }
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
     }
     if left[0] == "diff-shot" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         return run_diff_shot_command(here, gdblood, is_json, left.slice(1, left.len()))?
     }
     if left[0] == "zoom" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         return run_zoom_command(here, gdblood, is_json, left.slice(1, left.len()))?
     }
     let plain = project_without_blood(here)?
     let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
     let _ = own_folder(workspace.root, PLAYED)?
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
-    if left[0] == "run" { return run_scripts(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))? }
-    if left[0] == "replay" { return replay_take(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))? }
+    if left[0] == "run" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
+        return run_scripts(workspace, plain, here, gdblood, is_json, is_ui_only, left.slice(1, left.len()))?
+    }
+    if is_direct_play_script(left) {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
+        return run_scripts(workspace, plain, here, gdblood, is_json, is_ui_only, left)?
+    }
+    if left[0] == "replay" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
+        return replay_take(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))?
+    }
     if left.len() == 1 && (left[0] == "pins" || left[0].starts_with("pins ")) {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         let pin_args = split_quoted(left[0])
         return run_pins_command(workspace, is_json, pin_args.slice(1, pin_args.len()))?
     }
     if left[0] == "pins" && left.slice(1, left.len()).all({ w => w.starts_with("--") }) {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         return run_pins_command(workspace, is_json, left.slice(1, left.len()))?
     }
     let earlier = read_session(workspace.root, PLAYED)?
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
     let verb = left[0].clone()
+    if is_close && verb != "start" {
+        fail Stopped { reason: "`--close` can only be used with `play start`" }
+    }
     // `play log 20`, and not the first of several commands.
     let is_log = verb == "log" && (left.len() == 1 || (left.len() == 2 && number_in(left[1]) is .Some(_)))
-    let commands: Vec<str> = []
+    let raw_commands: Vec<str> = []
     let was_said: u64 = 0
+    let place = PLAYED.clone()
     if verb == "start" {
-        let options = read_start_options(left.slice(1, left.len()))?
-        // The game before goes on until the new one is built.
-        options.0.folder = session.folder.clone()
-        session = options.0.clone()
+        let (started, start_close, rest) = read_cli_start_options(left.slice(1, left.len()))?
+        is_close = is_close || start_close
+        if is_ui_only { started.is_ui_only = true }
+        if is_close {
+            sweep_dead_oneshot_dirs(workspace.root)
+            place = "$PLAYED/oneshot-${std.os.current_pid()}-${random_hex(3)?}"
+            let _ = own_folder(workspace.root, place)?
+            session = started
+        } else {
+            // The game before goes on until the new one is built.
+            started.folder = session.folder.clone()
+            session = started
+        }
         if session.save != "" {
             if !exists(session.save) { fail Stopped { reason: "there is no save ${session.save}" } }
             // `again` may come from another folder.
             session.save = resolved(session.save)?
         }
-        commands = options.1.clone()
+        raw_commands = rest
     } else if verb == "again" {
         if !was_started { fail Stopped { reason: "there is no session to repeat" } }
-        commands = session.said.clone()
-        was_said = commands.len()
-        for word in left.slice(1, left.len()) { commands.push(word.clone()) }
+        raw_commands = session.said.clone()
+        was_said = raw_commands.len()
+        for word in left.slice(1, left.len()) { raw_commands.push(word.clone()) }
     } else if verb != "stop" && !is_log {
-        commands = split_commands(left)
+        raw_commands = split_commands(left)
     }
-    for command in commands { check_command(command)? }
+    let commands: Vec<str> = []
+    for raw in raw_commands {
+        let parsed = parse_command_line(0, raw)
+        if parsed.command == "" && raw.trim().starts_with("#") { continue }
+        check_command(parsed.command)?
+        commands.push(parsed.command)
+    }
+
+    let ws_root = workspace.root.clone()
+    let cleanup_place = if is_close { place.clone() } else { "" }
+    defer {
+        if cleanup_place != "" {
+            cleanup_oneshot_place(ws_root, cleanup_place)
+        }
+    }
 
     let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
-    let player = open_player(workspace, plain, here, gdblood, is_json, session, PLAYED, generated_dir)?
+    let player = open_player(workspace, plain, here, gdblood, is_json, session, place, generated_dir)?
     player.is_quiet = is_quiet
+    player.is_ui_only = is_ui_only
+    player.tie_to_starter = is_close
+    if is_close {
+        player.user_data_dir = std.path.join(ws_root, "$cleanup_place/user_data")
+    }
     if verb == "stop" {
         let lock = player.lock()?
         defer lock.release()
@@ -404,18 +456,91 @@ priv fn Player.prepare_plain(p: Player, mut waits: Vec<Wait>) needs { std.sys.En
     }
     // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
     if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
-        let _ = run_godot(p.root(), quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import", mut waits)?
+        let output = run_godot(p.root(), quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import", mut waits)?
+        if !(output.status is .Code { code: 0 }) {
+            let tail = tail_lines("${output.stdout}\n${output.stderr}", 8)
+            let said = if tail == "" { "" } else { ", and said last:\n$tail" }
+            fail Stopped { reason: "Godot did not finish importing the project: Godot ended ${how_it_ended(output.status)}$said" }
+        }
     }
 }
 
+priv fn tail_lines(text: str, count: u64) -> str {
+    let lines = text.trim().lines()
+    let start: u64 = if lines.len() > count { lines.len() - count } else { 0 }
+    std.text.join(lines.slice(start, lines.len()), "\n")
+}
+
+/// Whether `left` begins with a `.play` script path (so `gdblood play path/to/test.play` forwards to `run_scripts`).
+pub fn is_direct_play_script(left: Vec<str>) -> bool {
+    if left.is_empty() { return false }
+    let first = left[0]
+    first.ends_with(".play") && !VERBS.contains(first.split(" ")[0])
+}
+
+/// Sweeps dead `.gdblood/play/oneshot-<pid>-*` directories left behind by crashed or killed `--close` runs.
+priv fn sweep_dead_oneshot_dirs(root: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let base = std.path.join(root, PLAYED)
+    let entries = (try std.sys.Fs.list(base)).ok() ?? return
+    let me = std.os.current_pid().to_u64()
+    for entry in entries {
+        let pid = parse_pid_dir(entry.name, "oneshot-") ?? continue
+        if pid == me || is_running(pid) { continue }
+        let place = "$PLAYED/${entry.name}"
+        if ((try read_session(root, place)).ok() ?? .None) is .Some(sess) {
+            if sess.folder != "" && exists(sess.folder) {
+                let _ = stop_play_session(sess.folder)
+            }
+        }
+        let _ = try std.sys.Fs.remove_tree(std.path.join(root, place))
+    }
+}
+
+/// Shuts down an ephemeral `play start --close` session and removes its directory without emitting stdout.
+priv fn cleanup_oneshot_place(root: str, place: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } {
+    if ((try read_session(root, place)).ok() ?? .None) is .Some(sess) {
+        if sess.folder != "" && exists(sess.folder) {
+            if (try read_play_endpoint(sess.folder)).ok() is .Some(ep) {
+                let _: Option<str> = try send_to(ep, "{\"words\":[\"stop\"],\"token\":${std.json.encode<str>(ep.token)}}\n", 5000)
+            }
+            for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
+                if is_session_over(sess.folder) { break }
+                pause()
+            }
+            if !is_session_over(sess.folder) {
+                let _ = stop_play_session(sess.folder)
+            }
+        }
+    }
+    let _ = try std.sys.Fs.remove_tree(std.path.join(root, place))
+}
+
 pub fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) needs { std.sys.Env } fails { Stopped } {
+    let (session, _, rest) = parse_start_options_inner(words, false)?
+    (session, rest)
+}
+
+pub fn read_cli_start_options(words: Vec<str>) -> (PlaySession, bool, Vec<str>) needs { std.sys.Env } fails { Stopped } {
+    parse_start_options_inner(words, true)?
+}
+
+priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySession, bool, Vec<str>) needs { std.sys.Env } fails { Stopped } {
     let session = PlaySession { max_fps: chosen_fps()? ?? QUIET_FPS }
+    let is_close = false
     let i: u64 = 0
     while i < words.len() && words[i].starts_with("--") {
         let option = words[i].clone()
         i += 1
         if option == "--headless" {
             session.is_headless = true
+            continue
+        }
+        if option == "--ui-only" {
+            session.is_ui_only = true
+            continue
+        }
+        if allow_close && option == "--close" {
+            is_close = true
             continue
         }
         if i == words.len() { fail Stopped { reason: "$option needs a value" } }
@@ -432,7 +557,7 @@ pub fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) needs { st
             _ => fail Stopped { reason: "`play start` has no option $option" }
         }
     }
-    (session, words.slice(i, words.len()))
+    (session, is_close, words.slice(i, words.len()))
 }
 
 /// Commands may be written without quotes if there is only one: `play press Start`.
@@ -443,7 +568,7 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
     if words[0].contains(" ") || rest_is_commands { return words.clone() }
     let v = words[0].clone()
-    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" {
+    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "hover" {
         let parts: Vec<str> = [v]
         for i in 1..words.len() { parts.push(quote_dvr_token(words[i])) }
         return [std.text.join(parts, " ")]
@@ -958,8 +1083,8 @@ priv const PAUSE_MS: u64 = 20
 
 priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns: (PAUSE_MS * MILLISECOND).to_i64() }) }
 
-/// Builds the game and starts it over.
-pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// Builds the game (if Blood or C#) and imports the project once, returning the resolved Godot program path.
+pub fn Player.prepare_game(p: Player, mut waits: Vec<Wait>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let game = p.knowledge.game.clone()
     if game.package == "" { p.prepare_plain(mut waits)? } else {
         let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
@@ -967,8 +1092,13 @@ pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { s
         }
     }
     let godot = find_godot_for(p.knowledge.workspace.godot_api)?
-    let project = std.path.join(p.root(), game.project_folder)
     import_if_needed(p.root(), game.project_folder, mut waits, p.knowledge.workspace.godot_api)?
+    godot
+}
+
+/// Starts a game whose library and Godot import are already prepared.
+pub fn Player.start_prepared(mut p: Player, godot: str, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let project = std.path.join(p.root(), p.knowledge.game.project_folder)
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
     // `_play-session` gives a launcher this file via `GDBLOOD_WAITING`.
@@ -991,8 +1121,14 @@ pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { s
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
 }
 
+/// Builds the game and starts it over.
+pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let godot = p.prepare_game(mut waits)?
+    p.start_prepared(godot, mut waits)?
+}
+
 /// Gives the game a copy of the save it begins with, if there is one.
-priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if p.session.save == "" { return p.ask("status")? }
     let copy = p.file("save_${file_name(p.session.save)}")
     std.sys.Fs.write(copy, std.sys.Fs.read(p.session.save)?)?
@@ -1015,10 +1151,29 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     if p.session.is_headless { godot_args.push("--headless") }
-    let godot_env = godot_environment(godot, [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"), ("GDBLOOD_PLAY_ROOT", p.root()), ("GDBLOOD_PLAY_QUIET", if p.is_quiet { "1" } else { "0" }),
-    ])
-    p.session.folder = launch_play_session(p.root(), p.gdblood, p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot, godot_args, godot_env)?
+    let effective_ui_only = p.is_ui_only || p.session.is_ui_only || is_env_ui_only()
+    let env_changes: Vec<(str, str)> = [
+        ("GDBLOOD_INSPECT", "1")
+        ("GDBLOOD_SAY_BUILD", "quietly")
+        ("GDBLOOD_MAX_FPS", "${p.session.max_fps}")
+        ("GDBLOOD_PATIENCE", "${p.session.patience}")
+        ("GDBLOOD_PLAY_SIZE", size.clone())
+        ("GDBLOOD_PLAY_SCENE", p.session.scene.clone())
+        ("GDBLOOD_PLAY_SEED", "${p.session.seed}")
+        ("GDBLOOD_PLAY_ROOT", p.root())
+        ("GDBLOOD_PLAY_QUIET", if p.is_quiet { "1" } else { "0" })
+        ("GDBLOOD_PLAY_UI_ONLY", if effective_ui_only { "1" } else { "0" })
+    ]
+    if p.user_data_dir != "" {
+        std.sys.Fs.make_dir_all(p.user_data_dir)?
+        if std.os.windows() {
+            env_changes.push(("APPDATA", p.user_data_dir.clone()))
+        } else {
+            env_changes.push(("XDG_DATA_HOME", p.user_data_dir.clone()))
+        }
+    }
+    let godot_env = godot_environment(godot, env_changes)
+    p.session.folder = launch_play_session(p.root(), p.gdblood, p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot, godot_args, godot_env, p.tie_to_starter)?
     p.session.is_stopped = false
     p.session.said = []
     p.session.state = p.knowledge.project_state()?
@@ -1101,7 +1256,7 @@ priv fn send_to(endpoint: PlayEndpoint, line: str, timeout_ms: u64) -> str needs
     received.into_str_lossy()
 }
 
-pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
+pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
 
 /// What `play run` asks beside the command: what the input did, and which conditions were true right before it.
 pub struct Proving {
@@ -1112,16 +1267,21 @@ pub struct Proving {
     pub expects: Vec<str> = []
 }
 
-pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let trimmed_cmd = command.trim().clone()
     let raw_verb = trimmed_cmd.split(" ")[0].clone()
     let extra_json = ""
-    let (without_quiet, cmd_quiet) = if raw_verb == "type" || raw_verb == "say" {
-        (trimmed_cmd.clone(), false)
+    let (without_quiet, cmd_quiet, cmd_ui_only) = if raw_verb == "type" || raw_verb == "say" {
+        (trimmed_cmd.clone(), false, false)
     } else {
-        split_quiet_flag(trimmed_cmd)
+        let pre = if proving is .None { parse_command_line(0, trimmed_cmd).command } else { trimmed_cmd.clone() }
+        let (s1, q1) = split_quiet_flag(pre)
+        let (s2, u1) = split_ui_only_flag(s1)
+        let final_cmd = if proving is .None { parse_command_line(0, s2).command } else { s2 }
+        (final_cmd, q1, u1)
     }
     let is_quiet = p.is_quiet || cmd_quiet
+    let is_ui_only = p.is_ui_only || p.session.is_ui_only || cmd_ui_only || is_env_ui_only()
     let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" || raw_verb == "zoom" {
         (without_quiet.clone(), 0u64)
     } else {
@@ -1133,7 +1293,6 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         text = split.0.clone()
         reason = split.1.clone()
     }
-    if text.trim().starts_with("expect still ") { text = "expect ${text.trim()["expect still ".len()..text.trim().len()]}" }
     let words: Vec<str> = []
     for word in text.split(" ") { if word != "" { words.push(word.clone()) } }
     let verb = words[0].clone()
@@ -1172,7 +1331,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let proves = proving is .Some(_)
     let asked = proving ?? Proving { input_line: 0 }
     let endpoint = read_play_endpoint(p.session.folder)?
-    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames,\"quiet\":$is_quiet$extra_json,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames,\"quiet\":$is_quiet,\"ui_only\":$is_ui_only$extra_json,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -1210,39 +1369,68 @@ priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {
     ("${command[0..at]}${after[number.len()..after.len()]}", frames)
 }
 
-/// Extracts global `--json` and `--quiet` flags without stripping `--quiet` from `type`, `say`, or after `--`.
-pub fn extract_global_play_flags(words: Vec<str>) -> (Vec<str>, bool, bool) {
-    let left: Vec<str> = []
-    let is_json = false
-    let is_quiet = false
+/// Global flags extracted from `gdblood play ...`.
+pub struct GlobalPlayFlags {
+    pub words: Vec<str> = []
+    pub is_json: bool = false
+    pub is_quiet: bool = false
+    pub is_ui_only: bool = false
+    pub is_close: bool = false
+}
+
+/// Whether `GDBLOOD_PLAY_UI_ONLY=1` is set in the environment.
+pub fn is_env_ui_only() -> bool needs { std.sys.Env } {
+    (std.sys.Env.var("GDBLOOD_PLAY_UI_ONLY") ?? "").trim() == "1"
+}
+
+/// Extracts global `--json`, `--quiet`, `--ui-only`, and `--close` flags without stripping them from `type`, `say`, or after `--`.
+pub fn parse_global_play_flags(words: Vec<str>) -> GlobalPlayFlags {
+    let out = GlobalPlayFlags {}
     let after_sep = false
     for word in words {
         if word == "--" {
             after_sep = true
-            left.push(word.clone())
+            out.words.push(word.clone())
             continue
         }
-        let is_literal_verb = !left.is_empty() && (left[0] == "type" || left[0] == "say")
+        let is_literal_verb = !out.words.is_empty() && (out.words[0] == "type" || out.words[0] == "say")
         if !after_sep && !is_literal_verb && word == "--json" {
-            is_json = true
+            out.is_json = true
             continue
         }
-        let allow_global_quiet = !after_sep && !is_literal_verb && (left.is_empty() || left[0].contains(" "))
-        if allow_global_quiet && word == "--quiet" {
-            is_quiet = true
+        let allow_global_flag = !after_sep && !is_literal_verb && (out.words.is_empty() || out.words[0].contains(" "))
+        if allow_global_flag && word == "--quiet" {
+            out.is_quiet = true
             continue
         }
-        left.push(word.clone())
+        if allow_global_flag && word == "--ui-only" {
+            out.is_ui_only = true
+            continue
+        }
+        if allow_global_flag && word == "--close" {
+            out.is_close = true
+            continue
+        }
+        out.words.push(word.clone())
     }
-    (left, is_json, is_quiet)
+    out
 }
 
 /// Takes `--quiet` out of a single command string when present outside quotes (handles duplicates).
 pub fn split_quiet_flag(command: str) -> (str, bool) {
+    split_command_flag(command, "--quiet")
+}
+
+/// Takes `--ui-only` out of a single command string when present outside quotes (handles duplicates).
+pub fn split_ui_only_flag(command: str) -> (str, bool) {
+    split_command_flag(command, "--ui-only")
+}
+
+priv fn split_command_flag(command: str, flag: str) -> (str, bool) {
     let current = command.clone()
     let found_any = false
     loop {
-        let (next, stripped) = strip_one_quiet_flag(current)
+        let (next, stripped) = strip_one_command_flag(current, flag)
         if !stripped { return (current, found_any) }
         current = next
         found_any = true
@@ -1258,11 +1446,12 @@ priv fn matches_ascii_at(text: str, at: u64, needle: str) -> bool {
     true
 }
 
-priv fn strip_one_quiet_flag(command: str) -> (str, bool) {
+priv fn strip_one_command_flag(command: str, flag: str) -> (str, bool) {
     let quote: u8 = 0
     let escaped = false
     let i: u64 = 0
     let n = command.len()
+    let flen = flag.len()
     while i < n {
         let ch = command.byte(i)
         if escaped {
@@ -1281,12 +1470,12 @@ priv fn strip_one_quiet_flag(command: str) -> (str, bool) {
             i += 1
             continue
         }
-        if ch == '-' && matches_ascii_at(command, i, "--quiet") {
+        if ch == '-' && matches_ascii_at(command, i, flag) {
             let before_ok = i == 0 || command.byte(i - 1) == ' '
-            let after_ok = i + 7 == n || command.byte(i + 7) == ' '
+            let after_ok = i + flen == n || command.byte(i + flen) == ' '
             if before_ok && after_ok {
                 let left = command[0..i].trim()
-                let right = command[i + 7..n].trim()
+                let right = command[i + flen..n].trim()
                 let joined = if left == "" { right.clone() } else if right == "" { left.clone() } else { "$left $right" }
                 return (joined, true)
             }
