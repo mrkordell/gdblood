@@ -1,0 +1,456 @@
+// `gdblood play` DVR, state diffing, callout quoting, and headless take regression replay.
+namespace gdblood_cli
+
+priv const REPLAY_TURN_TIMEOUT_MS: u64 = 600000
+priv const REPLAY_PLACE: str = ".gdblood/play/run"
+
+/// A single recorded command + expected post-command Blood state snapshot from `take.json`.
+pub struct TakeStep {
+    pub index: u64
+    pub command: str
+    pub frame_after: u64 = 0
+    pub state: Map<str, Map<str, str>>
+}
+
+/// A recorded take loaded from `.gdblood/takes/<name>/take.json`.
+pub struct TakeFile {
+    pub path: str
+    pub name: str
+    pub scene: str = ""
+    pub seed: u64 = 1
+    pub size: str = ""
+    pub initial_frame: u64 = 0
+    pub initial_state: Map<str, Map<str, str>>
+    pub steps: Vec<TakeStep> = []
+}
+
+/// One node/field divergence found while replaying a take.
+@derive(std.Json)
+pub struct FieldMismatch {
+    pub kind: str
+    pub node: str
+    @std.Json(omit_empty) pub field: str = ""
+    @std.Json(omit_empty) pub expected: str = ""
+    @std.Json(omit_empty) pub actual: str = ""
+}
+
+/// Structured outcome of `gdblood play replay`.
+@derive(std.Json)
+pub struct ReplayResult {
+    pub take: str
+    pub is_matched: bool = false
+    pub steps_total: u64 = 0
+    pub steps_replayed: u64 = 0
+    @std.Json(omit_empty) pub diverged_step: Option<u64> = .None
+    @std.Json(omit_empty) pub diverged_command: str = ""
+    @std.Json(omit_empty) pub first_node: str = ""
+    @std.Json(omit_empty) pub first_field: str = ""
+    @std.Json(omit_empty) pub expected: str = ""
+    @std.Json(omit_empty) pub actual: str = ""
+    @std.Json(omit_empty) pub diffs: Vec<FieldMismatch> = []
+    @std.Json(omit_empty) pub error: str = ""
+    @std.Json(omit_empty) pub problems: Vec<Problem> = []
+    @std.Json(omit_empty) pub waits: Vec<Wait> = []
+}
+
+priv struct ReplayOptions {
+    pub target: str = ""
+    pub show_diff: bool = false
+    pub max_fps: Option<u64> = .None
+}
+
+/// Formats `say` / `record` CLI words as one command string, quoting tokens that contain whitespace or quotes.
+/// Returns `.None` when `words` should be handled by normal `split_commands`.
+pub fn format_dvr_command(words: Vec<str>) -> Option<str> {
+    if words.len() < 2 { return .None }
+    let verb = words[0].clone()
+    if verb != "say" && verb != "record" { return .None }
+    if verb.contains(" ") { return .None }
+    let parts: Vec<str> = [verb]
+    for i in 1..words.len() {
+        parts.push(quote_dvr_token(words[i]))
+    }
+    .Some(std.text.join(parts, " "))
+}
+
+priv fn quote_dvr_token(token: str) -> str {
+    if token != "" && !token.contains(" ") && !token.contains("\t") && !token.contains("\"") && !token.contains("'") {
+        return token.clone()
+    }
+    let escaped = token.replace("\\", "\\\\").replace("\"", "\\\"")
+    "\"$escaped\""
+}
+
+priv fn read_replay_options(words: Vec<str>) -> ReplayOptions fails { Stopped } {
+    let options = ReplayOptions {}
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if word == "--diff" {
+            options.show_diff = true
+            continue
+        }
+        if word == "--max-fps" {
+            if i == words.len() { fail Stopped { reason: "--max-fps needs a number" } }
+            let fps = number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }
+            options.max_fps = .Some(std.num.max(fps, 1))
+            i += 1
+            continue
+        }
+        if word.starts_with("--") {
+            fail Stopped { reason: "`play replay` has no option $word. Use `gdblood play replay <take-dir> [--diff] [--json]`" }
+        }
+        if options.target != "" {
+            fail Stopped { reason: "`play replay` takes one take directory or take.json path, not `${options.target}` and `$word`" }
+        }
+        options.target = word
+    }
+    if options.target == "" {
+        fail Stopped { reason: "`play replay` needs a take directory or name, such as `.gdblood/takes/my_take`" }
+    }
+    options
+}
+
+/// Resolves `<take-dir>`, `<take-dir>/take.json`, or a bare take name under `<root>/.gdblood/takes/<name>/take.json`.
+pub fn resolve_take_json(workspace_root: str, target: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let as_file = if target.ends_with(".json") { target.clone() } else { std.path.join(target, "take.json") }
+    if exists(as_file) { return as_file }
+    let in_workspace = std.path.join(workspace_root, as_file)
+    if exists(in_workspace) { return in_workspace }
+    let named = std.path.join(workspace_root, ".gdblood/takes/$target/take.json")
+    if exists(named) { return named }
+    fail Stopped { reason: "cannot find take.json for `$target` (checked `$as_file` and `$named`)" }
+}
+
+/// Canonicalizes an arbitrary JSON value so comparisons ignore whitespace, key order, and `1` vs `1.0` formatting.
+pub fn canonical_json(cursor: std.json.Cursor) -> str fails { std.json.Bad } {
+    match cursor.kind()? {
+        .Null => "null"
+        .Bool => if cursor.as_bool()? { "true" } else { "false" }
+        .Number => {
+            let raw = std.text.from_utf8_lossy(cursor.raw()?)
+            if (try std.num.parse_f64(raw)) is .Ok(v) {
+                let as_i = v.to_i64()
+                if as_i.to_f64() == v { return "$as_i" }
+            }
+            raw
+        }
+        .Str => std.json.encode<str>(cursor.as_str()?)
+        .Array => {
+            let items: Vec<str> = []
+            let at = cursor
+            while at.next_elem()? is .Some(item) {
+                items.push(canonical_json(item)?)
+            }
+            "[${std.text.join(items, ",")}]"
+        }
+        .Object => {
+            let entries: Vec<(str, str)> = []
+            let at = cursor
+            while at.next_field()? is .Some(field) {
+                entries.push((field.key_str()?, canonical_json(field.value)?))
+            }
+            entries.sort_by({ a, b => compare_str(a.0, b.0) })
+            let parts: Vec<str> = []
+            for entry in entries {
+                parts.push("${std.json.encode<str>(entry.0)}:${entry.1}")
+            }
+            "{${std.text.join(parts, ",")}}"
+        }
+    }
+}
+
+priv fn compare_str(a: str, b: str) -> std.Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+/// Parses a `{NodePath: {field: value}}` JSON object into canonicalized field strings.
+pub fn parse_state_map(cursor: std.json.Cursor) -> Map<str, Map<str, str>> fails { std.json.Bad } {
+    let nodes: Map<str, Map<str, str>> = Map.new()
+    if !(cursor.kind()? is .Object) { return nodes }
+    let at = cursor
+    while at.next_field()? is .Some(node_entry) {
+        let node_name = node_entry.key_str()?
+        let fields: Map<str, str> = Map.new()
+        if node_entry.value.kind()? is .Object {
+            let fcur = node_entry.value
+            while fcur.next_field()? is .Some(fentry) {
+                let fname = fentry.key_str()?
+                let fval = canonical_json(fentry.value)?
+                fields.insert(fname, fval)
+            }
+        }
+        nodes.insert(node_name, fields)
+    }
+    nodes
+}
+
+/// Parses raw JSON text from `gdblood play state --json` `value` into a state map.
+pub fn parse_state_json_text(text: str) -> Map<str, Map<str, str>> fails { Stopped } {
+    if text.trim() == "" { return Map.new() }
+    let bytes = std.bytes.of_str(text)
+    let c = std.json.Cursor.new(bytes.view_of())
+    parse_state_map(c) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "cannot parse state snapshot JSON: $text" }
+    }
+}
+
+/// Parses a `take.json` file into a `TakeFile`.
+pub fn parse_take_json(path: str, text: str) -> TakeFile fails { Stopped } {
+    let bytes = std.bytes.of_str(text)
+    let c = std.json.Cursor.new(bytes.view_of())
+    read_take_cursor(path, c) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "$path: invalid take.json format" }
+    }
+}
+
+priv fn read_take_cursor(path: str, c: std.json.Cursor) -> TakeFile fails { std.json.Bad } {
+    let initial_state: Map<str, Map<str, str>> = if c.get_field("initial_state")? is .Some(init_cur) {
+        parse_state_map(init_cur)?
+    } else {
+        Map.new()
+    }
+    let steps: Vec<TakeStep> = []
+    if c.get_field("steps")? is .Some(steps_cur) {
+        let list = steps_cur
+        let fallback_idx: u64 = 0
+        while list.next_elem()? is .Some(step_cur) {
+            let idx = whole(step_cur, "index")? ?? fallback_idx
+            let cmd = step_cur.str_or("command", "")?
+            let frame_after = whole(step_cur, "frame_after")? ?? 0
+            let step_state: Map<str, Map<str, str>> = if step_cur.get_field("state")? is .Some(st_cur) {
+                parse_state_map(st_cur)?
+            } else {
+                Map.new()
+            }
+            steps.push(TakeStep { index: idx, command: cmd, frame_after, state: step_state })
+            fallback_idx += 1
+        }
+    }
+    TakeFile {
+        path: path.clone()
+        name: c.str_or("name", file_name(path))?
+        scene: c.str_or("scene", "")?
+        seed: whole(c, "seed")? ?? 1
+        size: c.str_or("size", "")?
+        initial_frame: whole(c, "initial_frame")? ?? 0
+        initial_state
+        steps
+    }
+}
+
+/// Computes deterministic sorted field-level divergences between expected and actual Blood state snapshots.
+pub fn diff_state_maps(expected: Map<str, Map<str, str>>, actual: Map<str, Map<str, str>>) -> Vec<FieldMismatch> {
+    let node_names: Vec<str> = []
+    for (k, _) in expected.entries() {
+        node_names.push(k.clone())
+    }
+    for (k, _) in actual.entries() {
+        if !expected.contains(k) { node_names.push(k.clone()) }
+    }
+    node_names.sort_by({ a, b => compare_str(a, b) })
+
+    let diffs: Vec<FieldMismatch> = []
+    for node in node_names {
+        let exp_opt = expected.lookup(node)
+        let act_opt = actual.lookup(node)
+        match (exp_opt, act_opt) {
+            (.Some(_), .None) => {
+                diffs.push(FieldMismatch { kind: "node_missing", node: node.clone(), expected: "present", actual: "missing" })
+            }
+            (.None, .Some(_)) => {
+                diffs.push(FieldMismatch { kind: "node_extra", node: node.clone(), expected: "absent", actual: "present" })
+            }
+            (.Some(exp_fields), .Some(act_fields)) => {
+                let field_names: Vec<str> = []
+                for (fk, _) in exp_fields.entries() {
+                    field_names.push(fk.clone())
+                }
+                for (fk, _) in act_fields.entries() {
+                    if !exp_fields.contains(fk) { field_names.push(fk.clone()) }
+                }
+                field_names.sort_by({ a, b => compare_str(a, b) })
+                for field in field_names {
+                    let ev = exp_fields.lookup(field)
+                    let av = act_fields.lookup(field)
+                    match (ev, av) {
+                        (.Some(e), .None) => {
+                            diffs.push(FieldMismatch { kind: "field_missing", node: node.clone(), field: field.clone(), expected: e.clone(), actual: "<missing>" })
+                        }
+                        (.None, .Some(a)) => {
+                            diffs.push(FieldMismatch { kind: "field_extra", node: node.clone(), field: field.clone(), expected: "<missing>", actual: a.clone() })
+                        }
+                        (.Some(e), .Some(a)) => {
+                            if e != a {
+                                diffs.push(FieldMismatch { kind: "changed", node: node.clone(), field: field.clone(), expected: e.clone(), actual: a.clone() })
+                            }
+                        }
+                        (.None, .None) => {}
+                    }
+                }
+            }
+            (.None, .None) => {}
+        }
+    }
+    diffs
+}
+
+priv fn ReplayResult.show(r: ReplayResult, show_diff: bool) -> str {
+    if r.is_matched {
+        return "MATCH  ${r.take} (${r.steps_replayed}/${r.steps_total} steps verified)\n"
+    }
+    let out = "DIVERGED  ${r.take}"
+    if r.diverged_step is .Some(step) {
+        out.push(" at step $step")
+        if r.diverged_command != "" { out.push(" (`${r.diverged_command}`)") }
+    }
+    out.push("\n")
+    if r.error != "" { out.push("  error: ${r.error}\n") }
+    if r.first_node != "" {
+        let loc = if r.first_field != "" { "${r.first_node}.${r.first_field}" } else { r.first_node.clone() }
+        out.push("  first divergence: $loc: expected ${r.expected}, got ${r.actual}\n")
+    }
+    if show_diff || r.diffs.len() > 1 {
+        for d in r.diffs {
+            let loc = if d.field != "" { "${d.node}.${d.field}" } else { d.node.clone() }
+            out.push("    [${d.kind}] $loc: ${d.expected} -> ${d.actual}\n")
+        }
+    }
+    for problem in r.problems {
+        out.push("  ${problem.show().replace("\n", "\n  ")}\n")
+    }
+    out
+}
+
+priv fn has_replay_fault(problems: Vec<Problem>) -> bool {
+    problems.any({ problem => problem.kind != "warning" && problem.kind != "note" })
+}
+
+/// Replays a recorded take headlessly and compares every step's Blood state against `take.json`.
+/// Returns exit code 0 on exact match, 1 on divergence or error.
+pub fn replay_take(
+    workspace: GameWorkspace,
+    plain: Option<str>,
+    here: str,
+    gdblood: str,
+    is_json: bool,
+    words: Vec<str>,
+) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let options = read_replay_options(words)?
+    let take_path = resolve_take_json(workspace.root, options.target)?
+    let take = parse_take_json(take_path, read_file(take_path)?)?
+
+    let _ = own_folder(workspace.root, REPLAY_PLACE)?
+    let turn = std.path.join(workspace.root, "$REPLAY_PLACE/turn")
+    let lock = std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: MILLISECOND.to_i64() }) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("gdblood: another `play run` or `play replay` plays this game. This one waits for it")
+            std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: (REPLAY_TURN_TIMEOUT_MS * MILLISECOND).to_i64() }) catch {
+                std.sys.IoError { .. } => fail Stopped { reason: "the other `play` session does not get done" }
+            }
+        }
+    }
+    defer lock.release()
+
+    let session = PlaySession {
+        scene: take.scene.clone()
+        seed: take.seed
+        size: take.size.clone()
+        max_fps: options.max_fps ?? (chosen_fps()? ?? 60)
+        is_headless: true
+    }
+    let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
+    let player = open_player(workspace, plain, here, gdblood, is_json, session, REPLAY_PLACE, generated_dir)?
+    let result = player.run_replay(take) catch {
+        Stopped { reason } => {
+            let _ = player.stop()?
+            fail Stopped { reason }
+        }
+        std.sys.IoError { kind, path } => {
+            let _ = player.stop()?
+            fail std.sys.IoError { kind, path }
+        }
+    }
+    let _ = player.stop()?
+    std.sys.Stdio.write_out(if is_json { "${std.json.encode<ReplayResult>(result)}\n" } else { result.show(options.show_diff) })?
+    if result.is_matched { 0 } else { 1 }
+}
+
+priv fn Player.run_replay(mut p: Player, take: TakeFile) -> ReplayResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let result = ReplayResult {
+        take: take.name.clone()
+        steps_total: take.steps.len()
+    }
+    let first = p.start(mut result.waits)?
+    if first.error != "" {
+        result.diverged_step = .Some(0)
+        result.diverged_command = "start"
+        result.error = first.error.clone()
+        result.problems = first.problems.clone()
+        return result
+    }
+    if has_replay_fault(first.problems) {
+        result.diverged_step = .Some(0)
+        result.diverged_command = "start"
+        result.error = "the game reported an error while starting"
+        result.problems = first.problems.clone()
+        return result
+    }
+
+    // Check initial Blood state before replaying any step.
+    let init_ans = p.ask("state")?
+    if init_ans.error != "" {
+        result.diverged_step = .Some(0)
+        result.diverged_command = "start"
+        result.error = init_ans.error.clone()
+        return result
+    }
+    let actual_init = parse_state_json_text(init_ans.value)?
+    let init_diffs = diff_state_maps(take.initial_state, actual_init)
+    if !init_diffs.is_empty() {
+        record_divergence(mut result, 0, "start", init_diffs)
+        return result
+    }
+
+    // Replay each recorded step and compare post-step Blood state.
+    for i in 0..take.steps.len() {
+        let step = take.steps[i]
+        let step_num = i + 1
+        let answer = p.ask(step.command)?
+        if answer.error != "" || answer.ended == .Some(true) || has_replay_fault(answer.problems) {
+            result.diverged_step = .Some(step_num)
+            result.diverged_command = step.command.clone()
+            result.problems = answer.problems.clone()
+            result.error = if answer.error != "" { answer.error.clone() } else if answer.ended == .Some(true) { "the game ended during replay" } else { "the game reported an error during `${step.command}`" }
+            return result
+        }
+        let state_ans = p.ask("state")?
+        if state_ans.error != "" {
+            result.diverged_step = .Some(step_num)
+            result.diverged_command = step.command.clone()
+            result.error = state_ans.error.clone()
+            return result
+        }
+        let actual_state = parse_state_json_text(state_ans.value)?
+        let diffs = diff_state_maps(step.state, actual_state)
+        if !diffs.is_empty() {
+            record_divergence(mut result, step_num, step.command, diffs)
+            return result
+        }
+        result.steps_replayed = step_num
+    }
+
+    result.is_matched = true
+    result
+}
+
+priv fn record_divergence(mut result: ReplayResult, step: u64, command: str, diffs: Vec<FieldMismatch>) {
+    result.diverged_step = .Some(step)
+    result.diverged_command = command.clone()
+    result.first_node = diffs[0].node.clone()
+    result.first_field = diffs[0].field.clone()
+    result.expected = diffs[0].expected.clone()
+    result.actual = diffs[0].actual.clone()
+    result.diffs = diffs.clone()
+}

@@ -1,0 +1,44 @@
+namespace gdblood
+
+/// Records a structured debug trace event in gdblood's fixed-capacity, zero-allocation
+/// ring buffer. Compiles to a zero-cost no-op in release builds (`-O2`).
+///
+/// Query recorded events from a running game via `gdblood play trace [--tag TAG] [--actor ID] [--json]`.
+pub fn trace(tag: str, actor: i64, msg: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.trace(tag, actor, msg)
+}
+
+/// Records a structured debug decision in gdblood's fixed-capacity, zero-allocation
+/// ring buffer. Compiles to a zero-cost no-op in release builds (`-O2`).
+///
+/// Query recorded decisions from a running game via `gdblood play trace [--tag TAG] [--actor ID] [--json]`.
+pub fn trace_decision(tag: str, actor: i64, decision: str, detail: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.trace_decision(tag, actor, decision, detail)
+}
+
+/// Clears all entries from the debug trace ring buffer. No-op in release builds.
+pub fn trace_clear() needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.trace_clear()
+}
+
+/// Returns the number of entries currently stored in the debug trace ring buffer (0 in release builds).
+pub fn trace_count() -> u64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.trace_count()
+}
+
+/// Returns the debug trace ring buffer serialized as JSON (empty string in release builds).
+pub fn trace_json() -> str needs { Godot } {
+    let probe = std.bytes.Bytes.new()
+    let needed = gdblood_sys.GdExtensionDispatch.trace_dump_json(mut probe.slice_mut(0, 0))
+    if needed <= 0 {
+        return ""
+    }
+    let buf = std.bytes.Bytes.zeroed(needed.to_u64())
+    let written = gdblood_sys.GdExtensionDispatch.trace_dump_json(mut buf.slice_mut(0, needed.to_u64()))
+    if written <= 0 {
+        return ""
+    }
+    let actual = if written.to_u64() < buf.len() { written.to_u64() } else { buf.len() }
+    buf.truncate(actual)
+    buf.into_str_lossy()
+}

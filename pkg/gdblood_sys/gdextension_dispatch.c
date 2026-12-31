@@ -9214,6 +9214,234 @@ static void gdblood_free_unused_blocks(void) {
 
 #ifndef __OPTIMIZE__
 
+// Debug-only structured decision/event ring buffer. Zero heap allocation on write,
+// guarded by g_trace_lock so concurrent writes from threads are race-free, and
+// compiled completely out in optimized (release) builds.
+#define GDBLOOD_TRACE_CAPACITY 512u
+#define GDBLOOD_TRACE_TAG_BYTES 48u
+#define GDBLOOD_TRACE_DECISION_BYTES 48u
+#define GDBLOOD_TRACE_MSG_BYTES 192u
+
+typedef struct {
+    uint64_t seq;
+    uint64_t time_us;
+    int64_t actor;
+    uint8_t is_decision;
+    char tag[GDBLOOD_TRACE_TAG_BYTES];
+    char decision[GDBLOOD_TRACE_DECISION_BYTES];
+    char msg[GDBLOOD_TRACE_MSG_BYTES];
+} gdblood_trace_entry_t;
+
+static atomic_flag g_trace_lock = ATOMIC_FLAG_INIT;
+static gdblood_trace_entry_t g_trace_ring[GDBLOOD_TRACE_CAPACITY];
+static uint64_t g_trace_seq;
+static uint32_t g_trace_head;
+static uint32_t g_trace_count;
+static uint64_t g_trace_dropped;
+
+static uint64_t gdblood_trace_now_us(void) {
+#ifdef _WIN32
+    return (uint64_t)GetTickCount64() * 1000u;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)(ts.tv_nsec / 1000);
+    }
+    return 0;
+#endif
+}
+
+static void gdblood_trace_copy_str(char *dst, size_t cap, const uint8_t *src, size_t len) {
+    if (cap == 0) {
+        return;
+    }
+    if (!src || len == 0) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t n = len < cap - 1 ? len : cap - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static void gdblood_trace_append(
+    const uint8_t *tag, size_t tag_len, int64_t actor, uint8_t is_decision,
+    const uint8_t *decision, size_t decision_len, const uint8_t *msg, size_t msg_len) {
+    const uint64_t now_us = gdblood_trace_now_us();
+    gdblood_lock(&g_trace_lock);
+    gdblood_trace_entry_t *slot = &g_trace_ring[g_trace_head];
+    slot->seq = ++g_trace_seq;
+    slot->time_us = now_us;
+    slot->actor = actor;
+    slot->is_decision = is_decision;
+    gdblood_trace_copy_str(slot->tag, sizeof(slot->tag), tag, tag_len);
+    gdblood_trace_copy_str(slot->decision, sizeof(slot->decision), decision, decision_len);
+    gdblood_trace_copy_str(slot->msg, sizeof(slot->msg), msg, msg_len);
+    g_trace_head = (g_trace_head + 1u) % GDBLOOD_TRACE_CAPACITY;
+    if (g_trace_count < GDBLOOD_TRACE_CAPACITY) {
+        g_trace_count++;
+    } else {
+        g_trace_dropped++;
+    }
+    gdblood_unlock(&g_trace_lock);
+}
+
+void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len) {
+    gdblood_trace_append(tag, tag_len, actor, 0, NULL, 0, msg, msg_len);
+}
+
+void gdblood_sys_trace_decision(
+    const uint8_t *tag, size_t tag_len, int64_t actor,
+    const uint8_t *decision, size_t decision_len,
+    const uint8_t *detail, size_t detail_len) {
+    gdblood_trace_append(tag, tag_len, actor, 1, decision, decision_len, detail, detail_len);
+}
+
+uint64_t gdblood_sys_trace_count(void) {
+    gdblood_lock(&g_trace_lock);
+    const uint64_t count = g_trace_count;
+    gdblood_unlock(&g_trace_lock);
+    return count;
+}
+
+uint64_t gdblood_sys_trace_dropped(void) {
+    gdblood_lock(&g_trace_lock);
+    const uint64_t dropped = g_trace_dropped;
+    gdblood_unlock(&g_trace_lock);
+    return dropped;
+}
+
+void gdblood_sys_trace_clear(void) {
+    gdblood_lock(&g_trace_lock);
+    g_trace_head = 0;
+    g_trace_count = 0;
+    g_trace_dropped = 0;
+    g_trace_seq = 0;
+    gdblood_unlock(&g_trace_lock);
+}
+
+typedef struct {
+    char *buf;
+    size_t cap;
+    size_t len;
+} gdblood_json_writer_t;
+
+static void gdblood_json_put_char(gdblood_json_writer_t *w, char ch) {
+    if (w->buf && w->len < w->cap) {
+        w->buf[w->len] = ch;
+    }
+    w->len++;
+}
+
+static void gdblood_json_put_raw(gdblood_json_writer_t *w, const char *s) {
+    while (*s) {
+        gdblood_json_put_char(w, *s++);
+    }
+}
+
+static void gdblood_json_put_str(gdblood_json_writer_t *w, const char *s) {
+    gdblood_json_put_char(w, '"');
+    for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
+        unsigned char c = *p;
+        if (c == '"') {
+            gdblood_json_put_raw(w, "\\\"");
+        } else if (c == '\\') {
+            gdblood_json_put_raw(w, "\\\\");
+        } else if (c == '\b') {
+            gdblood_json_put_raw(w, "\\b");
+        } else if (c == '\f') {
+            gdblood_json_put_raw(w, "\\f");
+        } else if (c == '\n') {
+            gdblood_json_put_raw(w, "\\n");
+        } else if (c == '\r') {
+            gdblood_json_put_raw(w, "\\r");
+        } else if (c == '\t') {
+            gdblood_json_put_raw(w, "\\t");
+        } else if (c < 0x20u) {
+            char esc[8];
+            snprintf(esc, sizeof(esc), "\\u%04x", (unsigned)c);
+            gdblood_json_put_raw(w, esc);
+        } else {
+            gdblood_json_put_char(w, (char)c);
+        }
+    }
+    gdblood_json_put_char(w, '"');
+}
+
+static size_t gdblood_trace_format_snapshot(
+    const gdblood_trace_entry_t *entries, uint32_t count, uint64_t dropped, char *buf, size_t cap) {
+    gdblood_json_writer_t w = {buf, cap, 0};
+    char num[64];
+    snprintf(num, sizeof(num), "{\"capacity\":%u,\"dropped\":%llu,\"entries\":[",
+        (unsigned)GDBLOOD_TRACE_CAPACITY, (unsigned long long)dropped);
+    gdblood_json_put_raw(&w, num);
+    for (uint32_t i = 0; i < count; ++i) {
+        const gdblood_trace_entry_t *e = &entries[i];
+        if (i > 0) {
+            gdblood_json_put_char(&w, ',');
+        }
+        snprintf(num, sizeof(num), "{\"seq\":%llu,\"time_us\":%llu,\"actor\":%lld,\"tag\":",
+            (unsigned long long)e->seq, (unsigned long long)e->time_us, (long long)e->actor);
+        gdblood_json_put_raw(&w, num);
+        gdblood_json_put_str(&w, e->tag);
+        if (e->is_decision) {
+            gdblood_json_put_raw(&w, ",\"decision\":");
+            gdblood_json_put_str(&w, e->decision);
+        }
+        gdblood_json_put_raw(&w, ",\"msg\":");
+        gdblood_json_put_str(&w, e->msg);
+        gdblood_json_put_char(&w, '}');
+    }
+    gdblood_json_put_raw(&w, "]}");
+    return w.len;
+}
+
+static uint32_t gdblood_trace_snapshot(gdblood_trace_entry_t *out, uint64_t *dropped_out) {
+    gdblood_lock(&g_trace_lock);
+    const uint32_t count = g_trace_count;
+    const uint32_t start = (g_trace_head + GDBLOOD_TRACE_CAPACITY - count) % GDBLOOD_TRACE_CAPACITY;
+    for (uint32_t i = 0; i < count; ++i) {
+        out[i] = g_trace_ring[(start + i) % GDBLOOD_TRACE_CAPACITY];
+    }
+    *dropped_out = g_trace_dropped;
+    gdblood_unlock(&g_trace_lock);
+    return count;
+}
+
+int64_t gdblood_sys_trace_dump_json(uint8_t *out_buf, size_t max_len) {
+    gdblood_trace_entry_t *snap = (gdblood_trace_entry_t *)malloc(GDBLOOD_TRACE_CAPACITY * sizeof(*snap));
+    if (!snap) {
+        return 0;
+    }
+    uint64_t dropped = 0;
+    const uint32_t count = gdblood_trace_snapshot(snap, &dropped);
+    const size_t total = gdblood_trace_format_snapshot(snap, count, dropped, (char *)out_buf, max_len);
+    free(snap);
+    return (int64_t)total;
+}
+
+static void gdblood_list_trace(void *ret) {
+    gdblood_trace_entry_t *snap = (gdblood_trace_entry_t *)malloc(GDBLOOD_TRACE_CAPACITY * sizeof(*snap));
+    if (!snap) {
+        g_rt.variant_new_nil(ret);
+        return;
+    }
+    uint64_t dropped = 0;
+    const uint32_t count = gdblood_trace_snapshot(snap, &dropped);
+    const size_t total = gdblood_trace_format_snapshot(snap, count, dropped, NULL, 0);
+    char *json = (char *)malloc(total + 1);
+    if (!json) {
+        free(snap);
+        g_rt.variant_new_nil(ret);
+        return;
+    }
+    gdblood_trace_format_snapshot(snap, count, dropped, json, total);
+    json[total] = '\0';
+    gdblood_sys_string_set_variant(ret, (const uint8_t *)json, total);
+    free(json);
+    free(snap);
+}
+
 // Null if there were too many.
 static void gdblood_list_called(void *ret) {
     const size_t size = g_called_count * 2 * GDBLOOD_MAX_NAME_BYTES + 1;
@@ -9267,6 +9495,15 @@ static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void 
         gdblood_list_called(ret);
         return 1;
     }
+    if (strcmp(asked, "gdblood_trace") == 0) {
+        gdblood_list_trace(ret);
+        return 1;
+    }
+    if (strcmp(asked, "gdblood_trace_clear") == 0) {
+        gdblood_sys_trace_clear();
+        gdblood_sys_variant_from_bool(ret, 1);
+        return 1;
+    }
     uint8_t mode = 0;
     const char *field = NULL;
     size_t field_len = 0;
@@ -9316,6 +9553,43 @@ static uint8_t gdblood_can_inspect(void) {
 
 #else
 
+void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len) {
+    (void)tag;
+    (void)tag_len;
+    (void)actor;
+    (void)msg;
+    (void)msg_len;
+}
+
+void gdblood_sys_trace_decision(
+    const uint8_t *tag, size_t tag_len, int64_t actor,
+    const uint8_t *decision, size_t decision_len,
+    const uint8_t *detail, size_t detail_len) {
+    (void)tag;
+    (void)tag_len;
+    (void)actor;
+    (void)decision;
+    (void)decision_len;
+    (void)detail;
+    (void)detail_len;
+}
+
+uint64_t gdblood_sys_trace_count(void) {
+    return 0;
+}
+
+uint64_t gdblood_sys_trace_dropped(void) {
+    return 0;
+}
+
+void gdblood_sys_trace_clear(void) {}
+
+int64_t gdblood_sys_trace_dump_json(uint8_t *out_buf, size_t max_len) {
+    (void)out_buf;
+    (void)max_len;
+    return 0;
+}
+
 static void gdblood_allow_inspection(void) {}
 
 static uint8_t gdblood_can_inspect(void) {
@@ -9336,6 +9610,7 @@ static void gdblood_blood_init_level(int32_t level) {
         gdblood_lower_new_threads();
         gdblood_resources_add_loader();
         gdblood_allow_inspection();
+        gdblood_sys_trace_clear();
         gdblood_print_build();
         gdblood_tell_kind();
         gdblood_watch_for_crashes();

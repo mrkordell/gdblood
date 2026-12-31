@@ -42,7 +42,12 @@ pub fn Slate._ready(me: Slate) needs { gdblood.Godot } {
 }
 
 pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Godot } {
-    if event.is_pressed() { me.set_touches(me.touches() + 1) }
+    if event.is_pressed() {
+        let next = me.touches() + 1
+        me.set_touches(next)
+        gdblood.trace("input", 7, "slate touched")
+        gdblood.trace_decision("slate", 7, "increment", "touches=$next")
+    }
 }
 
 /// @pointed
@@ -353,6 +358,121 @@ def try_launcher() -> None:
         del os.environ["GDBLOOD_WAITING"]
 
 
+def check_dvr_and_loop(has_screen: bool) -> None:
+    """Tests live state/diff, take record/replay-diff, in-game `say` callout overlay, and `gdblood.trace`."""
+    takes_dir = GAME / ".gdblood/takes"
+    shutil.rmtree(takes_dir, ignore_errors=True)
+    start = ["start"] if has_screen else ["start", "--headless"]
+    try:
+        # 1. Start fresh, inspect Blood state & save baseline snapshot.
+        status, answers, said = play(*start, "state", "state Walker.steps", "diff --save baseline")
+        expect(status == 0 and len(answers) == 4, "DVR start/state/diff --save failed", (answers, said))
+        expect(answers[1]["value"]["Counter"]["clicks"] == 0 and answers[1]["value"]["Walker"]["steps"] == 0,
+               "`play state` did not return all Blood node fields", answers[1])
+        expect(answers[2]["value"] == {"node": "Walker", "field": "steps", "value": 0},
+               "`play state Walker.steps` did not return targeted field", answers[2])
+        expect(answers[3]["value"]["label"] == "baseline", "`play diff --save` did not save snapshot", answers[3])
+
+        # 2. Record a take with inputs, stop recording, and check diff against baseline.
+        status, answers, said = play("record smoke_take", "press Click me", "action ui_right --frames 5", "record-stop", "diff --since baseline")
+        expect(status == 0 and len(answers) == 5, "DVR record/inputs/record-stop/diff failed", (answers, said))
+        rec_info = answers[3]["value"]
+        expect(rec_info["name"] == "smoke_take" and rec_info["steps"] == 2, "`record-stop` did not save 2 steps", rec_info)
+        take_dir = GAME / ".gdblood/takes/smoke_take"
+        expect((take_dir / "take.json").is_file() and (take_dir / "take.play").is_file(),
+               "`record-stop` did not create take.json and take.play", list(take_dir.glob("*")) if take_dir.exists() else "missing")
+        changes = {(c["node"], c["field"]): (c["before"], c["after"]) for c in answers[4]["value"]["changes"] if c["kind"] == "changed"}
+        expect(changes.get(("Counter", "clicks")) == (0, 1) and changes.get(("Walker", "steps")) == (0, 5),
+               "`play diff --since baseline` did not report exact before -> after changes", answers[4])
+
+        # Incremental diff reports changes once, then empty on second call.
+        status, answers, _ = play("diff", "diff")
+        expect(status == 0 and len(answers[0]["value"]["changes"]) >= 2 and answers[1]["value"]["changes"] == [],
+               "incremental `play diff` did not advance baseline", answers)
+
+        # 3. Exported `.play` script passes `gdblood play run`!
+        status, answers, said = play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), str(take_dir / "take.play"))
+        expect(status == 0 and answers and answers[0]["is_passed"],
+               "exported take.play failed `gdblood play run`", (answers, said))
+
+        # 4. Headless `play replay` matches exact take (exit code 0) and pinpoints divergence (exit code 1).
+        status, answers, said = play("replay", str(take_dir), "--max-fps", os.environ.get("MAX_FPS", "10"))
+        expect(status == 0 and answers and answers[0]["is_matched"] and answers[0]["steps_replayed"] == 2,
+               "`play replay` did not match recorded take", (answers, said))
+
+        bad_dir = takes_dir / "smoke_bad"
+        bad_dir.mkdir(parents=True, exist_ok=True)
+        bad_take = json.loads((take_dir / "take.json").read_text())
+        bad_take["name"] = "smoke_bad"
+        bad_take["steps"][1]["state"]["Walker"]["steps"] = 999
+        (bad_dir / "take.json").write_text(json.dumps(bad_take, indent=2) + "\n")
+        status, answers, said = play("replay", str(bad_dir), "--diff", "--max-fps", os.environ.get("MAX_FPS", "10"))
+        expect(status == 1 and answers and not answers[0]["is_matched"]
+               and answers[0]["diverged_step"] == 2
+               and answers[0]["first_node"] == "Walker"
+               and answers[0]["first_field"] == "steps"
+               and answers[0]["expected"] == "999"
+               and answers[0]["actual"] == "5",
+               "`play replay --diff` did not pinpoint exact step 2 Walker.steps divergence", (status, answers, said))
+
+        # 5. In-game `say` callout overlay (with arrow, shot if screen available, and --clear).
+        status, answers, said = play("say", "Check HUD alignment", "--at", "80,60", "--arrow", "80,60,300,200")
+        expect(status == 0 and answers[0]["value"]["active"] is True
+               and answers[0]["value"]["message"] == "Check HUD alignment"
+               and answers[0]["value"]["arrow"]["to"] == {"x": 300, "y": 200},
+               "`play say` did not activate overlay with arrow", (answers, said))
+        status, answers, _ = play("get /root/_GdBloodPlayOverlay.layer", "get $/root/_GdBloodPlayOverlay.get_meta('message')")
+        expect(status == 0 and answers[0]["value"] == 128 and answers[1]["value"] == "Check HUD alignment",
+               "callout overlay CanvasLayer missing or wrong metadata", answers)
+        if has_screen:
+            shot_path = GAME / "say_overlay.png"
+            status, answers, _ = play(f"shot {shot_path.name}")
+            expect(status == 0 and shot_path.read_bytes().startswith(b"\x89PNG"), "shot with `say` overlay failed", answers)
+            shot_path.unlink()
+        status, answers, _ = play("say", "--clear")
+        expect(status == 0 and answers[0]["value"]["active"] is False, "`play say --clear` did not clear overlay", answers)
+        status, answers, _ = play("get /root/_GdBloodPlayOverlay")
+        expect(status == 1, "overlay node still present after `say --clear`", answers)
+
+        # 6. Debug-only structured `gdblood.trace` & `gdblood.trace_decision` ring buffer.
+        slate_node = "$Counter.get_child(-1)"
+        status, answers, said = play(
+            "trace --clear",
+            "get $Counter.add_child(ClassDB.instantiate('Slate'))",
+            f"get {slate_node}.set('name', 'SlateTrace')",
+            f"get {slate_node}.set('accessibility_name', 'TracePad')",
+            f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))",
+            "step",
+            "press TracePad",
+            "trace",
+            "trace --tag slate",
+            "trace --actor 7",
+            "trace --actor 999",
+            "state SlateTrace.mark.label",
+            "trace --clear",
+            "trace",
+        )
+        expect(status == 0 and len(answers) == 14, "DVR trace sequence failed", (answers, said))
+        all_entries = answers[7]["value"]["entries"]
+        slate_entries = answers[8]["value"]["entries"]
+        actor7_entries = answers[9]["value"]["entries"]
+        actor999_entries = answers[10]["value"]["entries"]
+        expect(len(all_entries) >= 2
+               and any(e["tag"] == "input" and e["actor"] == 7 and e["msg"] == "slate touched" for e in all_entries)
+               and any(e["tag"] == "slate" and e.get("decision") == "increment" and e["msg"] == "touches=1" for e in all_entries),
+               "`play trace` did not return Blood trace and trace_decision entries", all_entries)
+        expect(len(slate_entries) == 1 and slate_entries[0]["decision"] == "increment",
+               "`play trace --tag slate` did not filter correctly", slate_entries)
+        expect(len(actor7_entries) >= 2 and actor999_entries == [],
+               "`play trace --actor` did not filter correctly", (actor7_entries, actor999_entries))
+        expect(answers[11]["value"] == {"node": "Counter/SlateTrace", "field": "mark.label", "value": "top"},
+               "`play state SlateTrace.mark.label` did not read nested struct field", answers[11])
+        expect(answers[13]["value"]["entries"] == [], "`play trace --clear` did not clear trace buffer", answers[13])
+        play(f"get {slate_node}.free()")
+    finally:
+        shutil.rmtree(takes_dir, ignore_errors=True)
+
+
 def main() -> int:
     has_screen = shutil.which("Xvfb") is not None
     start = ["start"] if has_screen else ["start", "--headless"]
@@ -474,6 +594,9 @@ def main() -> int:
         hang = answers[-1]["problems"]
         line = 1 + next(i for i, text in enumerate(WALKER.read_text().split("\n")) if "while me.steps()" in text)
         expect(status == 1 and hang and hang[0]["kind"] == "hang" and hang[0]["line"] == line, "does not say where a game hangs", answers)
+
+        WALKER.write_text(good)
+        check_dvr_and_loop(has_screen)
     finally:
         WALKER.write_text(good)
         slate.unlink(missing_ok=True)

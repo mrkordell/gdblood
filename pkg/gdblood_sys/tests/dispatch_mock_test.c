@@ -4061,6 +4061,92 @@ static void test_fast_signals_and_packed_scratch(void) {
     assert(gdblood_sys_live_float_buffers() == 0);
 }
 
+#ifndef __OPTIMIZE__
+static void *trace_worker_thread(void *arg) {
+    int64_t tid = (int64_t)(intptr_t)arg;
+    for (int i = 0; i < 200; ++i) {
+        if ((i & 1) == 0) {
+            gdblood_sys_trace((const uint8_t *)"mt", 2, tid * 1000 + i, (const uint8_t *)"tick", 4);
+        } else {
+            gdblood_sys_trace_decision(
+                (const uint8_t *)"ai", 2, tid, (const uint8_t *)"act", 3, (const uint8_t *)"ok", 2);
+        }
+    }
+    return NULL;
+}
+#endif
+
+static void test_trace_ring_buffer(void) {
+    gdblood_sys_trace_clear();
+    assert(gdblood_sys_trace_count() == 0);
+    assert(gdblood_sys_trace_dropped() == 0);
+
+    const char *msg = "hit \"wall\"\nnext\\step";
+    gdblood_sys_trace((const uint8_t *)"physics", 7, 42, (const uint8_t *)msg, strlen(msg));
+    gdblood_sys_trace_decision(
+        (const uint8_t *)"ai", 2, -7,
+        (const uint8_t *)"retreat", 7,
+        (const uint8_t *)"low hp", 6);
+
+#ifdef __OPTIMIZE__
+    // Release builds compile tracing out completely.
+    assert(gdblood_sys_trace_count() == 0);
+    assert(gdblood_sys_trace_dropped() == 0);
+    assert(gdblood_sys_trace_dump_json(NULL, 0) == 0);
+#else
+    assert(gdblood_sys_trace_count() == 2);
+    assert(gdblood_sys_trace_dropped() == 0);
+    int64_t needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    char *json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    int64_t wrote = gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed);
+    assert(wrote == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"tag\":\"physics\"") != NULL);
+    assert(strstr(json, "\"actor\":42") != NULL);
+    assert(strstr(json, "hit \\\"wall\\\"\\nnext\\\\step") != NULL);
+    assert(strstr(json, "\"actor\":-7") != NULL);
+    assert(strstr(json, "\"decision\":\"retreat\"") != NULL);
+    assert(strstr(json, "\"msg\":\"low hp\"") != NULL);
+    free(json);
+
+    // Wrap-around past capacity (512).
+    gdblood_sys_trace_clear();
+    for (int i = 0; i < 600; ++i) {
+        char buf[32];
+        int n = snprintf(buf, sizeof(buf), "step_%d", i);
+        gdblood_sys_trace((const uint8_t *)"loop", 4, i, (const uint8_t *)buf, (size_t)n);
+    }
+    assert(gdblood_sys_trace_count() == 512);
+    assert(gdblood_sys_trace_dropped() == 88);
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"dropped\":88") != NULL);
+    assert(strstr(json, "\"msg\":\"step_88\"") != NULL);
+    assert(strstr(json, "\"msg\":\"step_599\"") != NULL);
+    assert(strstr(json, "\"msg\":\"step_87\"") == NULL);
+    free(json);
+
+    // Concurrent multi-thread writes (TSan/ASan clean).
+    gdblood_sys_trace_clear();
+    pthread_t threads[4];
+    for (int t = 0; t < 4; ++t) {
+        assert(pthread_create(&threads[t], NULL, trace_worker_thread, (void *)(intptr_t)(t + 1)) == 0);
+    }
+    for (int t = 0; t < 4; ++t) {
+        assert(pthread_join(threads[t], NULL) == 0);
+    }
+    assert(gdblood_sys_trace_count() == 512);
+    assert(gdblood_sys_trace_dropped() == 288);
+    gdblood_sys_trace_clear();
+    assert(gdblood_sys_trace_count() == 0);
+#endif
+}
+
 int main(void) {
     g_main = pthread_self();
     GDExtensionInitialization init;
@@ -4287,6 +4373,7 @@ int main(void) {
 
     // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
+    test_trace_ring_buffer();
     test_fast_signals_and_packed_scratch();
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();

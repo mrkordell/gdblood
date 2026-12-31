@@ -613,6 +613,20 @@ def check_bad_company() -> None:
     expect("a command in two pieces", answer_on(line).get("value"), "Buy one")
 
 
+def check_dvr_overlay() -> None:
+    """Verifies `play_dvr.gd` callout overlay, state/diff/trace safety on non-Blood scenes, and path validation."""
+    shown = ask("say", '"Point here" --at 60,40 --arrow 60,40,200,150')
+    expect("`say` activates overlay", (shown.get("error"), shown["value"]["active"], shown["value"]["message"]), (None, True, "Point here"))
+    expect("overlay does not leak into `look`", any("Point here" in line for line in ask("look")["value"]), False)
+    cleared = ask("say", "--clear")
+    expect("`say --clear` removes overlay", (cleared.get("error"), cleared["value"]["active"]), (None, False))
+    refuses("must use only letters, digits", "record", "../escape")
+    refuses("no recording is active", "record-stop")
+    expect("`state` on non-Blood scene returns empty dict", ask("state")["value"], {})
+    expect("`diff` on non-Blood scene returns no changes", ask("diff")["value"]["changes"], [])
+    expect("`trace` on non-Blood scene returns empty entries", ask("trace")["value"]["entries"], [])
+
+
 def check_end() -> None:
     broken = ask("drag", "Shaky Canvas/Apart right shift")
     expect("a drag whose viewport went away breaks off", len(broken["errors"]) > 0 and "text" not in broken, True)
@@ -645,7 +659,7 @@ def main() -> int:
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
         for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_large_world, check_crates, check_seeing, check_only_looks, check_keys, check_looking,
-                     check_errors, check_bad_company, check_end):
+                     check_errors, check_bad_company, check_dvr_overlay, check_end):
             part()
     finally:
         play("stop")
