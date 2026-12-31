@@ -728,6 +728,17 @@ void gdblood_sys_ptrcall_push_float_buffer(void *handle);
 void gdblood_sys_ptrcall_push_float_buffer_bytes(void *handle);
 int64_t gdblood_sys_live_float_buffers(void);
 
+// Debug-only structured decision/event ring buffer (zero-cost no-ops in release builds).
+void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len);
+void gdblood_sys_trace_decision(
+    const uint8_t *tag, size_t tag_len, int64_t actor,
+    const uint8_t *decision, size_t decision_len,
+    const uint8_t *detail, size_t detail_len);
+uint64_t gdblood_sys_trace_count(void);
+uint64_t gdblood_sys_trace_dropped(void);
+void gdblood_sys_trace_clear(void);
+int64_t gdblood_sys_trace_dump_json(uint8_t *out_buf, size_t max_len);
+
 // library_builds.c: which build serves a call of the entry symbol.
 enum {
     GDBLOOD_BUILD_IS_THIS = 0,  // Start the library this code is in.

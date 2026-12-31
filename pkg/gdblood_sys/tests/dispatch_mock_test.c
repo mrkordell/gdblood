@@ -4061,6 +4061,136 @@ static void test_fast_signals_and_packed_scratch(void) {
     assert(gdblood_sys_live_float_buffers() == 0);
 }
 
+#ifndef __OPTIMIZE__
+static void *trace_worker_thread(void *arg) {
+    int64_t tid = (int64_t)(intptr_t)arg;
+    for (int i = 0; i < 200; ++i) {
+        if ((i & 1) == 0) {
+            gdblood_sys_trace((const uint8_t *)"mt", 2, tid * 1000 + i, (const uint8_t *)"tick", 4);
+        } else {
+            gdblood_sys_trace_decision(
+                (const uint8_t *)"ai", 2, tid, (const uint8_t *)"act", 3, (const uint8_t *)"ok", 2);
+        }
+    }
+    return NULL;
+}
+#endif
+
+static void test_trace_ring_buffer(void) {
+    gdblood_sys_trace_clear();
+    assert(gdblood_sys_trace_count() == 0);
+    assert(gdblood_sys_trace_dropped() == 0);
+
+    const char *msg = "hit \"wall\"\nnext\\step";
+    gdblood_sys_trace((const uint8_t *)"physics", 7, 42, (const uint8_t *)msg, strlen(msg));
+    gdblood_sys_trace_decision(
+        (const uint8_t *)"ai", 2, -7,
+        (const uint8_t *)"retreat", 7,
+        (const uint8_t *)"low hp", 6);
+
+#ifdef __OPTIMIZE__
+    // Release builds compile tracing out completely.
+    assert(gdblood_sys_trace_count() == 0);
+    assert(gdblood_sys_trace_dropped() == 0);
+    assert(gdblood_sys_trace_dump_json(NULL, 0) == 0);
+#else
+    assert(gdblood_sys_trace_count() == 2);
+    assert(gdblood_sys_trace_dropped() == 0);
+    int64_t needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    char *json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    int64_t wrote = gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed);
+    assert(wrote == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"tag\":\"physics\"") != NULL);
+    assert(strstr(json, "\"actor\":42") != NULL);
+    assert(strstr(json, "hit \\\"wall\\\"\\nnext\\\\step") != NULL);
+    assert(strstr(json, "\"actor\":-7") != NULL);
+    assert(strstr(json, "\"decision\":\"retreat\"") != NULL);
+    assert(strstr(json, "\"msg\":\"low hp\"") != NULL);
+    free(json);
+
+    // 64-bit INT64_MIN and large Godot ObjectID actors never truncate JSON formatting.
+    gdblood_sys_trace_clear();
+    gdblood_sys_trace((const uint8_t *)"extreme", 7, INT64_MIN, (const uint8_t *)"min", 3);
+    gdblood_sys_trace((const uint8_t *)"objid", 5, 1234567890123456789LL, (const uint8_t *)"big", 3);
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    assert(gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed) == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"actor\":-9223372036854775808,\"tag\":\"extreme\",\"msg\":\"min\"") != NULL);
+    assert(strstr(json, "\"actor\":1234567890123456789,\"tag\":\"objid\",\"msg\":\"big\"") != NULL);
+    free(json);
+
+    // Embedded NUL bytes escape as \u0000 and multi-byte UTF-8 never truncates mid-codepoint.
+    gdblood_sys_trace_clear();
+    const uint8_t nul_tag[3] = {'t', 0, 'g'};
+    const uint8_t nul_msg[5] = {'a', 'b', 0, 'c', 'd'};
+    gdblood_sys_trace(nul_tag, sizeof(nul_tag), 1, nul_msg, sizeof(nul_msg));
+    uint8_t utf8_tag[49];
+    memset(utf8_tag, 'a', 46);
+    utf8_tag[46] = 0xE2;
+    utf8_tag[47] = 0x82;
+    utf8_tag[48] = 0xAC;  // 3-byte UTF-8 '€' straddling the 47-byte cap
+    uint8_t utf8_msg[193];
+    memset(utf8_msg, 'b', 190);
+    utf8_msg[190] = 0xE2;
+    utf8_msg[191] = 0x82;
+    utf8_msg[192] = 0xAC;  // 3-byte UTF-8 '€' straddling the 191-byte cap
+    gdblood_sys_trace(utf8_tag, sizeof(utf8_tag), 2, utf8_msg, sizeof(utf8_msg));
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    assert(needed > 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    assert(gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed) == needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"tag\":\"t\\u0000g\"") != NULL);
+    assert(strstr(json, "\"msg\":\"ab\\u0000cd\"") != NULL);
+    assert(strstr(json, "\"tag\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"") != NULL);
+    // Must not contain orphaned UTF-8 lead/continuation bytes (0xE2 or 0x82).
+    assert(memchr(json, 0xE2, (size_t)needed) == NULL);
+    assert(memchr(json, 0x82, (size_t)needed) == NULL);
+    free(json);
+
+    // Wrap-around past capacity (512).
+    gdblood_sys_trace_clear();
+    for (int i = 0; i < 600; ++i) {
+        char buf[32];
+        int n = snprintf(buf, sizeof(buf), "step_%d", i);
+        gdblood_sys_trace((const uint8_t *)"loop", 4, i, (const uint8_t *)buf, (size_t)n);
+    }
+    assert(gdblood_sys_trace_count() == 512);
+    assert(gdblood_sys_trace_dropped() == 88);
+    needed = gdblood_sys_trace_dump_json(NULL, 0);
+    json = (char *)malloc((size_t)needed + 1);
+    assert(json != NULL);
+    gdblood_sys_trace_dump_json((uint8_t *)json, (size_t)needed);
+    json[needed] = '\0';
+    assert(strstr(json, "\"dropped\":88") != NULL);
+    assert(strstr(json, "\"msg\":\"step_88\"") != NULL);
+    assert(strstr(json, "\"msg\":\"step_599\"") != NULL);
+    assert(strstr(json, "\"msg\":\"step_87\"") == NULL);
+    free(json);
+
+    // Concurrent multi-thread writes (TSan/ASan clean).
+    gdblood_sys_trace_clear();
+    pthread_t threads[4];
+    for (int t = 0; t < 4; ++t) {
+        assert(pthread_create(&threads[t], NULL, trace_worker_thread, (void *)(intptr_t)(t + 1)) == 0);
+    }
+    for (int t = 0; t < 4; ++t) {
+        assert(pthread_join(threads[t], NULL) == 0);
+    }
+    assert(gdblood_sys_trace_count() == 512);
+    assert(gdblood_sys_trace_dropped() == 288);
+    gdblood_sys_trace_clear();
+    assert(gdblood_sys_trace_count() == 0);
+#endif
+}
+
 int main(void) {
     g_main = pthread_self();
     GDExtensionInitialization init;
@@ -4287,6 +4417,7 @@ int main(void) {
 
     // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
+    test_trace_ring_buffer();
     test_fast_signals_and_packed_scratch();
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();
