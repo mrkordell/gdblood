@@ -1,12 +1,36 @@
 # Getting started
 
-You need Linux, Blood 0.0.28, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
-besides Blood.
+Install the gdblood CLI and Blood 0.0.28 toolchain in one command, then open your project in Godot 4.7 or newer. You
+write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build system besides Blood.
+
+**Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.28,
+and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
+or `-Version v0.1.0` to pin a release):
+
+```powershell
+irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+```
+
+**macOS (Apple Silicon) and Linux (`x86_64`)** — downloads and SHA-256-verifies `gdblood` and Blood 0.0.28 into
+`~/.local/share/gdblood/tools`, symlinks `~/.local/bin/gdblood` and `~/.local/bin/blood` (and links
+`~/Library/Caches/gdblood/tools` on macOS for Godot's editor plugin), and checks for Apple's Command Line Tools (macOS)
+or Clang 16+ (Linux):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+```
+
+Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
+`| sh -s -- --version v0.1.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+
+### Create your first game
 
 ```sh
 git clone https://github.com/mrkordell/gdblood.git
-gdblood/gdblood new my-game
+gdblood --gdblood gdblood new my-game
 ```
+
+(On Linux you can also run `gdblood/gdblood new my-game` directly.)
 
 Open `my-game/godot/project.godot` in Godot and press Play: a window opens with a button that counts its clicks.
 
