@@ -266,10 +266,13 @@ priv fn is_non_bracket_edit_check_error(line: str) -> bool {
 /// Checks the copy, in which the `without` functions do not have the engine that they ask for.
 priv fn GameKnowledge.run_edit_check(k: GameKnowledge, without: Vec<EngineFunction>, no_inline: Vec<EngineFunction>, bundles: Vec<EngineBundle>, pass: u64) -> EditCheckRound needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let label = if pass == 0 { "edit check" } else { "edit check (pass ${pass + 1})" }
+    let words: Vec<str> = ["check", "--all-errors"]
+    let packages = k.workspace.packages_of(k.game)
+    if packages.len() < k.workspace.packages.len() { for package in packages { words.push(package.clone()) } }
     let output = try {
         std.sys.Fs.with_lock(std.path.join(own_folder(k.workspace.root, ".gdblood")?, "edit_check.lock"), .Exclusive) {
             k.workspace.write_edit_check(without, no_inline, bundles)?
-            run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, ["check", "--all-errors"]), label)?
+            run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, words), label)?
         }?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     if output.status is .Code { code: 0 } { return EditCheckRound {} }

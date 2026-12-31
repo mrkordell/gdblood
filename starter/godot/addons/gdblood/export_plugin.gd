@@ -1531,7 +1531,7 @@ class LibraryBuilder:
 				return candidate
 		return ""
 
-	## Extracts `"X.Y.Z"` from `blood --version` output (e.g. `"blood 0.0.28 (#abc...)"`).
+	## Extracts `"X.Y.Z"` from `blood --version` output (e.g. `"blood 0.0.29 (#abc...)"`).
 	static func parse_blood_version(text: String) -> String:
 		var first := text.replace("\r\n", "\n").strip_edges().get_slice("\n", 0).strip_edges()
 		var m := RegEx.create_from_string("^blood\\s+(\\d+(?:\\.\\d+)*)").search(first)

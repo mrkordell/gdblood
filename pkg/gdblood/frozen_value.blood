@@ -27,7 +27,8 @@ pub struct Frozen<T> {
 }
 
 // The C layer gets a handle without this bit, which Godot sets in the id of every `RefCounted` object, because it has both in one
-// list. Whether Blood sets it is the same for all handles of a build, so `drop_frozen` tries both.
+// list. Under Blood 0.0.29 (`hot_box_tag` v3) handles are per-table keyed permutations so bit 63 varies per handle; `drop_frozen`
+// and `mend_frozen` therefore probe both `box` and `box | HIGHEST_BIT`.
 priv const HIGHEST_BIT: u64 = 1 << 63
 
 /// No value, for a field that has none yet.
@@ -200,7 +201,7 @@ pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_droppe
     }
 }
 
-/// Called by derived code, as `drop_frozen` is. An error in a `read` leaves its reference behind, and Blood 0.0.28 has no way to
+/// Called by derived code, as `drop_frozen` is. An error in a `read` leaves its reference behind, and Blood 0.0.29 has no way to
 /// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
 /// `is_right` says whether the box was of this type and its number is right now.
 @cold
