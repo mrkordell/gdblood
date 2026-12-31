@@ -28,6 +28,10 @@ You never build by hand. Godot does it when you press Play, and starts the game 
   `.scn`/`.res` files, or an edit that conflicts with dropped values), the file stays as it was, your edits go into a
   `NAME.your-edits.EXT` copy beside it, and the panel **Blood** and the close dialog warn you. Saving under a new name writes
   the file without those unknown values and says so.
+- **Without Blood installed, an up-to-date prebuilt library plays immediately.** When `bin/` already has the platform's
+  library and its `.made-from` note matches the `.blood` files on disk, pressing Play runs right away without installing
+  Blood or `gdblood`. If `.blood` files have changed or no matching library exists, the **Blood** panel explains why and
+  offers **Play with prebuilt library** alongside OS-specific install steps.
 
 All ways to play work, F6 for the open scene too. This is done by the plugin `gdblood` in `godot/addons/gdblood`, which is on in
 new games. An older game gets it from [`upgrade`](#moving-to-a-newer-gdblood).

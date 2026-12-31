@@ -7,6 +7,7 @@ extends EditorPlugin
 const RunningBuild := preload("running_build.gd")
 const BuildPanel := preload("build_panel.gd")
 const SceneGuard := preload("scene_guard.gd")
+const SourceHash := preload("source_hash.gd")
 # What the command `gdblood` ends with if there is no Blood to build with.
 const NO_BLOOD := 127
 # And without Apple's tools on a Mac.
@@ -35,6 +36,10 @@ var _saved_in_frame := -1
 var _loaded := {}
 # The source that somebody wants to play an older library with, because this computer has no Blood.
 var _skipped_source := ""
+# Status from the most recent missing-Blood onboarding check (`"outdated"`, `"unverified"`, `"missing_library"`, or `""`).
+var _missing_blood_status := ""
+# True when the editor is running a verified prebuilt library without Blood/gdblood installed.
+var _using_prebuilt := false
 # Runs while somebody installs Apple's tools.
 var _tools_timer: Timer
 
@@ -89,7 +94,7 @@ func _build() -> bool:
 	for extension: String in _builder.find_extensions():
 		is_ready = is_ready and _make_ready(extension)
 	_is_building = false
-	if is_ready and (_began_behind or not _copies.is_empty()):
+	if is_ready and ((_began_behind and _skipped_source.is_empty() and not _using_prebuilt) or not _copies.is_empty()):
 		if _copies.is_empty():
 			_panel.offer_reopening()
 		else:
@@ -130,7 +135,10 @@ func _prepare_editor() -> void:
 			continue  # Commands that start Godot without a window have built already, and save no scenes.
 		var before := FileAccess.get_sha256(library) if is_loaded else ""
 		if not _make_ready(extension):
-			_began_behind = true
+			# Only mark `_began_behind` if the extension failed to load or Blood failed to build an updated library.
+			# When the prebuilt library is already loaded and Blood is simply absent, reopening cannot load a newer build.
+			if not is_loaded or _missing_blood_status.is_empty():
+				_began_behind = true
 		elif is_loaded and FileAccess.get_sha256(library) != before and not OS.has_feature("linux"):
 			# Only on Linux can an open editor change to another build.
 			_began_behind = true
@@ -222,8 +230,20 @@ func _make_ready(extension: String) -> bool:
 	if not command.is_empty():
 		command += PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace])
 		code = build.run("Building the Blood code…", command)
-	if code == NO_BLOOD and is_there and _builder.ask(["check", workspace, library, "any"], []) == 0:
-		return true
+	if code == NO_BLOOD:
+		var wanted := SourceHash.read_wanted_blood(gdblood)
+		if is_there:
+			var check := _builder.check_library_freshness(workspace, gdblood, library, "any")
+			if check["code"] == SourceHash.UP_TO_DATE:
+				_using_prebuilt = true
+				_missing_blood_status = ""
+				_panel.show_prebuilt_info(wanted)
+				return true
+			var status := "outdated" if check["code"] == SourceHash.OUTDATED else "unverified"
+			return _show_missing_blood(status, true, str(check["reason"]), wanted)
+		return _show_missing_blood("missing_library", false, build.output, wanted)
+	_using_prebuilt = false
+	_missing_blood_status = ""
 	if code == 0:
 		if build.output.is_empty():
 			return true
@@ -232,9 +252,6 @@ func _make_ready(extension: String) -> bool:
 		return true
 	if code == RunningBuild.STOPPED:
 		return _fail("The build was stopped, so the game did not start.", build.output, workspace)
-	if code == NO_BLOOD:
-		var reason := "Your code has changed, and there is no Blood here to build it." if is_there else "There is no Blood here to build this game."
-		return _fail(reason, build.output, workspace, is_there)
 	if code == NO_COMPILER:
 		print(build.output.strip_edges())
 		_panel.offer_tools(is_there)
@@ -264,10 +281,22 @@ func _look_for_tools() -> void:
 
 
 func _fail(headline: String, said: String, folder: String, has_old_build := false) -> bool:
+	_using_prebuilt = false
+	_missing_blood_status = ""
 	_panel.show_failure(headline, said, folder, has_old_build)
 	# While Godot opens the project it still arranges its panels.
 	make_bottom_panel_item_visible.call_deferred(_panel)
 	print("gdblood: %s\n%s" % [headline, said.strip_edges()])
+	return false
+
+
+func _show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String) -> bool:
+	_using_prebuilt = false
+	_missing_blood_status = status
+	_panel.show_missing_blood(status, has_library, detail, wanted_blood)
+	make_bottom_panel_item_visible.call_deferred(_panel)
+	var summary := "Your Blood code has changed, and GDBlood / Blood is not installed on this machine." if status == "outdated" else "GDBlood / Blood is not installed on this machine."
+	print("gdblood: %s\n%s" % [summary, detail.strip_edges()])
 	return false
 
 
@@ -276,12 +305,21 @@ func _use_old_build() -> void:
 	if _skipped_source.is_empty():
 		_skipped_source = UNKNOWN_SOURCE
 	_panel.clear()
-	_panel.add_text("Press Play again. The game runs without your changes until you change the code once more, or install Blood.")
+	if _missing_blood_status == "outdated":
+		_panel.add_text("Press Play again to run with the prebuilt library (without your newer .blood edits until you install GDBlood).")
+	else:
+		_panel.add_text("Press Play again to run with the prebuilt library.")
 
 
 func _source() -> String:
+	var project := ProjectSettings.globalize_path("res://")
+	var workspace := _builder.find_workspace()
+	var gdblood := _builder.find_gdblood(project)
+	var direct := SourceHash.hash_source(workspace, gdblood)
+	if not direct.is_empty():
+		return direct
 	var output := []
-	return "".join(output).strip_edges() if _builder.ask(["hash", _builder.find_workspace()], output) == 0 else ""
+	return "".join(output).strip_edges() if _builder.ask(["hash", workspace], output) == 0 else ""
 
 
 func _say_copied(path: String, copy: String, reason: String) -> void:
@@ -979,6 +1017,12 @@ class LibraryBuilder:
 		return _folder_with(project, "workspace.blood").path_join(".gdblood/converted-" + project.md5_text())
 
 	func find_gdblood(project: String) -> String:
+		var vendored := _folder_with(project, "gdblood/pkg/gdblood/package.blood")
+		if not vendored.is_empty():
+			return vendored.path_join("gdblood")
+		var own := _folder_with(project, "pkg/gdblood/package.blood")
+		if not own.is_empty():
+			return own
 		var gdblood := _folder_with(project, "gdblood/gdblood").path_join("gdblood")
 		if FileAccess.file_exists(gdblood.path_join("gdblood")):
 			return gdblood
@@ -1117,11 +1161,22 @@ class LibraryBuilder:
 			folder = folder.path_join(part)
 		return true
 
-	## The words that start gdblood, or none if nothing here can. On Linux that is its script, which builds the program. Elsewhere
-	## the program lies ready in one folder with Blood and a compiler.
+	## The words that start gdblood, or none if nothing here can. On Linux that is its script if present,
+	## or a prebuilt `gdblood` binary in `GDBLOOD_TOOLS` / `~/.cache/gdblood/tools`. Elsewhere the program
+	## lies ready in one folder with Blood and a compiler.
 	func find_command(gdblood: String) -> PackedStringArray:
 		if OS.has_feature("linux"):
-			return [gdblood.path_join("gdblood")]
+			var launcher := gdblood.path_join("gdblood")
+			if FileAccess.file_exists(launcher):
+				return [launcher]
+			var linux_tools := OS.get_environment("GDBLOOD_TOOLS")
+			if linux_tools.is_empty():
+				var xdg := OS.get_environment("XDG_CACHE_HOME")
+				if xdg.is_empty():
+					xdg = OS.get_environment("HOME").path_join(".cache")
+				linux_tools = xdg.path_join("gdblood/tools")
+			var linux_bin := linux_tools.path_join("gdblood")
+			return [linux_bin, "--gdblood", gdblood, "--while", str(OS.get_process_id())] if FileAccess.file_exists(linux_bin) else []
 		var folder := OS.get_environment("GDBLOOD_TOOLS")
 		if folder.is_empty():
 			folder = OS.get_environment("LOCALAPPDATA") if OS.has_feature("windows") else OS.get_environment("HOME").path_join("Library/Caches")
@@ -1129,18 +1184,45 @@ class LibraryBuilder:
 		var program := folder.replace("\\", "/").path_join("gdblood.exe" if OS.has_feature("windows") else "gdblood")
 		return [program, "--gdblood", gdblood, "--while", str(OS.get_process_id())] if FileAccess.file_exists(program) else []
 
-	## Asks about a library, in the words of `library_source.sh`. That needs no Blood, and is only for a system with Bash.
+	## Pure-GDScript freshness check (no Bash, Blood, or `gdblood(.exe)` required).
+	func check_library_freshness(workspace: String, gdblood: String, library: String, kind: String) -> Dictionary:
+		return SourceHash.check_library(workspace, gdblood, library, kind)
+
+	## Asks about a library, in the words of `library_source.sh`. Uses pure GDScript (`SourceHash`) for
+	## `hash` and for `check` when no custom `BLOOD` / external checker is available, so Windows/macOS
+	## machines without `gdblood(.exe)` or Bash can still verify prebuilt `.made-from` libraries.
 	func ask(words: Array, output: Array) -> int:
 		var gdblood := find_gdblood(ProjectSettings.globalize_path("res://"))
+		if words.size() == 2 and words[0] == "hash":
+			var digest := SourceHash.hash_source(words[1], gdblood)
+			if not digest.is_empty():
+				output.append(digest + "\n")
+				return 0
+		var blood_env := OS.get_environment("BLOOD")
+		var has_custom_blood := not blood_env.is_empty() and FileAccess.file_exists(blood_env)
+		if words.size() == 4 and words[0] == "check" and not has_custom_blood:
+			var checked := SourceHash.check_library(words[1], gdblood, words[2], words[3])
+			if checked["code"] != SourceHash.UNVERIFIABLE:
+				if not checked["reason"].is_empty():
+					output.append(checked["reason"] + "\n")
+				return checked["code"]
 		var code := -1
-		if OS.has_feature("linux"):
+		if OS.has_feature("linux") and FileAccess.file_exists(gdblood.path_join("scripts/library_source.sh")):
 			code = run(gdblood.path_join("scripts/library_source.sh"), words, output)
 		else:
 			var command := find_command(gdblood)
-			if command.is_empty():
+			if not command.is_empty():
+				code = run(command[0], Array(command.slice(1)) + ["library"] + words, output)
+			elif words.size() == 4 and words[0] == "check":
+				var checked := SourceHash.check_library(words[1], gdblood, words[2], words[3])
+				if not checked["reason"].is_empty():
+					output.append(checked["reason"] + "\n")
+				return checked["code"]
+			elif words.size() == 3 and words[0] == "loaded":
+				return 0
+			else:
 				output.append("gdblood is not installed on this computer to check the library.")
 				return -1
-			code = run(command[0], Array(command.slice(1)) + ["library"] + words, output)
 		if code != 0 and "".join(output).strip_edges().is_empty():
 			output.append("gdblood could not check the library (exit code %d)." % code)
 		return code

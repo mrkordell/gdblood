@@ -12,6 +12,9 @@ const OLD_BUILD := "gdblood:old-build"
 const REOPEN := "gdblood:reopen"
 const REOPEN_ANYWAY := "gdblood:reopen-anyway"
 const TOOLS := "gdblood:tools"
+const COPY_COMMAND := "gdblood:copy-command"
+const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
+const BLOOD_RELEASES_URL := "https://github.com/anomalyco/blood/releases"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
@@ -19,6 +22,8 @@ const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 var _place := RegEx.create_from_string("([^\\s:()'\"`]+\\.[A-Za-z]+):(\\d+)(?::(\\d+))?")
 var _folder := ""
 var _link := RegEx.create_from_string("https?://[^\\s)]+")
+var _copy_command := ""
+var _copied_note_shown := false
 
 
 func _init() -> void:
@@ -125,7 +130,114 @@ func say_waiting_for_tools() -> void:
 
 func say_built() -> void:
 	clear()
+	_copy_command = ""
+	_copied_note_shown = false
 	add_text("Your code is built. Press Play.")
+
+
+## Returns OS-specific developer installation instructions and a copyable install command.
+static func install_guide(os_name: String, wanted_blood: String) -> Dictionary:
+	var os := os_name.to_lower()
+	if os == "windows":
+		return {
+			"summary": "Install GDBlood + Blood %s on Windows to edit and build .blood files:" % wanted_blood,
+			"steps": "1. Download the Windows release from %s and unpack it into %%LOCALAPPDATA%%\\gdblood\\tools (or set GDBLOOD_TOOLS).\n2. Install Blood %s (or download from %s):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
+			"command": "powershell -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1 | iex\"",
+		}
+	if os == "macos":
+		return {
+			"summary": "Install GDBlood + Blood %s on macOS to edit and build .blood files:" % wanted_blood,
+			"steps": "1. Install Apple's Command Line Tools (`xcode-select --install`) if needed.\n2. Download the macOS release from %s and unpack it into ~/Library/Caches/gdblood/tools (or set GDBLOOD_TOOLS).\n3. Install Blood %s (or download from %s):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
+			"command": "curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh",
+		}
+	return {
+		"summary": "Install Blood %s on Linux to edit and build .blood files:" % wanted_blood,
+		"steps": "1. Download the Linux release from %s or install Blood %s (%s) and put it on your PATH (or set BLOOD):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
+		"command": "curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh",
+	}
+
+
+static func _current_os() -> String:
+	if OS.has_feature("windows"):
+		return "windows"
+	if OS.has_feature("macos"):
+		return "macos"
+	return "linux"
+
+
+## Quiet, non-blocking info note when a prebuilt library matches the source on disk and GDBlood/Blood is not installed.
+func show_prebuilt_info(wanted_blood: String) -> void:
+	clear()
+	_copied_note_shown = false
+	var guide := install_guide(_current_os(), wanted_blood)
+	_copy_command = guide["command"]
+	add_text("Using prebuilt library — install GDBlood to edit .blood files on this machine.\n\n")
+	_add_install_section(guide)
+	scroll_to_line(0)
+
+
+## Honest onboarding banner when GDBlood/Blood is missing, separating Playtester and Developer flows.
+## `status` is `"outdated"` (source actually changed), `"unverified"` (library exists without matching `.made-from`),
+## or `"missing_library"` (no prebuilt library exists for this platform).
+func show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String) -> void:
+	clear()
+	_copied_note_shown = false
+	var guide := install_guide(_current_os(), wanted_blood)
+	_copy_command = guide["command"]
+	var headline := "GDBlood / Blood is not installed on this machine."
+	if status == "outdated":
+		headline = "Your Blood code has changed, and GDBlood / Blood is not installed on this machine."
+	_add_banner_headline(headline, status == "missing_library")
+	if status == "unverified":
+		add_text("A prebuilt library is present, but GDBlood could not verify it matches the .blood files on disk (missing or mismatched .made-from note).\n")
+	elif status == "missing_library":
+		add_text("No prebuilt library was found for this platform, so this project must be built with GDBlood before Play can run.\n")
+	if has_library:
+		newline()
+		push_bold()
+		add_text("Playtester — run without installing Blood\n")
+		pop()
+		push_meta(OLD_BUILD)
+		add_text("Play with prebuilt library")
+		pop()
+		if status == "outdated":
+			add_text("  (runs the existing prebuilt library without the newer .blood edits)")
+		newline()
+	newline()
+	push_bold()
+	add_text("Developer — edit and build .blood files\n")
+	pop()
+	_add_install_section(guide)
+	var trimmed := detail.strip_edges()
+	if not trimmed.is_empty():
+		newline()
+		push_mono()
+		_add_with_links(trimmed, _folder)
+		pop()
+	scroll_to_line(0)
+
+
+func _add_banner_headline(text: String, is_error: bool) -> void:
+	var color_name := "error_color" if is_error else "warning_color"
+	push_color(EditorInterface.get_editor_theme().get_color(color_name, "Editor"))
+	push_font_size(roundi(18 * EditorInterface.get_editor_scale()))
+	add_text(text)
+	pop()
+	pop()
+	newline()
+
+
+func _add_install_section(guide: Dictionary) -> void:
+	add_text(str(guide["summary"]) + "\n")
+	_add_with_links(str(guide["steps"]) + "\n", _folder)
+	if not _copy_command.is_empty():
+		push_mono()
+		add_text("  " + _copy_command + "\n")
+		pop()
+		push_meta(COPY_COMMAND)
+		add_text("Copy install command")
+		pop()
+		newline()
 
 
 func _add_headline(text: String, folder: String) -> void:
@@ -201,11 +313,20 @@ func _open(meta: String) -> void:
 		reopening_chosen.emit(true)
 	elif meta == TOOLS:
 		tools_chosen.emit()
+	elif meta == COPY_COMMAND:
+		if not _copy_command.is_empty():
+			DisplayServer.clipboard_set(_copy_command)
+			if not _copied_note_shown:
+				_copied_note_shown = true
+				add_text("\nCopied install command to clipboard.\n")
+	elif meta.begins_with("gdblood:"):
+		return
 	elif meta.begins_with("http"):
 		OS.shell_open(meta)
 	else:
 		var place := meta.split("\n")
-		open_file(place[0], maxi(place[1].to_int(), 1), maxi(place[2].to_int(), 1))
+		if place.size() >= 3:
+			open_file(place[0], maxi(place[1].to_int(), 1), maxi(place[2].to_int(), 1))
 
 
 ## Godot opens no file outside of its project, and the Blood code is beside it. So this takes the program for scripts in
