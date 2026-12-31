@@ -531,206 +531,211 @@ pub fn diff_shot_godot_args(script: str, parsed: DiffShotArgs) -> Vec<str> {
 
 priv const STANDALONE_DIFF_SHOT_SCRIPT: str = """
     extends SceneTree
+    @warning_ignore_start('untyped_declaration', 'inferred_declaration', 'unsafe_property_access', 'unsafe_method_access')
+    @warning_ignore_start('unsafe_cast', 'unsafe_call_argument', 'return_value_discarded', 'missing_await', 'integer_division')
+    @warning_ignore_start('narrowing_conversion', 'unused_parameter', 'unused_signal', 'unused_variable', 'standalone_ternary')
+    @warning_ignore_start('shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier')
+    @warning_ignore_start('int_as_enum_without_cast', 'int_as_enum_without_match', 'incompatible_ternary')
     const MARKER := 'GDBLOOD_DIFF_SHOT_JSON:'
     var _exit_code := 1
 
     func _initialize() -> void:
-    	var args := OS.get_cmdline_user_args()
-    	var pos: Array[String] = []
-    	var out_path := ''
-    	var threshold := 0
-    	var i := 0
-    	while i < args.size():
-    		var tok := args[i]
-    		if tok == '--out' and i + 1 < args.size():
-    			out_path = args[i + 1]
-    			i += 2
-    		elif tok == '--threshold' and i + 1 < args.size() and args[i + 1].is_valid_int():
-    			threshold = int(args[i + 1])
-    			i += 2
-    		else:
-    			pos.append(tok)
-    			i += 1
-    	if pos.size() < 2:
-    		print(MARKER + JSON.stringify({'error': '`diff-shot` needs two PNG paths: A.png B.png'}))
-    		_exit_code = 1
-    		quit(_exit_code)
-    		return
-    	var res := _diff_images(pos[0], pos[1], out_path, threshold)
-    	if res.has('error'):
-    		print(MARKER + JSON.stringify({'error': str(res['error'])}))
-    		_exit_code = 1
-    	else:
-    		print(MARKER + JSON.stringify({'value': res, 'text': _format_diff(res), 'same': bool(res['same'])}))
-    		_exit_code = 0
-    	quit(_exit_code)
+        var args := OS.get_cmdline_user_args()
+        var pos: Array[String] = []
+        var out_path := ''
+        var threshold := 0
+        var i := 0
+        while i < args.size():
+            var tok := args[i]
+            if tok == '--out' and i + 1 < args.size():
+                out_path = args[i + 1]
+                i += 2
+            elif tok == '--threshold' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                threshold = int(args[i + 1])
+                i += 2
+            else:
+                pos.append(tok)
+                i += 1
+        if pos.size() < 2:
+            print(MARKER + JSON.stringify({'error': '`diff-shot` needs two PNG paths: A.png B.png'}))
+            _exit_code = 1
+            quit(_exit_code)
+            return
+        var res := _diff_images(pos[0], pos[1], out_path, threshold)
+        if res.has('error'):
+            print(MARKER + JSON.stringify({'error': str(res['error'])}))
+            _exit_code = 1
+        else:
+            print(MARKER + JSON.stringify({'value': res, 'text': _format_diff(res), 'same': bool(res['same'])}))
+            _exit_code = 0
+        quit(_exit_code)
 
     func _process(_delta: float) -> bool:
-    	quit(_exit_code)
-    	return true
+        quit(_exit_code)
+        return true
 
     func _diff_images(path_a: String, path_b: String, out_path: String, threshold: int) -> Dictionary:
-    	if not FileAccess.file_exists(path_a):
-    		return {'error': 'cannot read %s: file not found' % path_a}
-    	if not FileAccess.file_exists(path_b):
-    		return {'error': 'cannot read %s: file not found' % path_b}
-    	var img_a := Image.load_from_file(path_a)
-    	if img_a == null or img_a.is_empty():
-    		return {'error': 'cannot decode PNG %s' % path_a}
-    	var img_b := Image.load_from_file(path_b)
-    	if img_b == null or img_b.is_empty():
-    		return {'error': 'cannot decode PNG %s' % path_b}
-    	if img_a.get_format() != Image.FORMAT_RGBA8:
-    		img_a.convert(Image.FORMAT_RGBA8)
-    	if img_b.get_format() != Image.FORMAT_RGBA8:
-    		img_b.convert(Image.FORMAT_RGBA8)
-    	var wa := img_a.get_width()
-    	var ha := img_a.get_height()
-    	var wb := img_b.get_width()
-    	var hb := img_b.get_height()
-    	var w := maxi(wa, wb)
-    	var h := maxi(ha, hb)
-    	var total := w * h
-    	var size_mismatch := wa != wb or ha != hb
-    	var bytes_a := img_a.get_data()
-    	var bytes_b := img_b.get_data()
-    	var want_out := not out_path.is_empty()
-    	if not size_mismatch and bytes_a == bytes_b:
-    		if want_out:
-    			var dim := _dim_image(bytes_b, w, h)
-    			var err := dim.save_png(out_path)
-    			if err != OK:
-    				return {'error': 'cannot write %s: %s' % [out_path, error_string(err)]}
-    		var same_out := {'same': true, 'size_mismatch': false, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': 0, 'changed_percent': 0.0, 'max_channel_delta': 0, 'bbox': null}
-    		if want_out:
-    			same_out['out'] = out_path
-    		return same_out
-    	var out_bytes := PackedByteArray()
-    	if want_out:
-    		out_bytes.resize(total * 4)
-    	var changed := 0
-    	var max_delta := 0
-    	var min_x := w
-    	var min_y := h
-    	var max_x := -1
-    	var max_y := -1
-    	for y in range(h):
-    		var in_a_y := y < ha
-    		var in_b_y := y < hb
-    		var row_a := y * wa
-    		var row_b := y * wb
-    		var row_out := y * w
-    		for x in range(w):
-    			var in_a := in_a_y and x < wa
-    			var in_b := in_b_y and x < wb
-    			var is_diff := false
-    			var br := 0
-    			var bg := 0
-    			var bb := 0
-    			if in_a and in_b:
-    				var ia := (row_a + x) * 4
-    				var ib := (row_b + x) * 4
-    				var ar := bytes_a[ia]
-    				var ag := bytes_a[ia + 1]
-    				var ab := bytes_a[ia + 2]
-    				var aa := bytes_a[ia + 3]
-    				br = bytes_b[ib]
-    				bg = bytes_b[ib + 1]
-    				bb = bytes_b[ib + 2]
-    				var ba := bytes_b[ib + 3]
-    				if ar != br or ag != bg or ab != bb or aa != ba:
-    					var d := maxi(maxi(absi(ar - br), absi(ag - bg)), maxi(absi(ab - bb), absi(aa - ba)))
-    					if d > threshold:
-    						is_diff = true
-    						if d > max_delta:
-    							max_delta = d
-    			else:
-    				is_diff = true
-    				max_delta = 255
-    				if in_b:
-    					var ib2 := (row_b + x) * 4
-    					br = bytes_b[ib2]
-    					bg = bytes_b[ib2 + 1]
-    					bb = bytes_b[ib2 + 2]
-    			if is_diff:
-    				changed += 1
-    				if x < min_x: min_x = x
-    				if x > max_x: max_x = x
-    				if y < min_y: min_y = y
-    				if y > max_y: max_y = y
-    				if want_out:
-    					var io := (row_out + x) * 4
-    					out_bytes[io] = 255
-    					out_bytes[io + 1] = 48 if (in_a and in_b) else 220
-    					out_bytes[io + 2] = 96 if (in_a and in_b) else 255
-    					out_bytes[io + 3] = 255
-    			elif want_out:
-    				var lum := int((br * 77 + bg * 150 + bb * 29) >> 8)
-    				var dim_v := int(lum * 35 / 100)
-    				var io2 := (row_out + x) * 4
-    				out_bytes[io2] = dim_v
-    				out_bytes[io2 + 1] = dim_v
-    				out_bytes[io2 + 2] = dim_v
-    				out_bytes[io2 + 3] = 255
-    	var bbox: Variant = null
-    	if changed > 0:
-    		bbox = {'x': min_x, 'y': min_y, 'width': max_x - min_x + 1, 'height': max_y - min_y + 1}
-    	if want_out:
-    		var diff_img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out_bytes)
-    		if changed > 0:
-    			_draw_box(diff_img, min_x, min_y, max_x - min_x + 1, max_y - min_y + 1, Color(1.0, 0.92, 0.15, 1.0), 2)
-    		var save_err := diff_img.save_png(out_path)
-    		if save_err != OK:
-    			return {'error': 'cannot write %s: %s' % [out_path, error_string(save_err)]}
-    	var pct := snappedf((float(changed) / float(total)) * 100.0, 0.0001) if total > 0 else 0.0
-    	var res := {'same': changed == 0 and not size_mismatch, 'size_mismatch': size_mismatch, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': changed, 'changed_percent': pct, 'max_channel_delta': max_delta, 'bbox': bbox}
-    	if want_out:
-    		res['out'] = out_path
-    	return res
+        if not FileAccess.file_exists(path_a):
+            return {'error': 'cannot read %s: file not found' % path_a}
+        if not FileAccess.file_exists(path_b):
+            return {'error': 'cannot read %s: file not found' % path_b}
+        var img_a := Image.load_from_file(path_a)
+        if img_a == null or img_a.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_a}
+        var img_b := Image.load_from_file(path_b)
+        if img_b == null or img_b.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_b}
+        if img_a.get_format() != Image.FORMAT_RGBA8:
+            img_a.convert(Image.FORMAT_RGBA8)
+        if img_b.get_format() != Image.FORMAT_RGBA8:
+            img_b.convert(Image.FORMAT_RGBA8)
+        var wa := img_a.get_width()
+        var ha := img_a.get_height()
+        var wb := img_b.get_width()
+        var hb := img_b.get_height()
+        var w := maxi(wa, wb)
+        var h := maxi(ha, hb)
+        var total := w * h
+        var size_mismatch := wa != wb or ha != hb
+        var bytes_a := img_a.get_data()
+        var bytes_b := img_b.get_data()
+        var want_out := not out_path.is_empty()
+        if not size_mismatch and bytes_a == bytes_b:
+            if want_out:
+                var dim := _dim_image(bytes_b, w, h)
+                var err := dim.save_png(out_path)
+                if err != OK:
+                    return {'error': 'cannot write %s: %s' % [out_path, error_string(err)]}
+            var same_out := {'same': true, 'size_mismatch': false, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': 0, 'changed_percent': 0.0, 'max_channel_delta': 0, 'bbox': null}
+            if want_out:
+                same_out['out'] = out_path
+            return same_out
+        var out_bytes := PackedByteArray()
+        if want_out:
+            out_bytes.resize(total * 4)
+        var changed := 0
+        var max_delta := 0
+        var min_x := w
+        var min_y := h
+        var max_x := -1
+        var max_y := -1
+        for y in range(h):
+            var in_a_y := y < ha
+            var in_b_y := y < hb
+            var row_a := y * wa
+            var row_b := y * wb
+            var row_out := y * w
+            for x in range(w):
+                var in_a := in_a_y and x < wa
+                var in_b := in_b_y and x < wb
+                var is_diff := false
+                var br := 0
+                var bg := 0
+                var bb := 0
+                if in_a and in_b:
+                    var ia := (row_a + x) * 4
+                    var ib := (row_b + x) * 4
+                    var ar := bytes_a[ia]
+                    var ag := bytes_a[ia + 1]
+                    var ab := bytes_a[ia + 2]
+                    var aa := bytes_a[ia + 3]
+                    br = bytes_b[ib]
+                    bg = bytes_b[ib + 1]
+                    bb = bytes_b[ib + 2]
+                    var ba := bytes_b[ib + 3]
+                    if ar != br or ag != bg or ab != bb or aa != ba:
+                        var d := maxi(maxi(absi(ar - br), absi(ag - bg)), maxi(absi(ab - bb), absi(aa - ba)))
+                        if d > threshold:
+                            is_diff = true
+                            if d > max_delta:
+                                max_delta = d
+                else:
+                    is_diff = true
+                    max_delta = 255
+                    if in_b:
+                        var ib2 := (row_b + x) * 4
+                        br = bytes_b[ib2]
+                        bg = bytes_b[ib2 + 1]
+                        bb = bytes_b[ib2 + 2]
+                if is_diff:
+                    changed += 1
+                    if x < min_x: min_x = x
+                    if x > max_x: max_x = x
+                    if y < min_y: min_y = y
+                    if y > max_y: max_y = y
+                    if want_out:
+                        var io := (row_out + x) * 4
+                        out_bytes[io] = 255
+                        out_bytes[io + 1] = 48 if (in_a and in_b) else 220
+                        out_bytes[io + 2] = 96 if (in_a and in_b) else 255
+                        out_bytes[io + 3] = 255
+                elif want_out:
+                    var lum := int((br * 77 + bg * 150 + bb * 29) >> 8)
+                    var dim_v := int(lum * 35 / 100)
+                    var io2 := (row_out + x) * 4
+                    out_bytes[io2] = dim_v
+                    out_bytes[io2 + 1] = dim_v
+                    out_bytes[io2 + 2] = dim_v
+                    out_bytes[io2 + 3] = 255
+        var bbox: Variant = null
+        if changed > 0:
+            bbox = {'x': min_x, 'y': min_y, 'width': max_x - min_x + 1, 'height': max_y - min_y + 1}
+        if want_out:
+            var diff_img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out_bytes)
+            if changed > 0:
+                _draw_box(diff_img, min_x, min_y, max_x - min_x + 1, max_y - min_y + 1, Color(1.0, 0.92, 0.15, 1.0), 2)
+            var save_err := diff_img.save_png(out_path)
+            if save_err != OK:
+                return {'error': 'cannot write %s: %s' % [out_path, error_string(save_err)]}
+        var pct := snappedf((float(changed) / float(total)) * 100.0, 0.0001) if total > 0 else 0.0
+        var res := {'same': changed == 0 and not size_mismatch, 'size_mismatch': size_mismatch, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': changed, 'changed_percent': pct, 'max_channel_delta': max_delta, 'bbox': bbox}
+        if want_out:
+            res['out'] = out_path
+        return res
 
     func _dim_image(bytes: PackedByteArray, w: int, h: int) -> Image:
-    	var n := w * h
-    	var out := PackedByteArray()
-    	out.resize(n * 4)
-    	for i in range(n):
-    		var o := i * 4
-    		var lum := int((bytes[o] * 77 + bytes[o + 1] * 150 + bytes[o + 2] * 29) >> 8)
-    		var v := int(lum * 35 / 100)
-    		out[o] = v
-    		out[o + 1] = v
-    		out[o + 2] = v
-    		out[o + 3] = 255
-    	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
+        var n := w * h
+        var out := PackedByteArray()
+        out.resize(n * 4)
+        for i in range(n):
+            var o := i * 4
+            var lum := int((bytes[o] * 77 + bytes[o + 1] * 150 + bytes[o + 2] * 29) >> 8)
+            var v := int(lum * 35 / 100)
+            out[o] = v
+            out[o + 1] = v
+            out[o + 2] = v
+            out[o + 3] = 255
+        return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
 
     func _draw_box(img: Image, rx: int, ry: int, rw: int, rh: int, color: Color, t: int) -> void:
-    	var w := img.get_width()
-    	var h := img.get_height()
-    	var x0 := clampi(rx, 0, w - 1)
-    	var y0 := clampi(ry, 0, h - 1)
-    	var x1 := clampi(rx + rw - 1, 0, w - 1)
-    	var y1 := clampi(ry + rh - 1, 0, h - 1)
-    	var bw := maxi(1, x1 - x0 + 1)
-    	var bh := maxi(1, y1 - y0 + 1)
-    	img.fill_rect(Rect2i(x0, y0, bw, mini(t, bh)), color)
-    	img.fill_rect(Rect2i(x0, maxi(y0, y1 - t + 1), bw, mini(t, bh)), color)
-    	img.fill_rect(Rect2i(x0, y0, mini(t, bw), bh), color)
-    	img.fill_rect(Rect2i(maxi(x0, x1 - t + 1), y0, mini(t, bw), bh), color)
+        var w := img.get_width()
+        var h := img.get_height()
+        var x0 := clampi(rx, 0, w - 1)
+        var y0 := clampi(ry, 0, h - 1)
+        var x1 := clampi(rx + rw - 1, 0, w - 1)
+        var y1 := clampi(ry + rh - 1, 0, h - 1)
+        var bw := maxi(1, x1 - x0 + 1)
+        var bh := maxi(1, y1 - y0 + 1)
+        img.fill_rect(Rect2i(x0, y0, bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, maxi(y0, y1 - t + 1), bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, y0, mini(t, bw), bh), color)
+        img.fill_rect(Rect2i(maxi(x0, x1 - t + 1), y0, mini(t, bw), bh), color)
 
     func _format_diff(res: Dictionary) -> String:
-    	var changed := int(res['changed_pixels'])
-    	var total := int(res['total_pixels'])
-    	var pct := float(res['changed_percent'])
-    	var out_note := ', diff written to %s' % str(res['out']) if res.has('out') else ''
-    	if bool(res['same']):
-    		return 'identical (%dx%d, 0 changed pixels%s)' % [int(res['size_a'][0]), int(res['size_a'][1]), out_note]
-    	var size_note := ''
-    	if bool(res['size_mismatch']):
-    		size_note = ' (size mismatch: %dx%d vs %dx%d)' % [int(res['size_a'][0]), int(res['size_a'][1]), int(res['size_b'][0]), int(res['size_b'][1])]
-    	var bbox_note := ''
-    	if res['bbox'] is Dictionary:
-    		var bb: Dictionary = res['bbox']
-    		bbox_note = ', bbox (%d,%d %dx%d)' % [int(bb['x']), int(bb['y']), int(bb['width']), int(bb['height'])]
-    	return '%d of %d pixels changed (%.2f%%)%s%s%s' % [changed, total, pct, size_note, bbox_note, out_note]
+        var changed := int(res['changed_pixels'])
+        var total := int(res['total_pixels'])
+        var pct := float(res['changed_percent'])
+        var out_note := ', diff written to %s' % str(res['out']) if res.has('out') else ''
+        if bool(res['same']):
+            return 'identical (%dx%d, 0 changed pixels%s)' % [int(res['size_a'][0]), int(res['size_a'][1]), out_note]
+        var size_note := ''
+        if bool(res['size_mismatch']):
+            size_note = ' (size mismatch: %dx%d vs %dx%d)' % [int(res['size_a'][0]), int(res['size_a'][1]), int(res['size_b'][0]), int(res['size_b'][1])]
+        var bbox_note := ''
+        if res['bbox'] is Dictionary:
+            var bb: Dictionary = res['bbox']
+            bbox_note = ', bbox (%d,%d %dx%d)' % [int(bb['x']), int(bb['y']), int(bb['width']), int(bb['height'])]
+        return '%d of %d pixels changed (%.2f%%)%s%s%s' % [changed, total, pct, size_note, bbox_note, out_note]
     """
 
 priv fn run_diff_shot_command(here: str, gdblood: str, is_json: bool, args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
