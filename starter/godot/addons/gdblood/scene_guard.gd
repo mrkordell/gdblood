@@ -88,13 +88,97 @@ func _original_of(resource: Resource, path: String) -> String:
 	return scene.scene_file_path if resource is PackedScene and scene != null else ""
 
 
+## Returns true when any node in `root`'s subtree is a `MissingNode` placeholder.
+static func has_missing_nodes(root: Node) -> bool:
+	if root == null:
+		return false
+	if root is MissingNode or root.get_class() == "MissingNode":
+		return true
+	for child in root.get_children():
+		if has_missing_nodes(child):
+			return true
+	return false
+
+
+static func _variant_has_missing(value: Variant, depth := 0) -> bool:
+	if depth > 8 or value == null:
+		return false
+	if value is Object:
+		var cls := (value as Object).get_class()
+		if cls == "MissingResource" or cls == "MissingNode":
+			return true
+	elif value is Array:
+		for item in value:
+			if _variant_has_missing(item, depth + 1):
+				return true
+	elif value is Dictionary:
+		for k in value:
+			if _variant_has_missing(k, depth + 1) or _variant_has_missing(value[k], depth + 1):
+				return true
+	return false
+
+
+## Returns true when `resource` itself contains `MissingNode` or `MissingResource` placeholders
+## (e.g. a scene tab opened before the GDExtension loaded). Saving such a resource directly over
+## an existing scene can strip Blood properties and connections even after the extension loads.
+static func resource_has_missing(resource: Resource) -> bool:
+	if resource == null:
+		return false
+	if resource is MissingResource or resource.get_class() == "MissingResource":
+		return true
+	if resource is PackedScene:
+		var state: SceneState = (resource as PackedScene).get_state()
+		if state == null:
+			return false
+		for i in state.get_node_count():
+			if state.get_node_type(i) == "MissingNode":
+				return true
+			for j in state.get_node_property_count(i):
+				if _variant_has_missing(state.get_node_property_value(i, j)):
+					return true
+	return false
+
+
+static func _has_editor_node() -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var tree := loop as SceneTree
+	if tree.root == null:
+		return false
+	for child: Node in tree.root.get_children():
+		if child.get_class() == "EditorNode":
+			return true
+	return false
+
+
+## Returns true when any currently open editor scene tab for `scene_path` still holds `MissingNode`
+## placeholders (e.g. opened before GDExtension loaded and not yet reloaded).
+static func has_open_missing_scene(scene_path: String) -> bool:
+	if scene_path.is_empty() or not _has_editor_node():
+		return false
+	for root: Node in EditorInterface.get_open_scene_roots():
+		if root != null and root.scene_file_path == scene_path and has_missing_nodes(root):
+			return true
+	return false
+
+
+## Public check for whether `path` uses Blood/extension classes (directly or via dependencies).
+func uses_blood(path: String) -> bool:
+	_answers.clear()
+	return _uses_blood(path)
+
+
 func _save(resource: Resource, path: String, flags: int) -> Error:
 	var original := _original_of(resource, path)
 	var is_text := original.get_extension() in TEXTS
 	var old := FileAccess.get_file_as_string(original) if is_text else ""
 	var plain := _text_without_edits(original) if is_text else ""
+	var has_missing := has_open_missing_scene(original) or resource_has_missing(resource)
 	var loses := not SceneMerge.new().keeps_all(old, plain) if is_text else _has_unknown_name(original)
-	if not loses or not is_behind.call():
+	if not has_missing and (not loses or not is_behind.call()):
 		saved.emit(path)
 		return _pass(resource, path, flags)
 	if original != path:
@@ -103,13 +187,18 @@ func _save(resource: Resource, path: String, flags: int) -> Error:
 			incomplete.emit(path, original)
 		return error
 	if not is_text:
-		return _save_copy(resource, path, flags, "it is a binary file")
+		return _save_copy(resource, path, flags, "the open scene still has unloaded Blood nodes" if has_missing else "it is a binary file")
+	if has_missing and not loses:
+		# The extension is now loaded (so `plain` has real classes), but the open scene tab still
+		# holds MissingNode/MissingResource placeholders. Never overwrite the clean scene on disk
+		# with placeholders — keep the file intact and save edits beside it.
+		return _save_copy(resource, path, flags, "the open scene still has unloaded Blood nodes — reload the scene first")
 	var merge := SceneMerge.new()
 	var error := _pass(resource, path, flags)
 	if error != OK:
 		return error
 	var text := merge.merge(old, plain, FileAccess.get_file_as_string(path))
-	if merge.reason.is_empty() and _write(path, text):
+	if merge.reason.is_empty() and not text.contains("type=\"MissingNode\"") and not text.contains("type=\"MissingResource\"") and _write(path, text):
 		saved.emit(path)
 		return OK
 	_write(path, old)

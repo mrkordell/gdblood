@@ -65,14 +65,16 @@ func _initialize() -> void:
 	# 3. `read_wanted_blood` reads `library_source.blood` dynamically.
 	_expect(source_hash_script.read_wanted_blood(gdblood_root) == str(cases.get("wanted_blood", "0.0.28")), "read_wanted_blood matches Blood source")
 
-	# 4. `BuildPanel.install_guide` covers Windows, macOS, and Linux with our one-step GDBlood installers + GitHub Releases URL.
+	# 4. `BuildPanel.install_guide` covers Windows, macOS, and Linux with our one-step GDBlood installers pinned to the release tag.
+	var expected_tag: String = build_panel_script.DEFAULT_RELEASE_TAG
 	for os_name: String in ["windows", "macos", "linux"]:
 		var guide: Dictionary = build_panel_script.install_guide(os_name, "0.0.28")
 		var steps := str(guide.get("steps", ""))
 		var cmd := str(guide.get("command", "")).strip_edges()
 		_expect(steps.contains("https://github.com/mrkordell/gdblood/releases/latest"), "install_guide(%s) includes releases URL" % os_name)
-		var expected_installer := "https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1" if os_name == "windows" else "https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh"
-		_expect(cmd.contains(expected_installer), "install_guide(%s) uses GDBlood one-step installer (%s), got: %s" % [os_name, expected_installer, cmd])
+		var expected_installer := "https://raw.githubusercontent.com/mrkordell/gdblood/%s/scripts/install.ps1" % expected_tag if os_name == "windows" else "https://raw.githubusercontent.com/mrkordell/gdblood/%s/scripts/install.sh" % expected_tag
+		_expect(cmd.contains(expected_installer), "install_guide(%s) uses pinned GDBlood one-step installer (%s), got: %s" % [os_name, expected_installer, cmd])
+		_expect(not cmd.contains("/dev/scripts/"), "install_guide(%s) does not point at mutable dev branch" % os_name)
 		_expect(not cmd.contains("anomalyco/blood/HEAD"), "install_guide(%s) does not use unpinned anomalyco/blood/HEAD" % os_name)
 
 	if _failures == 0:

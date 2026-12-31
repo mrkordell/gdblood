@@ -31,6 +31,7 @@ var _old_build_button := Button.new()
 
 var _install_command := ""
 var _current_os := "linux"
+var _release_tag := BuildPanel.DEFAULT_RELEASE_TAG
 var _has_library := false
 var _install_pid := -1
 var _install_pipes: Array[FileAccess] = []
@@ -176,6 +177,7 @@ func _make_status_row(parent: Control, scale: float) -> Dictionary:
 func update_status(probe: Dictionary, context := {}) -> void:
 	_current_os = str(probe.get("os", BuildPanel.current_os()))
 	var wanted := str(probe.get("wanted_blood", "0.0.28"))
+	_release_tag = BuildPanel.sanitize_release_tag(str(probe.get("gdblood_tag", BuildPanel.DEFAULT_RELEASE_TAG)))
 	_has_library = bool(context.get("has_library", false))
 	var status_kind := str(context.get("status", "missing_library"))
 
@@ -206,10 +208,10 @@ func update_status(probe: Dictionary, context := {}) -> void:
 	_set_row("blood", "Blood %s" % wanted, shown_blood_status, str(blood_info.get("detail", "Not installed")))
 	_set_row("compiler", "C Compiler / SDK", str(compiler_info.get("status", "missing")), str(compiler_info.get("detail", "Not installed")))
 
-	var preview := install_preview(_current_os, wanted)
+	var preview := install_preview(_current_os, wanted, _release_tag)
 	_install_preview_label.text = str(preview["summary"])
 
-	var guide := BuildPanel.install_guide(_current_os, wanted)
+	var guide := BuildPanel.install_guide(_current_os, wanted, _release_tag)
 	_install_command = str(guide.get("command", ""))
 	_install_steps.text = str(guide.get("steps", ""))
 	_command_field.text = _install_command
@@ -222,16 +224,17 @@ func update_status(probe: Dictionary, context := {}) -> void:
 
 ## Returns transparent pre-download details (what, from where, approximate size, destination folder)
 ## shown in the dialog before the user clicks "Install Now".
-static func install_preview(os_name: String, wanted_blood: String) -> Dictionary:
+static func install_preview(os_name: String, wanted_blood: String, release_tag := BuildPanel.DEFAULT_RELEASE_TAG) -> Dictionary:
 	var os := os_name.to_lower()
+	var tag := BuildPanel.sanitize_release_tag(release_tag)
 	var installer_script := "scripts/install.ps1" if os == "windows" else "scripts/install.sh"
-	var what := "gdblood CLI and pinned Blood %s (required by this project's gdblood/)" % wanted_blood
-	var source := "GitHub Releases via %s (mrkordell/gdblood, anomalyco/blood; targets Blood %s)" % [installer_script, wanted_blood]
+	var what := "gdblood CLI %s and pinned Blood %s (required by this project's gdblood/)" % [tag, wanted_blood]
+	var source := "GitHub Releases (%s) via %s (mrkordell/gdblood %s, anomalyco/blood; targets Blood %s)" % [tag, installer_script, tag, wanted_blood]
 	var size := "~90 MB"
 	var destination := "~/.local/share/gdblood/tools (symlinks in ~/.local/bin)"
 	if os == "windows":
-		what = "gdblood CLI, pinned Blood %s (required by this project's gdblood/), and llvm-mingw C compiler" % wanted_blood
-		source = "GitHub Releases via %s (mrkordell/gdblood, anomalyco/blood, mstorsjo/llvm-mingw; targets Blood %s)" % [installer_script, wanted_blood]
+		what = "gdblood CLI %s, pinned Blood %s (required by this project's gdblood/), and llvm-mingw C compiler" % [tag, wanted_blood]
+		source = "GitHub Releases (%s) via %s (mrkordell/gdblood %s, anomalyco/blood, mstorsjo/llvm-mingw; targets Blood %s)" % [tag, installer_script, tag, wanted_blood]
 		size = "~260 MB (includes llvm-mingw)"
 		destination = "%LOCALAPPDATA%\\gdblood\\tools"
 	elif os == "macos":
@@ -243,6 +246,7 @@ static func install_preview(os_name: String, wanted_blood: String) -> Dictionary
 		"size": size,
 		"destination": destination,
 		"wanted_blood": wanted_blood,
+		"release_tag": tag,
 		"summary": summary,
 	}
 
@@ -297,18 +301,19 @@ func set_feedback(message: String, is_error := false) -> void:
 
 
 ## Returns the OS-specific shell command and arguments used by "Install Now".
-static func installer_launch_args(os_name: String) -> Dictionary:
+static func installer_launch_args(os_name: String, release_tag := BuildPanel.DEFAULT_RELEASE_TAG) -> Dictionary:
 	var os := os_name.to_lower()
+	var cmd := BuildPanel.install_command_for(os, release_tag)
 	if os == "windows":
 		return {
 			"program": "powershell.exe",
 			"fallback_program": "pwsh.exe",
-			"args": PackedStringArray(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", BuildPanel.WINDOWS_INSTALL_COMMAND]),
+			"args": PackedStringArray(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd]),
 		}
 	return {
 		"program": "/bin/sh",
 		"fallback_program": "sh",
-		"args": PackedStringArray(["-c", BuildPanel.UNIX_INSTALL_COMMAND]),
+		"args": PackedStringArray(["-c", cmd]),
 	}
 
 
@@ -343,7 +348,7 @@ func is_installing() -> bool:
 
 ## Starts the platform one-step installer in the background and streams its output into the dialog log.
 func start_install() -> bool:
-	return start_install_spec(installer_launch_args(_current_os))
+	return start_install_spec(installer_launch_args(_current_os, _release_tag))
 
 
 ## Starts a caller-supplied `{program, fallback_program, args}` installer spec in the background.

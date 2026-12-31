@@ -20,8 +20,9 @@ const CHECK_AND_BUILD := "gdblood:check-and-build"
 const REPLACE_LIBRARY := "gdblood:replace-and-rebuild"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
-const WINDOWS_INSTALL_COMMAND := "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
-const UNIX_INSTALL_COMMAND := "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh"
+const DEFAULT_RELEASE_TAG := "v0.4.0"
+const WINDOWS_INSTALL_COMMAND := "$env:GDBLOOD_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.4.0/scripts/install.ps1 | iex"
+const UNIX_INSTALL_COMMAND := "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.4.0/scripts/install.sh | sh -s -- --version v0.4.0"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
@@ -172,25 +173,46 @@ func say_built() -> void:
 	add_text("Your code is built. Press Play.")
 
 
-## Returns OS-specific developer installation instructions and a copyable one-step install command.
-static func install_guide(os_name: String, wanted_blood: String) -> Dictionary:
+static func sanitize_release_tag(release_tag: String) -> String:
+	var trimmed := release_tag.strip_edges()
+	var m := RegEx.create_from_string("^v?(\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9._-]+)?)$").search(trimmed)
+	if m != null:
+		return "v" + m.get_string(1)
+	return DEFAULT_RELEASE_TAG
+
+
+static func install_command_for(os_name: String, release_tag := DEFAULT_RELEASE_TAG) -> String:
+	var tag := sanitize_release_tag(release_tag)
+	if os_name.to_lower() == "windows":
+		return "$env:GDBLOOD_VERSION='%s'; irm https://raw.githubusercontent.com/mrkordell/gdblood/%s/scripts/install.ps1 | iex" % [tag, tag]
+	return "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/%s/scripts/install.sh | sh -s -- --version %s" % [tag, tag]
+
+
+## Returns OS-specific developer installation instructions and a copyable one-step install command
+## pinned to the project's gdblood release tag.
+static func install_guide(os_name: String, wanted_blood: String, release_tag := DEFAULT_RELEASE_TAG) -> Dictionary:
 	var os := os_name.to_lower()
+	var tag := sanitize_release_tag(release_tag)
+	var cmd := install_command_for(os, tag)
 	if os == "windows":
 		return {
-			"summary": "Install GDBlood + Blood %s on Windows to edit and build .blood files:" % wanted_blood,
-			"steps": "1. Run the one-step installer below in PowerShell (installs gdblood, Blood %s, and llvm-mingw into %%LOCALAPPDATA%%\\gdblood\\tools).\n   Manual download: %s (unpack into %%LOCALAPPDATA%%\\gdblood\\tools or set GDBLOOD_TOOLS)." % [wanted_blood, RELEASES_URL],
-			"command": WINDOWS_INSTALL_COMMAND,
+			"summary": "Install GDBlood %s + Blood %s on Windows to edit and build .blood files:" % [tag, wanted_blood],
+			"steps": "1. Run the one-step installer below in PowerShell (installs gdblood %s, Blood %s, and llvm-mingw into %%LOCALAPPDATA%%\\gdblood\\tools).\n   Manual download: %s (unpack into %%LOCALAPPDATA%%\\gdblood\\tools or set GDBLOOD_TOOLS)." % [tag, wanted_blood, RELEASES_URL],
+			"command": cmd,
+			"release_tag": tag,
 		}
 	if os == "macos":
 		return {
-			"summary": "Install GDBlood + Blood %s on macOS to edit and build .blood files:" % wanted_blood,
-			"steps": "1. Install Apple's Command Line Tools (`xcode-select --install`) if needed.\n2. Run the one-step installer below (installs gdblood and Blood %s into ~/Library/Caches/gdblood/tools).\n   Manual download: %s (unpack into ~/Library/Caches/gdblood/tools or set GDBLOOD_TOOLS)." % [wanted_blood, RELEASES_URL],
-			"command": UNIX_INSTALL_COMMAND,
+			"summary": "Install GDBlood %s + Blood %s on macOS to edit and build .blood files:" % [tag, wanted_blood],
+			"steps": "1. Install Apple's Command Line Tools (`xcode-select --install`) if needed.\n2. Run the one-step installer below (installs gdblood %s and Blood %s into ~/Library/Caches/gdblood/tools).\n   Manual download: %s (unpack into ~/Library/Caches/gdblood/tools or set GDBLOOD_TOOLS)." % [tag, wanted_blood, RELEASES_URL],
+			"command": cmd,
+			"release_tag": tag,
 		}
 	return {
-		"summary": "Install GDBlood + Blood %s on Linux to edit and build .blood files:" % wanted_blood,
-		"steps": "1. Run the one-step installer below (installs gdblood and Blood %s into ~/.local/share/gdblood/tools and ~/.local/bin).\n   Manual download: %s (or set GDBLOOD_TOOLS / BLOOD)." % [wanted_blood, RELEASES_URL],
-		"command": UNIX_INSTALL_COMMAND,
+		"summary": "Install GDBlood %s + Blood %s on Linux to edit and build .blood files:" % [tag, wanted_blood],
+		"steps": "1. Run the one-step installer below (installs gdblood %s and Blood %s into ~/.local/share/gdblood/tools and ~/.local/bin).\n   Manual download: %s (or set GDBLOOD_TOOLS / BLOOD)." % [tag, wanted_blood, RELEASES_URL],
+		"command": cmd,
+		"release_tag": tag,
 	}
 
 
@@ -207,10 +229,10 @@ static func _current_os() -> String:
 
 
 ## Quiet, non-blocking info note when a prebuilt library matches the source on disk and GDBlood/Blood is not installed.
-func show_prebuilt_info(wanted_blood: String) -> void:
+func show_prebuilt_info(wanted_blood: String, release_tag := DEFAULT_RELEASE_TAG) -> void:
 	clear()
 	_copied_note_shown = false
-	var guide := install_guide(current_os(), wanted_blood)
+	var guide := install_guide(current_os(), wanted_blood, release_tag)
 	_copy_command = guide["command"]
 	add_text("Using prebuilt library — install GDBlood to edit .blood files on this machine.\n")
 	push_meta(OPEN_SETUP)
@@ -231,7 +253,8 @@ func show_prebuilt_info(wanted_blood: String) -> void:
 func show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String, probe := {}) -> void:
 	clear()
 	_copied_note_shown = false
-	var guide := install_guide(current_os(), wanted_blood)
+	var release_tag := str(probe.get("gdblood_tag", DEFAULT_RELEASE_TAG))
+	var guide := install_guide(current_os(), wanted_blood, release_tag)
 	_copy_command = guide["command"]
 	var blood_info: Dictionary = probe.get("blood", {})
 	var is_wrong_blood := status == "wrong_blood" or str(blood_info.get("status", "")) == "wrong_version"
