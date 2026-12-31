@@ -34,8 +34,13 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
             if told.insert(package.name.clone()) {
                 let is_shown = compared.any({ index => source.files[source.declared.types[index].file].package == package.name })
                 let needless = if is_shown { " Those with a `priv` field cannot be compared either, so `changed` then runs after every `edit`, also one that changed nothing." } else { "" }
+                let cure = if source.package_has_other_unsaved(parts, package.name) {
+                    "To change that, run `gdblood upgrade`, which adds `$STATE_PACKAGE` to ${package.manifest} and the other packages its types use. There is no engine in it."
+                } else {
+                    "To change that, run `gdblood upgrade`, or add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n"
+                }
                 plan.unsaved_packages.push((package.name.clone(), part.name.clone()))
-                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload and cannot be inspected in `gdblood play`.$needless To change that, run `gdblood upgrade`, or add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n", true)
+                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload and cannot be inspected in `gdblood play`.$needless $cure", true)
             }
             continue
         }
@@ -76,6 +81,36 @@ priv fn Source.plain_package(source: Source, declared: TypeDeclaration) -> Optio
     let name = source.files[declared.file].package.clone()
     for package in source.plain { if package.name == name { return .Some(package.clone()) } }
     .None
+}
+
+/// Whether any reachable type of `package_name` in `parts` transitively holds a type from another
+/// plain package that does not yet list `gdblood_state`. Adding `gdblood_state` to only the outer
+/// package would leave nested packages unsaved and can trigger `step_budget_exceeded` in derived code.
+priv fn Source.package_has_other_unsaved(source: Source, parts: Vec<u64>, package_name: str) -> bool {
+    let waiting: Vec<u64> = []
+    let seen: Set<u64> = Set.new()
+    for index in parts {
+        let part = source.declared.types[index]
+        if source.files[part.file].package == package_name && seen.insert(index) {
+            waiting.push(index)
+        }
+    }
+    let next: u64 = 0
+    while next < waiting.len() {
+        let current = source.declared.types[waiting[next]]
+        next += 1
+        let nested: Vec<u64> = []
+        source.find_parts(current, mut nested)
+        for found in nested {
+            if !seen.insert(found) { continue }
+            let inner = source.declared.types[found]
+            if source.plain_package(inner) is .Some(pkg) && pkg.name != package_name && !pkg.can_save {
+                return true
+            }
+            waiting.push(found)
+        }
+    }
+    false
 }
 
 pub fn Source.write_class_state(source: Source, class: TypeDeclaration, is_compared: bool, mut file: GeneratedFile) {

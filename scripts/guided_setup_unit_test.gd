@@ -399,12 +399,230 @@ func _initialize() -> void:
 	_expect(hr_panel.get("_copy_command") is String, "BuildPanel._open recovers from Nil _copy_command")
 	hr_panel.free()
 
+	# Export verification (`libraries_match` and `_find_wrong_library`): accept codesigned Mach-O .dylib
+	# binaries whose LC_CODE_SIGNATURE / __LINKEDIT sizes changed, while rejecting any code/data/symbol mutation.
+	_test_macho_export_verification(plugin_script, str(fixtures["empty_tools"]))
+
 	dialog.queue_free()
 
 	if _failures == 0:
 		print("GUIDED_SETUP_UNIT_PASS: %d checks" % _passed)
 		_exit_code = 0
 	quit(_exit_code)
+
+
+func _build_test_macho64(
+	text_byte: int,
+	data_byte: int,
+	sym_byte: int,
+	uuid_byte: int,
+	include_sig: bool,
+	sig_blob: PackedByteArray,
+	pre_sig_pad: int = 0,
+	trailing_bytes: PackedByteArray = PackedByteArray(),
+) -> PackedByteArray:
+	# Layout:
+	#   0x0000..0x0020: mach_header_64 (32 bytes)
+	#   0x0020..cmds:   __TEXT (72), __DATA (72), __LINKEDIT (72), LC_UUID (24), [optional LC_CODE_SIGNATURE (16)]
+	#   0x0200..0x0300: __TEXT payload (256 bytes)
+	#   0x0300..0x0400: __DATA payload (256 bytes)
+	#   0x0400..:       __LINKEDIT pre-sig symbols (16 bytes) + pre_sig_pad zeros + sig_blob + trailing_bytes
+	var ncmds := 5 if include_sig else 4
+	var sizeofcmds := 72 + 72 + 72 + 24 + (16 if include_sig else 0)
+	var text_off := 0x200
+	var data_off := 0x300
+	var linkedit_off := 0x400
+	var sym_len := 16
+	var sig_off := linkedit_off + sym_len + pre_sig_pad
+	var linkedit_filesize := sym_len + (pre_sig_pad + sig_blob.size() if include_sig else 0)
+	var linkedit_vmsize := ((linkedit_filesize + 0x3FFF) / 0x4000) * 0x4000
+	var total_size := linkedit_off + linkedit_filesize + trailing_bytes.size()
+	var buf := PackedByteArray()
+	buf.resize(total_size)
+
+	# mach_header_64
+	buf.encode_u32(0, 0xFEEDFACF)
+	buf.encode_u32(4, 0x0100000C) # CPU_TYPE_ARM64
+	buf.encode_u32(8, 0)
+	buf.encode_u32(12, 6) # MH_DYLIB
+	buf.encode_u32(16, ncmds)
+	buf.encode_u32(20, sizeofcmds)
+	buf.encode_u32(24, 0x00100085)
+	buf.encode_u32(28, 0)
+
+	var pos := 32
+	# LC_SEGMENT_64 __TEXT
+	_write_seg64(buf, pos, "__TEXT", 0x0, 0x4000, 0, data_off)
+	pos += 72
+	# LC_SEGMENT_64 __DATA
+	_write_seg64(buf, pos, "__DATA", 0x4000, 0x4000, data_off, linkedit_off - data_off)
+	pos += 72
+	# LC_SEGMENT_64 __LINKEDIT
+	_write_seg64(buf, pos, "__LINKEDIT", 0x8000, linkedit_vmsize, linkedit_off, linkedit_filesize)
+	pos += 72
+	# LC_UUID (0x1B, 24 bytes)
+	buf.encode_u32(pos, 0x1B)
+	buf.encode_u32(pos + 4, 24)
+	for i in 16:
+		buf[pos + 8 + i] = uuid_byte + i
+	pos += 24
+	if include_sig:
+		buf.encode_u32(pos, 0x1D) # LC_CODE_SIGNATURE
+		buf.encode_u32(pos + 4, 16)
+		buf.encode_u32(pos + 8, sig_off)
+		buf.encode_u32(pos + 12, sig_blob.size())
+		pos += 16
+
+	# __TEXT, __DATA, __LINKEDIT pre-signature bytes
+	for i in 256:
+		buf[text_off + i] = (text_byte + i) & 0xFF
+		buf[data_off + i] = (data_byte + i) & 0xFF
+	for i in sym_len:
+		buf[linkedit_off + i] = (sym_byte + i) & 0xFF
+	if include_sig:
+		for i in sig_blob.size():
+			buf[sig_off + i] = sig_blob[i]
+	for i in trailing_bytes.size():
+		buf[linkedit_off + linkedit_filesize + i] = trailing_bytes[i]
+	return buf
+
+
+func _write_seg64(buf: PackedByteArray, pos: int, name: String, vmaddr: int, vmsize: int, fileoff: int, filesize: int) -> void:
+	buf.encode_u32(pos, 0x19) # LC_SEGMENT_64
+	buf.encode_u32(pos + 4, 72)
+	var name_bytes := name.to_ascii_buffer()
+	for i in mini(name_bytes.size(), 16):
+		buf[pos + 8 + i] = name_bytes[i]
+	buf.encode_u64(pos + 24, vmaddr)
+	buf.encode_u64(pos + 32, vmsize)
+	buf.encode_u64(pos + 40, fileoff)
+	buf.encode_u64(pos + 48, filesize)
+
+
+func _write_u32_be(buf: PackedByteArray, pos: int, val: int) -> void:
+	buf[pos] = (val >> 24) & 0xFF
+	buf[pos + 1] = (val >> 16) & 0xFF
+	buf[pos + 2] = (val >> 8) & 0xFF
+	buf[pos + 3] = val & 0xFF
+
+
+func _build_test_fat_macho(slice_a: PackedByteArray, slice_b: PackedByteArray) -> PackedByteArray:
+	var off_a := 0x100
+	var off_b := off_a + ((slice_a.size() + 0xFF) & ~0xFF)
+	var total := off_b + slice_b.size()
+	var buf := PackedByteArray()
+	buf.resize(total)
+	_write_u32_be(buf, 0, 0xCAFEBABE)
+	_write_u32_be(buf, 4, 2)
+	# Entry 0: arm64
+	_write_u32_be(buf, 8, 0x0100000C)
+	_write_u32_be(buf, 12, 0)
+	_write_u32_be(buf, 16, off_a)
+	_write_u32_be(buf, 20, slice_a.size())
+	_write_u32_be(buf, 24, 14)
+	# Entry 1: x86_64
+	_write_u32_be(buf, 28, 0x01000007)
+	_write_u32_be(buf, 32, 3)
+	_write_u32_be(buf, 36, off_b)
+	_write_u32_be(buf, 40, slice_b.size())
+	_write_u32_be(buf, 44, 14)
+	for i in slice_a.size():
+		buf[off_a + i] = slice_a[i]
+	for i in slice_b.size():
+		buf[off_b + i] = slice_b[i]
+	return buf
+
+
+func _test_macho_export_verification(plugin_script: GDScript, tmp_dir: String) -> void:
+	var builder_cls: Object = plugin_script.LibraryBuilder
+	# 1. Non-Mach-O binaries require exact byte equality.
+	var elf_a := PackedByteArray([0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00, 0xAA, 0xBB])
+	var elf_b := elf_a.duplicate()
+	_expect(builder_cls.libraries_match(elf_a, elf_b), "identical non-Mach-O bytes accepted")
+	elf_b[9] = 0xBC
+	_expect(not builder_cls.libraries_match(elf_a, elf_b), "mutated non-Mach-O byte rejected")
+
+	# 2. Mach-O 64-bit: identical, re-signed (mutated LC_CODE_SIGNATURE + larger signature + updated __LINKEDIT size),
+	#    and unsigned -> signed transition (ncmds/sizeofcmds + 16-byte pre-signature alignment padding).
+	var sig_adhoc := PackedByteArray([0xFA, 0xDE, 0x0C, 0xC0, 1, 2, 3, 4, 5, 6, 7, 8])
+	var sig_signed := PackedByteArray()
+	sig_signed.resize(0x4500) # forces __LINKEDIT vmsize to grow by a 16KB page too!
+	sig_signed.fill(0x5A)
+	sig_signed[0] = 0xFA
+	sig_signed[1] = 0xDE
+
+	var macho_adhoc := _build_test_macho64(0x10, 0x20, 0x30, 0x40, true, sig_adhoc)
+	var macho_resigned := _build_test_macho64(0x10, 0x20, 0x30, 0x40, true, sig_signed)
+	var macho_unsigned := _build_test_macho64(0x10, 0x20, 0x30, 0x40, false, PackedByteArray())
+	var macho_signed_padded := _build_test_macho64(0x10, 0x20, 0x30, 0x40, true, sig_signed, 8)
+	_expect(builder_cls.libraries_match(macho_adhoc, macho_adhoc.duplicate()), "identical Mach-O bytes accepted")
+	_expect(macho_adhoc != macho_resigned, "re-signed Mach-O differs in raw bytes")
+	_expect(builder_cls.libraries_match(macho_adhoc, macho_resigned), "re-signed Mach-O with mutated LC_CODE_SIGNATURE and __LINKEDIT size accepted")
+	_expect(builder_cls.libraries_match(macho_unsigned, macho_signed_padded), "unsigned vs signed Mach-O with added LC_CODE_SIGNATURE and padding accepted")
+
+	# 3. Any single-byte mutation outside LC_CODE_SIGNATURE must be rejected.
+	var bad_text := _build_test_macho64(0x11, 0x20, 0x30, 0x40, true, sig_adhoc)
+	var bad_data := _build_test_macho64(0x10, 0x21, 0x30, 0x40, true, sig_adhoc)
+	var bad_sym := _build_test_macho64(0x10, 0x20, 0x31, 0x40, true, sig_adhoc)
+	var bad_uuid := _build_test_macho64(0x10, 0x20, 0x30, 0x41, true, sig_adhoc)
+	var bad_tail := _build_test_macho64(0x10, 0x20, 0x30, 0x40, true, sig_adhoc, 0, PackedByteArray([0x01]))
+	_expect(not builder_cls.libraries_match(macho_adhoc, bad_text), "Mach-O with mutated __TEXT byte rejected")
+	_expect(not builder_cls.libraries_match(macho_adhoc, bad_data), "Mach-O with mutated __DATA byte rejected")
+	_expect(not builder_cls.libraries_match(macho_adhoc, bad_sym), "Mach-O with mutated __LINKEDIT symbol byte rejected")
+	_expect(not builder_cls.libraries_match(macho_adhoc, bad_uuid), "Mach-O with mutated LC_UUID load command rejected")
+	_expect(not builder_cls.libraries_match(macho_adhoc, bad_tail), "Mach-O with non-zero trailing payload after signature rejected")
+
+	# 4. Universal / fat Mach-O: re-signed slices accepted, mutated slice rejected.
+	var fat_orig := _build_test_fat_macho(macho_adhoc, _build_test_macho64(0x50, 0x60, 0x70, 0x80, true, sig_adhoc))
+	var fat_resigned := _build_test_fat_macho(macho_resigned, _build_test_macho64(0x50, 0x60, 0x70, 0x80, true, sig_signed))
+	var fat_bad := _build_test_fat_macho(macho_resigned, _build_test_macho64(0x51, 0x60, 0x70, 0x80, true, sig_signed))
+	_expect(builder_cls.libraries_match(fat_orig, fat_resigned), "universal Mach-O with re-signed slices accepted")
+	_expect(not builder_cls.libraries_match(fat_orig, fat_bad), "universal Mach-O with mutated slice rejected")
+
+	# 5. End-to-end `_find_wrong_library` against a real .zip export archive.
+	var lib_path := tmp_dir.path_join("libdemo.dylib")
+	var ok_zip := tmp_dir.path_join("demo_signed.zip")
+	var bad_zip := tmp_dir.path_join("demo_tampered.zip")
+	var lf := FileAccess.open(lib_path, FileAccess.WRITE)
+	lf.store_buffer(macho_adhoc)
+	lf.close()
+
+	var zp := ZIPPacker.new()
+	_expect(zp.open(ok_zip) == OK, "created signed export test zip")
+	zp.start_file("Demo.app/Contents/Frameworks/libdemo.dylib")
+	zp.write_file(macho_resigned)
+	zp.close_file()
+	zp.close()
+
+	var zp_bad := ZIPPacker.new()
+	_expect(zp_bad.open(bad_zip) == OK, "created tampered export test zip")
+	zp_bad.start_file("Demo.app/Contents/Frameworks/libdemo.dylib")
+	zp_bad.write_file(bad_text)
+	zp_bad.close_file()
+	zp_bad.close()
+
+	_expect(builder_cls.find_wrong_library_at(lib_path, ok_zip, 0) == "", "find_wrong_library_at accepts zip containing re-signed Mach-O .dylib")
+	_expect(builder_cls.find_wrong_library_at(lib_path, bad_zip, 0) == bad_zip, "find_wrong_library_at rejects zip containing mutated-__TEXT Mach-O .dylib")
+
+	# 6. End-to-end `find_wrong_library_at` against a loose exported .dylib beside a non-zip export.
+	var loose_dir := tmp_dir.path_join("loose_export")
+	DirAccess.make_dir_recursive_absolute(loose_dir)
+	var loose_lib := loose_dir.path_join("libdemo.dylib")
+	var loose_app := loose_dir.path_join("Demo.bin")
+	var lo := FileAccess.open(loose_lib, FileAccess.WRITE)
+	lo.store_buffer(macho_resigned)
+	lo.close()
+	_expect(builder_cls.find_wrong_library_at(lib_path, loose_app, 0) == "", "find_wrong_library_at accepts loose re-signed Mach-O .dylib")
+	var lo_bad := FileAccess.open(loose_lib, FileAccess.WRITE)
+	lo_bad.store_buffer(bad_text)
+	lo_bad.close()
+	_expect(builder_cls.find_wrong_library_at(lib_path, loose_app, 0) == loose_lib, "find_wrong_library_at rejects loose mutated-__TEXT Mach-O .dylib")
+
+	DirAccess.remove_absolute(loose_lib)
+	DirAccess.remove_absolute(loose_dir)
+	DirAccess.remove_absolute(lib_path)
+	DirAccess.remove_absolute(ok_zip)
+	DirAccess.remove_absolute(bad_zip)
 
 
 func _process(_delta: float) -> bool:

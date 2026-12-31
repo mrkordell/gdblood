@@ -1454,3 +1454,43 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
     // Non-plain class immediately returns -1.
     assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5) { mut _s, _dt => } == -1
 }
+
+@derive(Class)
+priv struct TestOrderedMaps.State {
+    pub node: Object
+    pub ordered: std.OrderedMap<str, i64> = std.OrderedMap.new()
+    pub sorted: std.BTreeMap<i64, str> = std.BTreeMap.new()
+}
+
+@derive(StateCode)
+priv linear struct TestOrderedMaps.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestOrderedMaps.State
+}
+
+impl ClassState for TestOrderedMaps.State {
+    fn save(state: TestOrderedMaps.State, mut out: Vec<DictionaryEntry>, only: str) { TestOrderedMaps.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestOrderedMaps.State, mut saved: SavedFields, mut objects: SavedObjects) { TestOrderedMaps.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestOrderedMaps.State, mut out: Vec<u64>) { TestOrderedMaps.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestOrderedMaps.State>> { state_key<TestOrderedMaps.State>() }
+}
+
+test "ClassState saves and restores OrderedMap and BTreeMap fields" {
+    let before: TestOrderedMaps.State = Class.create<TestOrderedMaps.State>(Object.none())
+    before.ordered.insert("second", 2)
+    before.ordered.insert("first", 1)
+    before.sorted.insert(20, "twenty")
+    before.sorted.insert(5, "five")
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<TestOrderedMaps.State>(before, mut entries, "")
+
+    let after: TestOrderedMaps.State = Class.create<TestOrderedMaps.State>(Object.none())
+    let fields = SavedFields { type_name: "TestOrderedMaps", entries }
+    let objects = SavedObjects {}
+    Class.load<TestOrderedMaps.State>(mut after, mut fields, mut objects)
+    assert after.ordered.keys() == ["second", "first"]
+    assert after.ordered.get_cloned("second") == .Some(2)
+    assert after.ordered.get_cloned("first") == .Some(1)
+    assert after.sorted.keys_cloned() == [5, 20]
+    assert after.sorted.get_cloned(5) == .Some("five")
+    assert after.sorted.get_cloned(20) == .Some("twenty")
+}

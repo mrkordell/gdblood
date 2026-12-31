@@ -77,6 +77,30 @@ test "arguments after -- belong to Godot" {
     assert (try read_arguments(["run", "--build-only"])).is_err()
 }
 
+test "gdblood test accepts -k and --filter directly and alongside --" {
+    let direct = read_arguments(["test", "-k", "damage"])?
+    assert direct.command == "test" && direct.name == "" && direct.passed_on == ["-k", "damage"]
+
+    let eq = read_arguments(["test", "shop", "-k=damage"])?
+    assert eq.command == "test" && eq.name == "shop" && eq.passed_on == ["-k", "damage"]
+
+    let filter = read_arguments(["test", "--filter", "turn", "--filter=score"])?
+    assert filter.passed_on == ["-k", "turn", "-k", "score"]
+
+    let combined = read_arguments(["test", "-k", "turn", "shop", "--", "--show-output"])?
+    assert combined.name == "shop" && combined.passed_on == ["-k", "turn", "--show-output"]
+
+    let legacy = read_arguments(["test", "--", "-k", "damage"])?
+    assert legacy.passed_on == ["-k", "damage"]
+
+    assert (try read_arguments(["test", "-k"])).is_err()
+    assert (try read_arguments(["test", "-k="])).is_err()
+    assert (try read_arguments(["test", "--filter"])).is_err()
+    assert (try read_arguments(["test", "--filter="])).is_err()
+    assert (try read_arguments(["build", "-k", "damage"])).is_err()
+    assert usage_of("test").contains("-k")
+}
+
 test "a scene names the line of an object whose class is gone" {
     let scene = "[gd_scene format=3]\n[sub_resource type=\"Item\" id=\"a\"]\ntitle = \"a type=\\\"Hero\\\" of\"\n[node name=\"H\" type=\"Hero\" parent=\".\"]\n"
     assert uses_of(scene, "Item") == [2]

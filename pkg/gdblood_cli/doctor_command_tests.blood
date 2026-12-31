@@ -84,9 +84,11 @@ test "doctor checks project imports and blood_host cleanly in MemFs" {
             let host_bad = check_blood_host_health("/gdblood", ws)
             assert host_bad.status == "fail" && host_bad.fix == "gdblood build"
 
-            // Cross SDKs are informational when unconfigured.
+            // Cross SDKs are informational when unconfigured and name their env vars explicitly.
             let win_info = check_cross_windows_sdk()
-            assert win_info.status == "info"
+            assert win_info.status == "info" && win_info.detail.contains("GDBLOOD_LLVM_MINGW")
+            let mac_info = check_cross_macos_sdk()
+            assert mac_info.status == "info" && mac_info.detail.contains("GDBLOOD_ZIG")
         }
     }
 }

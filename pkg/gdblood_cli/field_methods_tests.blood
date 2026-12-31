@@ -437,3 +437,46 @@ test "a type of rules without the engine is saved without it, once their package
         assert plan.files.any({ file => file.text.contains("@gdblood.StateCode($attribute: true) part0: rules.Row") })
     }
 }
+
+test "unsaved plain package holding types from other unsaved packages recommends only gdblood upgrade" {
+    let game = "namespace game\n\n@derive(gdblood.Class)\npub struct Hud.State { node: gdblood.Node, pub board: rules.Board = rules.Board {} }\n"
+    let rules = "namespace rules\n\npub struct Board { pub deck: cards.Deck = cards.Deck {} }\n"
+    let cards = "namespace cards\n\npub struct Deck { pub top: leaf.Card = leaf.Card {} }\n"
+    let leaf = "namespace leaf\n\npub struct Card { pub rank: i64 = 1 }\n"
+    let bindings = Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)])
+
+    // Direct and 2-hop unsaved nested plain packages must omit the misleading single-package manual snippet.
+    for cards_saved in [false, true] {
+        let files: Vec<SourceFile> = [
+            SourceFile.read("game/hud.blood", "game", game)
+            SourceFile.read("rules/board.blood", "rules", rules)
+            SourceFile.read("cards/deck.blood", "cards", cards)
+            SourceFile.read("leaf/card.blood", "leaf", leaf)
+        ]
+        let plain: Vec<PlainPackage> = [
+            PlainPackage { name: "rules", manifest: "rules/package.blood", can_save: false }
+            PlainPackage { name: "cards", manifest: "cards/package.blood", can_save: cards_saved }
+            PlainPackage { name: "leaf", manifest: "leaf/package.blood", can_save: false }
+        ]
+        let plan = plan_generated(move files, bindings.clone(), [GamePackages { packages: ["game", "rules", "cards", "leaf"] }], plain)
+        assert plan.problems.len() == 1
+        let msg = plan.problems[0].message.clone()
+        assert msg.contains("run `gdblood upgrade`") && msg.contains("rules/package.blood")
+        assert !msg.contains("Dep { name: \"gdblood_state\" }")
+    }
+
+    // When all nested plain packages already list `gdblood_state`, the single-package manual cure is safe.
+    let files_safe: Vec<SourceFile> = [
+        SourceFile.read("game/hud.blood", "game", game)
+        SourceFile.read("rules/board.blood", "rules", rules)
+        SourceFile.read("cards/deck.blood", "cards", cards)
+        SourceFile.read("leaf/card.blood", "leaf", leaf)
+    ]
+    let plain_safe: Vec<PlainPackage> = [
+        PlainPackage { name: "rules", manifest: "rules/package.blood", can_save: false }
+        PlainPackage { name: "cards", manifest: "cards/package.blood", can_save: true }
+        PlainPackage { name: "leaf", manifest: "leaf/package.blood", can_save: true }
+    ]
+    let plan_safe = plan_generated(move files_safe, bindings, [GamePackages { packages: ["game", "rules", "cards", "leaf"] }], plain_safe)
+    assert plan_safe.problems.len() == 1 && plan_safe.problems[0].message.contains("Dep { name: \"gdblood_state\" }")
+}
