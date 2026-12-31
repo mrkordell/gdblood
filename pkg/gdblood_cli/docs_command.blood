@@ -71,7 +71,8 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     if names.is_empty() { fail Stopped { reason: "name what to look up\n$DOCS_USAGE" } }
     let workspace = GameWorkspace.open(find_workspace(here)?)?
-    let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood)? }
+    let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
+    let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood, generated_dir)? }
     let library = StdNames.ask()?
     let guides = read_guides(gdblood)?
     let needs_descriptions = mode != "" || names.any({ name => !name.starts_with("std.") && !is_guide_topic(name) })
@@ -94,15 +95,15 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let found: Option<DocsAnswer> = if name.starts_with("std.") { library.describe(name) } else if is_guide_topic(name) {
             describe_topic(guides, name)
         } else { docs.look_up(name, shows_all)? }
-        if found is .None && name.starts_with("gdblood.") { found = describe_core(gdblood, name)? }
+        if found is .None && name.starts_with("gdblood.") { found = describe_core(gdblood, name, generated_dir)? }
         if found is .None {
             if source is .None {
                 source = .Some(AuthorSource.read_all(workspace)?)
-                generated = read_generated(workspace, gdblood)?
+                generated = read_generated(workspace, gdblood, generated_dir)?
             }
             if source is .Some(read) { found = read.describe(name, generated) }
         }
-        if found is .None { found = describe_core(gdblood, name)? }
+        if found is .None { found = describe_core(gdblood, name, generated_dir)? }
         if found is .None { found = library.describe(name) }
         if found is .None { found = describe_topic(guides, name) }
         // `play` is a method of several classes too. What gdblood does under that name comes first.

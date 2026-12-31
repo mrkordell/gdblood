@@ -10,6 +10,7 @@ priv const LEFT_OUT: str = "gdblood.run_gdblood_generate"
 /// Has the names of the inherited methods that the classes have.
 priv const INHERITED_NAMES: str = "gdblood/generated/inherited_names.txt"
 priv const LEFT_OUT_FILE: str = "gdblood/generated/left_out.blood"
+priv const GODOT_API_FILE: str = "gdblood/generated/godot_api.txt"
 
 /// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
 /// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
@@ -38,9 +39,16 @@ pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
 /// A class or an inherited method that is there stays, although no code names it any more, unless `is_clean`. Blood may be checking code that
 /// did, and who switches between two versions of a file would change the engine each time. A build leaves out what the
 /// game does not use, so it costs only the time to check it, once.
-pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) needs { std.sys.Fs } fails { Stopped } {
+pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool, generated_dir: str = "") needs { std.sys.Fs } fails { Stopped } {
     let from = std.path.join(gdblood, "pkg")
+    let generated = if generated_dir == "" { std.path.join(from, "gdblood/generated") } else { generated_dir.clone() }
     let to = own_folder(workspace.root, ENGINE_FOLDER)?
+    // Switching Godot API targets (e.g. 4.7 <-> 4.8) always cleans stale class and inherited-method caches.
+    let clean = is_clean
+    let api_stamp_path = std.path.join(to, GODOT_API_FILE)
+    let previous_api: str = if exists(api_stamp_path) { read_file(api_stamp_path)?.trim().clone() } else { DEFAULT_GODOT_API.clone() }
+    if previous_api != workspace.godot_api { clean = true }
+
     let files: Vec<(str, str)> = []
     let words: Set<str> = Set.new()
     let calls: Set<str> = Set.new()
@@ -52,6 +60,12 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
             own.push((path.clone(), move text))
         }
     }
+    for entry in list_folder(generated)? {
+        if !(entry.kind is .File) || !entry.name.ends_with(".blood") || entry.name.ends_with("_tests.blood") { continue }
+        let text = read_file(std.path.join(generated, entry.name))?
+        add_words(mut words, text, true)
+        own.push(("gdblood/generated/${entry.name}", move text))
+    }
     for package in workspace.packages {
         if !package.is_extension_code() { continue }
         for path in workspace.blood_files_of(package, "")? {
@@ -60,15 +74,15 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
             add_change_calls(mut calls, text)
         }
     }
-    let classes = EngineClasses.read(read_file(std.path.join(from, "gdblood/generated/class_names.tsv"))?)
+    let classes = EngineClasses.read(read_file(std.path.join(generated, "class_names.tsv"))?)
     let written = std.path.join(to, CLASSES)
     add_words(mut words, CLASSES_FROM_THE_START)
     add_words(mut words, INHERITED_FROM_THE_START)
-    if !is_clean && exists(written) { for entry in list_folder(written)? { classes.add_class_in(entry.name, mut words) } }
+    if !clean && exists(written) { for entry in list_folder(written)? { classes.add_class_in(entry.name, mut words) } }
     let names = std.path.join(to, INHERITED_NAMES)
-    if !is_clean && exists(names) { add_words(mut words, read_file(names)?) }
+    if !clean && exists(names) { add_words(mut words, read_file(names)?) }
     let inherited: Set<str> = Set.new()
-    let needed = classes.needed_by(words, std.path.join(from, CLASSES), mut inherited, calls)?
+    let needed = classes.needed_by(words, std.path.join(generated, "classes"), mut inherited, calls)?
 
     // Before the classes: whoever stops this command must not make it forget a name that a class already has.
     let listed: Vec<str> = []
@@ -76,6 +90,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     for name in inherited.items_view() { if words.contains(name) { listed.push(name.clone()) } }
     listed.sort()
     files.push((INHERITED_NAMES.clone(), "${std.text.join(listed, "\n")}\n"))
+    files.push((GODOT_API_FILE.clone(), "${workspace.godot_api}\n"))
     // The classes first and the names of the others last, so that Blood finds each class in one of the two at any moment.
     for class in needed.keys_view() {
         files.push(("$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? ""))
@@ -99,7 +114,7 @@ priv fn names_left_out(names: Vec<str>) -> str {
 /// `gdblood.Raycast2D` is a misspelled `gdblood.RayCast2D`.
 pub fn with_real_names(errors: str) -> str { errors.replace("$LEFT_OUT.", "gdblood.") }
 
-/// What Blood reads of a package of gdblood, without its tests and the classes.
+/// What Blood reads of a package of gdblood, without its tests and generated bindings.
 priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let paths: Vec<str> = []
     let folders: Vec<str> = [name.clone()]
@@ -108,7 +123,7 @@ priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fail
         for entry in list_folder(std.path.join(from, folder))? {
             let path = "$folder/${entry.name}"
             if entry.kind is .Dir {
-                if !entry.name.starts_with(".") && entry.name != "tests" && path != CLASSES { folders.push(path) }
+                if !entry.name.starts_with(".") && entry.name != "tests" && path != "gdblood/generated" && path != CLASSES { folders.push(path) }
                 continue
             }
             let is_source = entry.name.ends_with(".blood") || entry.name.ends_with(".c") || entry.name.ends_with(".h")

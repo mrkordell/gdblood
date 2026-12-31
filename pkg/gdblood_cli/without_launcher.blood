@@ -179,7 +179,12 @@ pub fn resolved(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError }
     with_slashes(real)
 }
 
-pub fn is_absolute(path: str) -> bool { path.starts_with("/") || (std.os.windows() && path.len() > 2 && path.byte(1) == ':' && (path.byte(2) == '/' || path.byte(2) == '\\')) }
+/// Whether `path` starts with a Windows drive prefix such as `C:/` or `C:\`.
+pub fn is_windows_drive(path: str) -> bool {
+    path.len() > 2 && ((path.byte(0) >= 'A' && path.byte(0) <= 'Z') || (path.byte(0) >= 'a' && path.byte(0) <= 'z')) && path.byte(1) == ':' && (path.byte(2) == '/' || path.byte(2) == '\\')
+}
+
+pub fn is_absolute(path: str) -> bool { path.starts_with("/") || is_windows_drive(path) }
 
 /// `path` seen from `folder`.
 pub fn path_from(folder: str, path: str) -> str { if is_absolute(path) { with_slashes(path) } else { std.path.join(folder, path) } }

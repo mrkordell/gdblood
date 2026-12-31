@@ -6,11 +6,12 @@ without their types. A float sent as an integer, two arguments in the wrong orde
 read as another type does not fail: it gives a wrong value. So does an enum with a wrong number. So this
 works out from extension_api.json what each binding has to say, without the generator's code.
 
-    scripts/check_signatures.py [folder with the generated bindings]
+    scripts/check_signatures.py [--api path/to/extension_api.json] [folder with the generated bindings]
 """
 
 from __future__ import annotations
 
+import argparse
 import collections
 import json
 import pathlib
@@ -549,12 +550,17 @@ def functions(source: str):
 
 
 def main() -> int:
-    generated = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "pkg/gdblood/generated"
-    api = json.loads(API.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(description="Compare generated Blood bindings with Godot extension_api.json.")
+    parser.add_argument("--api", type=pathlib.Path, default=API, help="Path to Godot extension_api.json (defaults to 4.7-stable)")
+    parser.add_argument("generated", nargs="?", type=pathlib.Path, default=None, help="Folder containing generated bindings")
+    args = parser.parse_args()
+    is_whole = args.generated is None or (args.generated / "classes").is_dir() and len(list((args.generated / "classes").glob("*.blood"))) > 900
+    generated = args.generated or ROOT / "pkg/gdblood/generated"
+    api = json.loads(args.api.read_text(encoding="utf-8"))
     checker = Checker(api)
     seen, sites = collections.Counter(), 0
     everything = "\n".join(path.read_text(encoding="utf-8") for path in sorted(generated.rglob("*.blood")))
-    enums, problems = check_enums(api, everything, len(sys.argv) == 1)
+    enums, problems = check_enums(api, everything, is_whole)
     overrides, override_sites = collections.Counter(), 0
     for path in sorted(generated.rglob("*.blood")):
         source = path.read_text(encoding="utf-8")

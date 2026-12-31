@@ -330,9 +330,10 @@ priv struct CheckedCode {
 
 /// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
 priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
-    let knowledge = GameKnowledge.open_lazy(workspace, gdblood, game, move plan)?
+    let knowledge = GameKnowledge.open_lazy(workspace, gdblood, game, move plan, generated_dir)?
     // What is wrong in the code, all at once. Only what builds and runs it has to wait.
     if has_error(found) {
         let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !knowledge.plan.is_mended(problem) })
@@ -387,7 +388,7 @@ priv fn has_error(problems: Vec<Problem>) -> bool {
 }
 
 /// Also returns in `plan` what gdblood writes for the code.
-priv fn check_markers(workspace: GameWorkspace, gdblood: str, game: Game, mut plan: GeneratedPlan) -> Vec<Problem> needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+priv fn check_markers(workspace: GameWorkspace, gdblood: str, game: Game, mut plan: GeneratedPlan) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     // Of a file that cannot be read, Blood says best what is wrong.
     let unread = ""
     // All of it is in the plan too, with places.
@@ -764,8 +765,8 @@ pub const GODOT_TOOLS: str = "pkg/gdblood_cli/godot_tools"
 priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = k.workspace.root
     let project = std.path.join(root, k.game.project_folder)
-    let godot = find_godot()?
-    import_if_needed(root, k.game.project_folder, mut state.waits)?
+    let godot = find_godot_for(k.workspace.godot_api)?
+    import_if_needed(root, k.game.project_folder, mut state.waits, k.workspace.godot_api)?
     let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [

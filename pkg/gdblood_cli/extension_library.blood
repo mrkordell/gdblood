@@ -77,6 +77,8 @@ pub const OVERTAKEN: str = "the source changed during the build"
 pub struct BuiltGame {
     pub game: Game
     pub root: str
+    /// Target Godot API version of the workspace (`"4.7"` or `"4.8"`).
+    pub godot_api: str = DEFAULT_GODOT_API
     pub libraries: ChosenLibraries
     pub builds: Vec<PlannedBuild>
     /// Whether a library differs from the one that was there, which another command can have made from the same source.
@@ -223,6 +225,7 @@ pub fn give_up(has_passed: bool, reason: str) -> Stopped {
 /// The libraries of `game` as Blood wrote them, not yet in the Godot project.
 priv struct CompiledGame {
     game: Game
+    godot_api: str = DEFAULT_GODOT_API
     libraries: ChosenLibraries
     builds: Vec<PlannedBuild>
     /// What Blood wrote for each of `builds`, or nothing where the libraries are up to date.
@@ -286,7 +289,18 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
     for i in 0..plan.class_docs.len() { if workspace.games[i].package == game.package { class_docs = plan.class_docs[i].clone() } }
-    CompiledGame { game, libraries, builds, compiled, class_docs, target, is_cross: cross.is_cross, cross_stamp: cross.cache_stamp.clone(), drops_blood_cpu: cross.drops_blood_cpu }
+    CompiledGame {
+        game
+        godot_api: workspace.godot_api.clone()
+        libraries
+        builds
+        compiled
+        class_docs
+        target
+        is_cross: cross.is_cross
+        cross_stamp: cross.cache_stamp.clone()
+        drops_blood_cpu: cross.drops_blood_cpu
+    }
 }
 
 /// Builds from the source with the hash `source`. Returns the path of the library.
@@ -355,7 +369,8 @@ priv fn compile_library(
             explain_first(plan, errors, mut said)
             said.push(errors.clone())
             explain_errors(workspace, plan, errors, mut said)
-            explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
+            let generated_dir = ensure_generated_bindings(wanted.gdblood, workspace.root, workspace.godot_api)?
+            explain_build(workspace, wanted.gdblood, game, plan, errors, mut said, generated_dir)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
         std.sys.Fs.write_atomic(built_with, std.bytes.of_str(version).view_of())?
@@ -519,6 +534,7 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
         BuiltGame {
             game
             root: root.clone()
+            godot_api: compiled.godot_api.clone()
             libraries: compiled.libraries.clone()
             builds: compiled.builds.clone()
             is_new

@@ -18,7 +18,7 @@ priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
 
 /// Makes a game in the new folder `target` from the starter, named after the folder, with a copy of
 /// this gdblood inside.
-pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let folder = resolved(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
     let name = package_name(file_name(folder))?
@@ -27,6 +27,14 @@ pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } f
     std.sys.Stdio.eprintln("gdblood: writing into $folder: a first game, and a copy of gdblood in `gdblood`")
     try {
         copy_starter(std.path.join(gdblood, "starter"), folder, name)?
+        if godot_api != DEFAULT_GODOT_API {
+            let ws_path = std.path.join(folder, "workspace.blood")
+            write_file(ws_path, with_godot_api(read_file(ws_path)?, godot_api))?
+            let ext_path = std.path.join(folder, "godot/$name.gdextension")
+            if set_compatibility_minimum(read_file(ext_path)?, godot_api) is .Some(updated) {
+                write_file(ext_path, updated)?
+            }
+        }
         copy_gdblood(gdblood, std.path.join(folder, "gdblood"))?
     } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
@@ -66,6 +74,12 @@ pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sy
     for part in ["workspace.blood", "pkg", "starter", "starter_existing", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
         copy_tree(std.path.join(gdblood, part), std.path.join(copy, part))?
     }
+    // Optional Godot API dumps so bundled copies can opt into newer Godot APIs (e.g. `gdblood generate --godot 4.8`).
+    let dumps_src = std.path.join(gdblood, "third_party/godot")
+    if exists(dumps_src) {
+        std.sys.Fs.make_dir_all(std.path.join(copy, "third_party"))?
+        copy_tree(dumps_src, std.path.join(copy, "third_party/godot"))?
+    }
     // Optional helper scripts and release metadata: present in full checkouts, may be omitted in minimal release archives.
     for part in ["gdblood", "VERSION", "COMMIT", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/commit_source.sh", "scripts/rule_samples.c", "scripts/author_lines_table.sh", "scripts/lines-clang", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py"] {
         let src = std.path.join(gdblood, part)
@@ -76,6 +90,7 @@ pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sy
         # For a class of Godot, ask `gdblood docs Button` or `gdblood docs --find WORD`. To search here even so: `rg --no-ignore WORD pkg/`
         # To list them, empty this file. `gdblood upgrade` leaves a file without the first line as it is.
         pkg/
+        third_party/
         """.concat("\n")).view_of())?
 }
 

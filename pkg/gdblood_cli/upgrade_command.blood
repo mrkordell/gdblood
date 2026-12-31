@@ -136,7 +136,7 @@ priv fn replace_copy(root: str, next: str) needs { std.sys.Fs } fails { Stopped,
 }
 
 /// Changes nothing.
-priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
     let after = with_blood(add_state_member(before) ?? before.clone(), wanted_blood(gdblood)?)
@@ -152,7 +152,8 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, st
     }
     upgrade.change("workspace.blood", before, after)
 
-    let workspace = GameWorkspace.with_members(root, members)?
+    let workspace = GameWorkspace.with_members(root, members, godot_api_in_workspace(after)?)?
+    let generated_dir = ensure_generated_bindings(gdblood, root, workspace.godot_api)?
     let seen: Vec<str> = []
     let seen_projects: Vec<(str, str)> = []
     for game in workspace.games {
@@ -170,7 +171,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, st
     // A type that can be saved may hold one of another package, which only then has to be saved too.
     loop {
         let unread = ""
-        let plan = plan_workspace(workspace, gdblood, mut unread)?
+        let plan = plan_workspace(workspace, gdblood, mut unread, generated_dir)?
         if unread != "" { fail Stopped { reason: "nothing was changed, because of $unread" } }
         for f in plan.files {
             if f.file_name == "library_entry.blood" && f.text.contains("ext.script_class<") && !script_packages.contains(f.package) {
@@ -195,7 +196,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, st
     }
     let sources = workspace.read_sources()?
     upgrade.add_permissions(mut workspace, sources)?
-    let singletons = SingletonClasses.read(gdblood, sources)?
+    let singletons = SingletonClasses.read(gdblood, sources, generated_dir)?
     for file in sources {
         let places = old_variant_types(file)
         let direct = singletons.rewrite(file)

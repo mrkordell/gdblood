@@ -1,0 +1,296 @@
+namespace gdblood_cli
+
+// Godot API target selection (`// @godot 4.8` in `workspace.blood` or `--godot 4.8` on `generate`/`new`).
+//
+// Projects default to Godot 4.7 bindings (`pkg/gdblood/generated/`) so extensions run on Godot 4.7 and newer.
+// Projects that opt into Godot 4.8 generate and cache 4.8 bindings from `third_party/godot/4.8-stable/extension_api.json`
+// on demand, raise `compatibility_minimum = "4.8"` in their `.gdextension` files, and fail cleanly when run against 4.7.
+
+/// Default Godot API target when `workspace.blood` does not specify `// @godot`.
+pub const DEFAULT_GODOT_API: str = "4.7"
+
+/// Godot API targets supported by `gdblood_codegen` and `third_party/godot/`.
+pub const SUPPORTED_GODOT_APIS: [str; 2] = ["4.7", "4.8"]
+
+priv const GODOT_MARKER: str = "// @godot"
+priv const CODEGEN_SLOT: str = "gdblood_codegen"
+
+/// Validates a Godot API target string such as `"4.7"` or `"4.8"`.
+pub fn parse_godot_api(raw: str) -> str fails { Stopped } {
+    let trimmed: str = raw.trim()
+    for supported in SUPPORTED_GODOT_APIS {
+        if trimmed == supported { return supported.clone() }
+    }
+    let list = std.text.join(SUPPORTED_GODOT_APIS.to_vec(), ", ")
+    if trimmed == "" {
+        fail Stopped { reason: "expected a Godot API version after `--godot` or `// @godot`. Supported versions: $list" }
+    }
+    fail Stopped { reason: "unsupported Godot API version `$trimmed`. Supported versions: $list" }
+}
+
+/// The folder name under `third_party/godot/` for a supported Godot API target, e.g. `"4.8-stable"`.
+pub fn godot_api_folder(version: str) -> str { "$version-stable" }
+
+/// Parses `// @godot <version>` from `workspace.blood`, defaulting to `DEFAULT_GODOT_API` (`"4.7"`).
+pub fn godot_api_in_workspace(text: str) -> str fails { Stopped } {
+    let found: Option<str> = .None
+    for raw_line in text.lines() {
+        let line: str = raw_line.trim()
+        let is_marker = line == GODOT_MARKER || line.starts_with("$GODOT_MARKER ") || line.starts_with("$GODOT_MARKER\t")
+        if !is_marker { continue }
+        let rest: str = line[GODOT_MARKER.len()..line.len()].trim()
+        let version = parse_godot_api(rest)?
+        if found is .Some(prev) && prev != version {
+            fail Stopped { reason: "workspace.blood specifies conflicting Godot API versions (`$prev` and `$version`)" }
+        }
+        found = .Some(version)
+    }
+    found ?? DEFAULT_GODOT_API.clone()
+}
+
+/// Returns `workspace.blood` text updated to target `version` (`"4.7"` or `"4.8"`).
+/// Preserves existing formatting; leaves a default `4.7` workspace untouched when no `// @godot` line exists.
+pub fn with_godot_api(text: str, version: str) -> str {
+    let end = if text.contains("\r\n") { "\r\n" } else { "\n" }
+    let lines = text.split("\n")
+    let replaced = false
+    for i in 0..lines.len() {
+        let raw = lines[i].clone()
+        let has_cr = raw.ends_with("\r")
+        let clean: str = if has_cr { raw[0..raw.len() - 1].clone() } else { raw }
+        let trimmed: str = clean.trim()
+        let is_marker = trimmed == GODOT_MARKER || trimmed.starts_with("$GODOT_MARKER ") || trimmed.starts_with("$GODOT_MARKER\t")
+        if !is_marker { continue }
+        lines[i] = "$GODOT_MARKER $version${if has_cr { "\r" } else { "" }}"
+        replaced = true
+    }
+    if replaced { return std.text.join(lines, "\n") }
+    if version == DEFAULT_GODOT_API { return text.clone() }
+    // Keep `// @command` first if present so header comments stay tidy.
+    if lines.len() > 0 && lines[0].trim().starts_with("// @command ") {
+        let out: Vec<str> = [lines[0].clone(), "$GODOT_MARKER $version${if lines[0].ends_with("\r") { "\r" } else { "" }}"]
+        for i in 1..lines.len() { out.push(lines[i].clone()) }
+        return std.text.join(out, "\n")
+    }
+    "$GODOT_MARKER $version$end$text"
+}
+
+/// Extracts the leading Godot version token from `godot --version` output, e.g. `"4.8.stable.official..."` -> `"4.8"`.
+pub fn parse_godot_version_line(output: str) -> Option<str> {
+    for raw_line in output.lines() {
+        let line: str = raw_line.trim()
+        if line == "" { continue }
+        let first = line.split(" ")[0].clone()
+        let parts = first.split(".")
+        if parts.len() < 2 { continue }
+        let major = parse_digits_prefix(parts[0]) ?? continue
+        let minor = parse_digits_prefix(parts[1]) ?? continue
+        if parts.len() >= 3 && parse_digits_prefix(parts[2]) is .Some(patch) {
+            return .Some("$major.$minor.$patch")
+        }
+        return .Some("$major.$minor")
+    }
+    .None
+}
+
+priv fn parse_digits_prefix(part: str) -> Option<u64> {
+    let end: u64 = 0
+    while end < part.len() && is_digit(part.byte(end)) { end += 1 }
+    if end == 0 { return .None }
+    (try std.num.parse_u64(part[0..end].clone())).ok()
+}
+
+/// Whether `found` (e.g. `"4.8.0"`, `"4.8"`, `"4.10"`) is at least `required` (e.g. `"4.8"`).
+pub fn is_godot_version_at_least(found: str, required: str) -> bool {
+    let f = parse_major_minor(found) ?? return false
+    let r = parse_major_minor(required) ?? return false
+    if f.0 != r.0 { return f.0 > r.0 }
+    f.1 >= r.1
+}
+
+priv fn parse_major_minor(version: str) -> Option<(u64, u64)> {
+    let parts = version.trim().split(".")
+    if parts.len() < 2 { return .None }
+    let major = parse_digits_prefix(parts[0])?
+    let minor = parse_digits_prefix(parts[1])?
+    .Some((major, minor))
+}
+
+/// Fails cleanly if the workspace opts into a newer Godot API (e.g. `4.8`) and `godot` is an older version (e.g. `4.7`).
+/// Default `4.7` workspaces return immediately without spawning `godot --version`.
+pub fn check_godot_version(godot: str, required: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    if required == DEFAULT_GODOT_API { return }
+    let command = command_in(".", godot, ["--version"])
+    command.env = .Some(godot_environment(godot, []))
+    let output = std.sys.Process.run_status(command) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let combined = "${output.stdout}\n${output.stderr}"
+    if !(output.status is .Code { code: 0 }) {
+        let detail: str = combined.trim()
+        fail Stopped { reason: "could not check the version of `$godot` (this workspace targets Godot $required): $detail" }
+    }
+    let found = parse_godot_version_line(combined) ?? fail Stopped {
+        reason: "could not read a Godot version from `$godot --version` (this workspace targets Godot $required)"
+    }
+    if !is_godot_version_at_least(found, required) {
+        fail Stopped {
+            reason: "this workspace targets Godot $required (`// @godot $required` in workspace.blood), but `$godot` is Godot $found. Set GODOT to Godot $required or newer, or switch back with `gdblood generate --godot $DEFAULT_GODOT_API`."
+        }
+    }
+}
+
+/// Ensures every game `.gdextension` file in `workspace` has an appropriate `compatibility_minimum`.
+/// When `force_version` is `.Some(v)` (explicit `--godot`), sets every game's `compatibility_minimum` to `v`.
+/// When `force_version` is `.None`, upgrades any `.gdextension` below `workspace.godot_api` when opting into > 4.7.
+pub fn sync_gdextension_minimum(workspace: GameWorkspace, force_version: Option<str>, mut said: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
+    let target = force_version ?? workspace.godot_api.clone()
+    let is_forced = force_version is .Some(_)
+    if !is_forced && target == DEFAULT_GODOT_API { return }
+    for game in workspace.games {
+        let rel = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+        let full = std.path.join(workspace.root, rel)
+        let before = read_file(full)?
+        let current = read_compatibility_minimum(before)
+        let should_update = if is_forced {
+            current != .Some(target.clone())
+        } else {
+            match current {
+                .Some(existing) => !is_godot_version_at_least(existing, target)
+                .None => true
+            }
+        }
+        if !should_update { continue }
+        let .Some(after) = set_compatibility_minimum(before, target) else { continue }
+        write_file(full, after)?
+        said.push("gdblood: updated $rel to compatibility_minimum = \"$target\"")
+    }
+}
+
+/// Returns the folder containing generated Godot bindings (`overrides.tsv`, `enums.tsv`, `class_names.tsv`, `classes/`).
+/// For the default `4.7` target, returns `gdblood/pkg/gdblood/generated` directly.
+/// For `4.8` (or another opted-in target), generates and caches bindings from `third_party/godot/<ver>-stable/extension_api.json`.
+pub fn ensure_generated_bindings(gdblood: str, workspace_root: str, version: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if version == DEFAULT_GODOT_API {
+        return std.path.join(gdblood, "pkg/gdblood/generated")
+    }
+    let api_folder = godot_api_folder(version)
+    let api_json = std.path.join(gdblood, "third_party/godot/$api_folder/extension_api.json")
+    if !exists(api_json) {
+        fail Stopped { reason: "Godot $version API description is missing at $api_json. Copy `third_party/godot/$api_folder/` from gdblood or run from a full gdblood checkout." }
+    }
+    let codegen_pkg = std.path.join(gdblood, "pkg/gdblood_codegen/package.blood")
+    if !exists(codegen_pkg) {
+        fail Stopped { reason: "gdblood_codegen is missing at $codegen_pkg, so Godot $version bindings cannot be generated from this copy of gdblood." }
+    }
+    let stamp = codegen_stamp(gdblood, version)?
+    let short_stamp = stamp[0..std.num.min(16, stamp.len())].clone()
+    let parent = bindings_cache_parent(workspace_root, version)?
+    let out_dir = std.path.join(parent, short_stamp)
+    if is_bindings_ready(out_dir) { return out_dir }
+
+    let lock_path = std.path.join(parent, "generate-$version.lock")
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+        std.sys.Fs.with_lock(lock_path, .Exclusive) {
+            if is_bindings_ready(out_dir) { return out_dir }
+            tell("gdblood: generating Godot $version bindings from third_party/godot/$api_folder/extension_api.json (cached after first run)")
+            let tmp_dir = "$out_dir.tmp-${std.os.current_pid()}"
+            if exists(tmp_dir) { std.sys.Fs.remove_tree(tmp_dir)? }
+            std.sys.Fs.make_dir_all(tmp_dir)?
+            errdefer { let _ = try std.sys.Fs.remove_tree(tmp_dir) }
+            run_codegen(gdblood, api_json, tmp_dir)?
+            std.sys.Fs.write_atomic(std.path.join(tmp_dir, ".ready"), std.bytes.of_str("$version\n$stamp\n").view_of())?
+            if is_bindings_ready(out_dir) {
+                std.sys.Fs.remove_tree(tmp_dir)?
+                return out_dir
+            }
+            if exists(out_dir) { std.sys.Fs.remove_tree(out_dir)? }
+            std.sys.Fs.rename(tmp_dir, out_dir)?
+            out_dir
+        }?
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+}
+
+priv fn is_bindings_ready(dir: str) -> bool needs { std.sys.Fs } {
+    exists(std.path.join(dir, ".ready"))
+        && exists(std.path.join(dir, "overrides.tsv"))
+        && exists(std.path.join(dir, "enums.tsv"))
+        && exists(std.path.join(dir, "class_names.tsv"))
+}
+
+priv fn bindings_cache_parent(workspace_root: str, version: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if shared_folder() is .Some(base) {
+        let candidate = std.path.join(base, "generated-$version")
+        if (try std.sys.Fs.make_dir_all(candidate)).is_ok() { return candidate }
+    }
+    own_folder(workspace_root, ".gdblood/generated-$version")?
+}
+
+/// Content hash of the codegen inputs so cached Godot 4.8 bindings automatically rebuild when codegen or API JSON changes.
+priv fn codegen_stamp(gdblood: str, version: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = []
+    let codegen_dir = std.path.join(gdblood, "pkg/gdblood_codegen")
+    for entry in list_folder(codegen_dir)? {
+        if !(entry.kind is .File) { continue }
+        let keep = (entry.name.ends_with(".blood") && !entry.name.ends_with("_tests.blood")) || entry.name == "made_up_properties.tsv"
+        if keep { paths.push("pkg/gdblood_codegen/${entry.name}") }
+    }
+    let dumps_dir = std.path.join(gdblood, "third_party/godot")
+    if exists(dumps_dir) {
+        for entry in list_folder(dumps_dir)? {
+            if !(entry.kind is .Dir) { continue }
+            let rel = "third_party/godot/${entry.name}/extension_api.json"
+            if exists(std.path.join(gdblood, rel)) { paths.push(rel) }
+        }
+    }
+    paths.sort()
+    let sum = std.crypto.Sha256.new()
+    sum.update(std.bytes.of_str("godot-api=$version\n").view_of())
+    for rel in paths {
+        let bytes = std.sys.Fs.read(std.path.join(gdblood, rel)) catch {
+            std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        }
+        let digest = sha256_of(bytes.view_of())
+        sum.update(std.bytes.of_str("$digest  $rel\n").view_of())
+    }
+    hex_of(sum.finish())
+}
+
+/// Environment for invoking `gdblood_codegen.main`: inherits `blood_environment()` (so Windows `GDBLOOD_TOOLS` gets
+/// `BLOOD_CC=gdblood-clang.exe`, macOS gets `/usr/bin` on `PATH`, and `BLOOD_DB` is stripped) with `BLOOD_TOOLCHAIN=local`.
+pub fn codegen_environment() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let env: Vec<str> = []
+    for entry in blood_environment() {
+        if entry.starts_with("BLOOD_TOOLCHAIN=") { continue }
+        env.push(entry.clone())
+    }
+    env.push("BLOOD_TOOLCHAIN=local")
+    env
+}
+
+/// Runs `blood run gdblood_codegen.main -- <api_json> <out_dir>` inside `gdblood` without inheriting `BLOOD_DB`.
+priv fn run_codegen(gdblood: str, api_json: str, out_dir: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let blood = blood_program()?
+    let args: Vec<str> = ["--slot", CODEGEN_SLOT, "run", "gdblood_codegen.main", "--", api_json.clone(), out_dir.clone()]
+    let command = std.sys.command(blood)
+    command.cwd = gdblood.clone()
+    command.args = args
+    command.env = .Some(codegen_environment())
+    let output = std.sys.Process.run_status(command) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    for _try in 0..MAX_TRIES {
+        if !has_no_answer(output.stderr) { break }
+        output = std.sys.Process.run_status(command) catch {
+            std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        }
+    }
+    if !(output.status is .Code { code: 0 }) {
+        let said: str = "${output.stdout}\n${output.stderr}".trim()
+        fail Stopped { reason: "failed to generate Godot bindings with `gdblood_codegen`: $said" }
+    }
+}

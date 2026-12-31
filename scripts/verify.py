@@ -239,7 +239,7 @@ PARTS = [
     ]),
     Part("bindings", "Generated bindings", [
         Check("bindings are up to date", '"$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated', ("codegen", "bindings")),
-        Check("codegen for every Godot", f'{HEADERS} "$BLOOD" run gdblood_codegen.main -- "${{headers}}extension_api.json" "$work"; done', ("codegen", "bindings")),
+        Check("codegen for every Godot", f'{HEADERS} out="$work/$(basename "$headers")"; "$BLOOD" run gdblood_codegen.main -- "${{headers}}extension_api.json" "$out" && python3 scripts/check_signatures.py --api "${{headers}}extension_api.json" "$out"; done', ("codegen", "bindings")),
     ]),
     Part("blood", "Blood: check, lint and tests", [
         Check("gdblood: check", '"$BLOOD" check', PACKAGES),
@@ -352,6 +352,7 @@ PARTS = [
         Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
         Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', GAME, 600, godot="each"),
         Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', GAME, 600, godot="one"),
+        Check("Godot 4.8 opt-in API", 'mkdir -p "$work/pkg/godot48" && python3 scripts/godot_48_api_test.py "$work/pkg/godot48" "$GODOT"', GAME, 600, godot="each"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),
     Part("exported", "An exported game", [

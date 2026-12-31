@@ -1,0 +1,165 @@
+namespace gdblood_cli
+
+test "godot_api_in_workspace defaults to 4.7 and reads // @godot markers" {
+    let plain = "Workspace {\n    members: [\n        \"my_game\"\n    ]\n}\n"
+    assert godot_api_in_workspace(plain)? == "4.7"
+    assert godot_api_in_workspace("// @godot 4.8\n$plain")? == "4.8"
+    assert godot_api_in_workspace("// @command ./gd\n  // @godot\t4.8  \n$plain")? == "4.8"
+    assert godot_api_in_workspace("// @godot 4.7\n$plain")? == "4.7"
+    // Unrelated comment starting with `@godot_` must be ignored.
+    assert godot_api_in_workspace("// @godot_notes something\n$plain")? == "4.7"
+
+    // Invalid or conflicting markers fail cleanly.
+    let bad = try godot_api_in_workspace("// @godot 4.9\n$plain")
+    assert bad is .Err(Stopped { reason }) && reason.contains("4.9") && reason.contains("4.8")
+    let empty = try godot_api_in_workspace("// @godot\n$plain")
+    assert empty is .Err(Stopped { reason }) && reason.contains("Supported versions")
+    let conflict = try godot_api_in_workspace("// @godot 4.7\n// @godot 4.8\n$plain")
+    assert conflict is .Err(Stopped { reason }) && reason.contains("conflicting")
+}
+
+test "with_godot_api adds, updates, and preserves workspace formatting" {
+    let plain = "Workspace {\n    members: []\n}\n"
+    assert with_godot_api(plain, "4.7") == plain
+    let opted = with_godot_api(plain, "4.8")
+    assert opted == "// @godot 4.8\n$plain"
+    assert with_godot_api(opted, "4.8") == opted
+    assert with_godot_api(opted, "4.7") == "// @godot 4.7\n$plain"
+
+    // Keeps `// @command` on line 1 when present.
+    let with_cmd = "// @command ./gd\n$plain"
+    assert with_godot_api(with_cmd, "4.8") == "// @command ./gd\n// @godot 4.8\n$plain"
+}
+
+test "read_compatibility_minimum and set_compatibility_minimum preserve .gdextension layout" {
+    let ext = "[configuration]\n\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n; keep comment\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/liba.so\"\n"
+    assert read_compatibility_minimum(ext) == .Some("4.7")
+    assert set_compatibility_minimum(ext, "4.7") is .None
+    let .Some(updated) = set_compatibility_minimum(ext, "4.8") else { assert false }
+    assert read_compatibility_minimum(updated) == .Some("4.8")
+    assert updated.contains("; keep comment")
+    assert updated.contains("reloadable = false")
+    assert set_compatibility_minimum(updated, "4.8") is .None
+
+    // Inserts compatibility_minimum when absent from [configuration].
+    let without_min = "[configuration]\nentry_symbol = \"gdblood_library_init\"\n\n[libraries]\n"
+    assert read_compatibility_minimum(without_min) is .None
+    let .Some(inserted) = set_compatibility_minimum(without_min, "4.8") else { assert false }
+    assert read_compatibility_minimum(inserted) == .Some("4.8")
+}
+
+test "parse_godot_version_line and is_godot_version_at_least compare major.minor accurately" {
+    assert parse_godot_version_line("4.8.stable.official.6b1d9928d\n") == .Some("4.8")
+    assert parse_godot_version_line("4.7.2.stable.mono.official.ed1daf0bf\n") == .Some("4.7.2")
+    assert parse_godot_version_line("warning: something\n4.8.1.stable.official.abc\n") == .Some("4.8.1")
+    assert parse_godot_version_line("no version here\n") is .None
+
+    assert is_godot_version_at_least("4.8", "4.8")
+    assert is_godot_version_at_least("4.8.0", "4.8")
+    assert is_godot_version_at_least("4.10.1", "4.8")
+    assert is_godot_version_at_least("5.0", "4.8")
+    assert !is_godot_version_at_least("4.7.2", "4.8")
+    assert !is_godot_version_at_least("4.7", "4.8")
+    assert is_godot_version_at_least("4.7.2", "4.7")
+}
+
+test "sync_gdextension_minimum upgrades 4.7 gdextension when workspace opts into 4.8" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game/my_game")?
+        std.sys.Fs.make_dir_all("/game/godot")?
+        std.sys.write_text("/game/workspace.blood", "// @godot 4.8\nWorkspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"my_game\"\n    ]\n}\n")?
+        std.sys.write_text("/game/my_game/package.blood", "Package {\n    name: \"my_game\"\n    deps: [Dep { name: \"gdblood\", allow_ffi: true }]\n    ffi: Ffi { symbols: [\"gdblood_*\"] }\n}\n")?
+        std.sys.write_text("/game/godot/project.godot", "config_version=5\n")?
+        std.sys.write_text("/game/godot/my_game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libmy_game.so\"\n")?
+
+        let ws = GameWorkspace.open("/game")?
+        assert ws.godot_api == "4.8"
+        let said: Vec<str> = []
+        sync_gdextension_minimum(ws, .None, mut said)?
+        assert said.len() == 1 && said[0].contains("compatibility_minimum = \"4.8\"")
+        assert read_compatibility_minimum(read_file("/game/godot/my_game.gdextension")?) == .Some("4.8")
+
+        // Second run is a no-op.
+        let again: Vec<str> = []
+        sync_gdextension_minimum(ws, .None, mut again)?
+        assert again.is_empty()
+
+        // Explicit downgrade via --godot 4.7 resets compatibility_minimum.
+        let down: Vec<str> = []
+        sync_gdextension_minimum(ws, .Some("4.7"), mut down)?
+        assert down.len() == 1 && down[0].contains("compatibility_minimum = \"4.7\"")
+        assert read_compatibility_minimum(read_file("/game/godot/my_game.gdextension")?) == .Some("4.7")
+    }
+}
+
+test "ApiLookup.open and learn_class work with Windows-style external generated_dir" {
+    assert is_windows_drive("C:/Users/dev/AppData/Local/gdblood/generated-4.8/abc")
+    assert !is_windows_drive("gdblood/pkg/gdblood")
+    assert path_from("C:/game", "C:/Users/dev/AppData/Local/gdblood/generated-4.8/abc") == "C:/Users/dev/AppData/Local/gdblood/generated-4.8/abc"
+    assert path_from("C:/game", "gdblood/pkg/gdblood") == "C:/game/gdblood/pkg/gdblood"
+
+    provide { std.sys.MemFs } {
+        let gen48 = "C:/Users/dev/AppData/Local/gdblood/generated-4.8/abc123"
+        std.sys.Fs.make_dir_all("C:/game/gdblood/pkg/gdblood")?
+        std.sys.Fs.make_dir_all("$gen48/classes")?
+        std.sys.write_text("$gen48/overrides.tsv", "class\tObject\t\nclass\tRefCounted\tObject\nclass\tFuzzySearch\tRefCounted\n")?
+        std.sys.write_text("$gen48/enums.tsv", "")?
+        std.sys.write_text("$gen48/classes/fuzzy_search.blood", "namespace gdblood\npub struct FuzzySearch { pub id: u64 }\npub fn FuzzySearch.search(obj: FuzzySearch, query: str) -> bool needs { Godot } { true }\n")?
+
+        let ws = GameWorkspace { root: "C:/game", godot_api: "4.8" }
+        let api = ApiLookup.open(ws, "C:/game/gdblood", gen48)?
+        assert api.learn_class(ws, "FuzzySearch")?
+        let found = api.find(ws, "FuzzySearch.search")?
+        assert found.len() == 1 && found[0].name == "FuzzySearch.search"
+    }
+}
+
+test "explain_build uses 4.8 generated_dir bindings instead of falling back to 4.7" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/work/my_game")?
+        std.sys.Fs.make_dir_all("/work/godot")?
+        std.sys.Fs.make_dir_all("/work/.gdblood/engine/gdblood/generated/classes")?
+        std.sys.Fs.make_dir_all("/gdblood/pkg/gdblood/generated/classes")?
+        std.sys.Fs.make_dir_all("/cache48/classes")?
+
+        std.sys.write_text("/work/workspace.blood", "// @godot 4.8\nWorkspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"my_game\"\n    ]\n}\n")?
+        std.sys.write_text("/work/my_game/package.blood", "Package {\n    name: \"my_game\"\n    deps: [Dep { name: \"gdblood\", allow_ffi: true }]\n    ffi: Ffi { symbols: [\"gdblood_*\"] }\n}\n")?
+        std.sys.write_text("/work/my_game/main.blood", "namespace my_game\npub fn run() { let _ = gdblood.FuzzySearch.new() }\n")?
+        std.sys.write_text("/work/godot/project.godot", "config_version=5\n")?
+        std.sys.write_text("/work/godot/my_game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.8\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libmy_game.so\"\n")?
+
+        // 4.7 default bindings do NOT have FuzzySearch.
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/overrides.tsv", "class\tObject\t\nclass\tRefCounted\tObject\n")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/enums.tsv", "")?
+
+        // 4.8 generated_dir DOES have FuzzySearch.
+        std.sys.write_text("/cache48/overrides.tsv", "class\tObject\t\nclass\tRefCounted\tObject\nclass\tFuzzySearch\tRefCounted\n")?
+        std.sys.write_text("/cache48/enums.tsv", "")?
+        std.sys.write_text("/cache48/classes/fuzzy_search.blood", "namespace gdblood\npub struct FuzzySearch { pub id: u64 }\n")?
+
+        let ws = GameWorkspace.open("/work")?
+        let game = ws.games[0].clone()
+        let err = "[load] rejected unbound_name: gdblood.FuzzySearch is not bound (my_game/main.blood) at my_game/main.blood:2:24\n  --> my_game/main.blood:2:24"
+
+        let said48: Vec<str> = []
+        explain_build(ws, "/gdblood", game, GeneratedPlan {}, err, mut said48, "/cache48")?
+        assert said48.any({ line => line.contains("`gdblood.FuzzySearch`") && line.contains("Run `gdblood generate`") })
+
+        // Without 4.8 generated_dir, 4.7 bindings do not know FuzzySearch.
+        let said47: Vec<str> = []
+        explain_build(ws, "/gdblood", game, GeneratedPlan {}, err, mut said47)?
+        assert !said47.any({ line => line.contains("Run `gdblood generate`") })
+    }
+}
+
+test "codegen_environment strips BLOOD_DB and forces BLOOD_TOOLCHAIN=local" {
+    provide { std.sys.Host } {
+        provide { std.sys.MemFs, std.sys.Env.With([("BLOOD_DB", "/other/store"), ("BLOOD_TOOLCHAIN", "auto"), ("BLOOD_CC", "/custom/clang")]) } {
+            let env = codegen_environment()
+            assert !env.any({ e => e.starts_with("BLOOD_DB=") })
+            assert env.contains("BLOOD_TOOLCHAIN=local")
+            assert !env.contains("BLOOD_TOOLCHAIN=auto")
+            assert env.contains("BLOOD_CC=/custom/clang")
+        }
+    }
+}

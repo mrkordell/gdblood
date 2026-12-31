@@ -15,14 +15,16 @@ pub fn generate_files(
     mut unread: str,
     mut said: Vec<str>,
     is_clean: bool = false,
-) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+) -> GeneratedPlan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     refuse_unfinished_rename(workspace.root)?
     workspace.stop_at_older_files()?
+    let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
     let folder = own_folder(workspace.root, ".gdblood")?
     try {
         std.sys.Fs.with_lock(std.path.join(folder, "generate.lock"), .Exclusive) {
-            let plan = update_generated(workspace, gdblood, needed, mut unread, mut said)?
-            update_engine(workspace, gdblood, is_clean)?
+            sync_gdextension_minimum(workspace, .None, mut said)?
+            let plan = update_generated(workspace, gdblood, generated_dir, needed, mut unread, mut said)?
+            update_engine(workspace, gdblood, is_clean, generated_dir)?
             leave_old_workspace(workspace.root)?
             plan
         }?
@@ -50,8 +52,8 @@ priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails
 /// `unread`: Blood's own message about it is better.
 ///
 /// Errors and warnings go to `said`. Whoever called prints them, unless the source changed meanwhile.
-priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str>, mut unread: str, mut said: Vec<str>) -> GeneratedPlan needs { std.sys.Fs } fails { Stopped } {
-    let plan = plan_workspace(workspace, gdblood, mut unread)?
+priv fn update_generated(workspace: GameWorkspace, gdblood: str, generated_dir: str, needed: Vec<str>, mut unread: str, mut said: Vec<str>) -> GeneratedPlan needs { std.sys.Fs } fails { Stopped } {
+    let plan = plan_workspace(workspace, gdblood, mut unread, generated_dir)?
     if unread != "" { return plan }
     for message in plan.messages(game_packages(workspace), needed) { said.push(message.clone()) }
     for package in needed {
@@ -84,7 +86,8 @@ pub fn GameWorkspace.read_sources(workspace: GameWorkspace) -> Vec<SourceFile> n
 }
 
 /// What the generated files should say, and what is wrong with the source. Changes nothing.
-pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str) -> GeneratedPlan needs { std.sys.Fs } fails { Stopped } {
+pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str, generated_dir: str = "") -> GeneratedPlan needs { std.sys.Fs } fails { Stopped } {
+    let generated = if generated_dir == "" { std.path.join(gdblood, "pkg/gdblood/generated") } else { generated_dir.clone() }
     workspace.check_symbols()?
     workspace.check_library_names()?
     workspace.check_plain_packages()?
@@ -95,8 +98,8 @@ pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str) -
             return GeneratedPlan {}
         }
     }
-    let plan = plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace), workspace.plain_packages())
-    plan.warn_hidden_methods(std.path.join(gdblood, "pkg/gdblood/generated"))?
+    let plan = plan_generated(move files, read_bindings(gdblood, generated)?, game_packages(workspace), workspace.plain_packages())
+    plan.warn_hidden_methods(generated)?
     plan
 }
 
@@ -107,17 +110,18 @@ priv fn game_packages(workspace: GameWorkspace) -> Vec<GamePackages> {
 }
 
 /// `gdblood` is the folder this command belongs to, whose copy has every class.
-pub fn read_bindings(gdblood: str) -> Bindings needs { std.sys.Fs } fails { Stopped } {
+pub fn read_bindings(gdblood: str, generated_dir: str = "") -> Bindings needs { std.sys.Fs } fails { Stopped } {
     let package = std.path.join(gdblood, "pkg/gdblood")
+    let generated = if generated_dir == "" { "$package/generated" } else { generated_dir.clone() }
     let files: Vec<SourceFile> = []
-    for folder in [package.clone(), "$package/generated"] {
+    for folder in [package, generated.clone()] {
         for entry in list_folder(folder)? {
             if !entry.name.ends_with(".blood") || entry.name == "package.blood" { continue }
             let path = std.path.join(folder, entry.name)
             files.push(SourceFile.read(path, "gdblood", read_file(path)?))
         }
     }
-    Bindings.read(read_file("$package/generated/overrides.tsv")?, read_file("$package/generated/enums.tsv")?, files)
+    Bindings.read(read_file(std.path.join(generated, "overrides.tsv"))?, read_file(std.path.join(generated, "enums.tsv"))?, files)
 }
 
 /// Every package gets the files the plan has for it and loses the others that gdblood wrote: a class, a struct in a

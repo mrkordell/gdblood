@@ -226,7 +226,8 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     for command in commands { check_command(command)? }
 
-    let player = open_player(workspace, plain, here, gdblood, is_json, session, PLAYED)?
+    let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
+    let player = open_player(workspace, plain, here, gdblood, is_json, session, PLAYED, generated_dir)?
     if verb == "stop" {
         let lock = player.lock()?
         defer lock.release()
@@ -286,7 +287,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 }
 
 /// Chooses the game and reads its code.
-pub fn open_player(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, move session: PlaySession, place: str) -> Player needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+pub fn open_player(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, move session: PlaySession, place: str, generated_dir: str = "") -> Player needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     let game = if plain is .Some(_) {
         if session.game != "" { fail Stopped { reason: "--game names a game of a workspace with Blood, and ${workspace.root} is a Godot project without. Leave it out" } }
         Game { package: "", project_folder: "", extension: "", libraries: [] }
@@ -297,7 +298,7 @@ pub fn open_player(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
     }
     session.game = game.package.clone()
     session.workspace = resolved(workspace.root)?
-    Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session, place: place.clone() }
+    Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {}, generated_dir)?, gdblood: gdblood.clone(), is_json, session, place: place.clone() }
 }
 
 /// The Godot project that `here` is in, if no Blood belongs to it. A workspace may have such projects beside its games.
@@ -464,9 +465,9 @@ pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { s
             Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
         }
     }
-    let godot = find_godot()?
+    let godot = find_godot_for(p.knowledge.workspace.godot_api)?
     let project = std.path.join(p.root(), game.project_folder)
-    import_if_needed(p.root(), game.project_folder, mut waits)?
+    import_if_needed(p.root(), game.project_folder, mut waits, p.knowledge.workspace.godot_api)?
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
     // `_play-session` gives a launcher this file via `GDBLOOD_WAITING`.

@@ -106,9 +106,10 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
         }
     }
     defer lock.release()
+    let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
     let failed: u64 = 0
     for i in 0..scripts.len() {
-        let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN)?
+        let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN, generated_dir)?
         let result = player.play_script(scripts[i], options.shots) catch {
             Stopped { reason } => {
                 let _ = player.stop()?
