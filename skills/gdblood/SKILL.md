@@ -1,11 +1,11 @@
 ---
 name: gdblood
-description: Build, test, playtest, and ship Godot 4 (4.7/4.8) games written in Blood 0.0.28 with gdblood. Use when a task touches a gdblood workspace (`workspace.blood`), `@derive(gdblood.Class)` nodes, `/// @script` `.blood` scripts, `gdblood` CLI commands (`check`, `doctor`, `play`, `game`, `docs`, `build --target`, `rename`, `upgrade`, `update`), or Godot GDExtension errors in a Blood project.
+description: Build, test, playtest, and ship Godot 4 (4.7/4.8) games written in Blood 0.0.29 with gdblood. Use when a task touches a gdblood workspace (`workspace.blood`), `@derive(gdblood.Class)` nodes, `/// @script` `.blood` scripts, `gdblood` CLI commands (`check`, `doctor`, `play`, `game`, `docs`, `build --target`, `rename`, `upgrade`, `update`), or Godot GDExtension errors in a Blood project.
 ---
 
 # gdblood
 
-Native Blood (`0.0.28`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Class)` `ClassDB` classes + attachable `/// @script` `.blood` scripts). Pure game rules stay effect-free (`State`), UI syncs via `changed`, and the CLI verifies types, tests, scenes, and headless playtests in one loop.
+Native Blood (`0.0.29`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Class)` `ClassDB` classes + attachable `/// @script` `.blood` scripts). Pure game rules stay effect-free (`State`), UI syncs via `changed`, and the CLI verifies types, tests, scenes, and headless playtests in one loop.
 
 ## Quick start & golden loop
 

@@ -392,10 +392,15 @@ def check_blood_toolchain_pins(errors: list[str]) -> None:
     macos_sha = macos_sha_m.group(1)
     macos_inst_sha = macos_inst_m.group(1)
 
+    escaped_ver = ver.replace(".", r"\.")
     required_substrings = [
         ("pkg/gdblood_cli/library_source.blood", f'pub const WANTED_BLOOD: str = "{ver}"'),
         ("scripts/library_source.sh", f'BLOOD_VERSION="blood {ver}"'),
         ("starter/godot/addons/gdblood/source_hash.gd", f'const FALLBACK_WANTED_BLOOD := "{ver}"'),
+        ("starter/godot/addons/gdblood/setup_dialog.gd", f'probe.get("wanted_blood", "{ver}")'),
+        (".github/workflows/installer-test.yml", f"Expected Blood {ver},"),
+        (".github/workflows/installer-test.yml", f"Expected Blood {ver} after re-run,"),
+        (".github/workflows/installer-test.yml", f"grep -q '{escaped_ver}'"),
         ("benchmarks/workspace.blood", f'toolchain: "{ver}"'),
         ("scripts/install.sh", f'BLOOD_VERSION="{ver}"'),
         ("scripts/install.sh", f'BLOOD_LINUX_SHA256="{linux_sha}"'),

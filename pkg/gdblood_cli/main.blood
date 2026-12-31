@@ -426,6 +426,10 @@ priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 nee
     let (workspace, plan) = generate_only(arguments.gdblood, here, false, mut said)?
     let game = workspace.choose_game(arguments.name, here)?
     let packages = tested_packages(workspace, game)
+    let others = other_workspace_packages(workspace, game)
+    if !others.is_empty() {
+        tell("gdblood: note: checking and testing ${game.package}'s packages (${std.text.join(packages, ", ")}); other workspace packages not included: ${std.text.join(others, ", ")} (run `blood test` for them)")
+    }
     // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
     // wants a quick answer.
     if arguments.passed_on.is_empty() {

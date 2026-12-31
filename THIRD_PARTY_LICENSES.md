@@ -138,7 +138,7 @@ Cephes Math Library (`asinf.c`), used under the **3-Clause BSD License**:
 
 ## Blood compiler and standard library
 
-`gdblood` targets the Blood toolchain (`0.0.28`+) and links only against Blood's
+`gdblood` targets the Blood toolchain (`0.0.29`+) and links only against Blood's
 standard library (`std`) when building packages or `cdylib` extensions. No
 external third-party Blood packages (`pkg/*`) are currently required.
 

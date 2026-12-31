@@ -20,8 +20,9 @@ if [[ "$wanted_blood" == newest ]]; then
 fi
 fetch "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz" blood.tar.gz
 sha256sum -c - <<<"$BLOOD_SHA256  blood.tar.gz"
-mkdir blood
+mkdir -m 0755 blood
 tar -xzf blood.tar.gz -C blood
+chmod -R go-w blood
 echo "$tools/blood" >>"$GITHUB_PATH"
 
 wanted_godots="${wanted_godots/newest/${GODOTS##* }}"
