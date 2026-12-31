@@ -1,0 +1,63 @@
+namespace gdblood_cli
+
+test "parse_skill_options handles install scopes and rejections" {
+    let def = parse_skill_options(["install"])?
+    assert def.subcommand == "install" && def.scope == .Project && !def.is_help
+
+    let proj = parse_skill_options(["install", "--project"])?
+    assert proj.scope == .Project && !proj.is_help
+
+    let glob = parse_skill_options(["install", "--global"])?
+    assert glob.scope == .Global && !glob.is_help
+
+    let help = parse_skill_options([])?
+    assert help.is_help
+
+    let both = try parse_skill_options(["install", "--project", "--global"])
+    assert both.is_err()
+
+    let bad_sub = try parse_skill_options(["remove"])
+    assert bad_sub.is_err()
+
+    let bad_flag = try parse_skill_options(["install", "--bogus"])
+    assert bad_flag.is_err()
+
+    let usage = usage_of("skill")
+    assert usage.contains("gdblood skill install") && usage.contains("--global")
+}
+
+test "install_skill_bundle copies, upgrades idempotently, and refuses symlink target" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-skill-test-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let src = std.path.join(root, "skills/gdblood")
+        std.sys.Fs.make_dir_all(std.path.join(src, "references"))?
+        std.sys.Fs.write_atomic(std.path.join(src, "SKILL.md"), std.bytes.of_str("# gdblood skill v1\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(src, "references/traps.md"), std.bytes.of_str("traps v1\n").view_of())?
+
+        let target = std.path.join(root, "proj/.agents/skills/gdblood")
+        let files1 = install_skill_bundle(src, target)?
+        assert files1 == ["SKILL.md", "references/traps.md"]
+        assert std.sys.Fs.read_text(std.path.join(target, "SKILL.md"))? == "# gdblood skill v1\n"
+
+        // Re-running with updated files atomically replaces old copy (removing stale files).
+        std.sys.Fs.write_atomic(std.path.join(target, "stale.md"), std.bytes.of_str("old\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(src, "SKILL.md"), std.bytes.of_str("# gdblood skill v2\n").view_of())?
+        let files2 = install_skill_bundle(src, target)?
+        assert files2 == ["SKILL.md", "references/traps.md"]
+        assert std.sys.Fs.read_text(std.path.join(target, "SKILL.md"))? == "# gdblood skill v2\n"
+        assert !exists(std.path.join(target, "stale.md"))
+
+        // Symlink target must be refused.
+        if !std.os.windows() {
+            let link_parent = std.path.join(root, "sym_proj/.agents/skills")
+            std.sys.Fs.make_dir_all(link_parent)?
+            let link_target = std.path.join(link_parent, "gdblood")
+            std.sys.Fs.symlink(src, link_target)?
+            let res: Option<Vec<str>> = try install_skill_bundle(src, link_target)
+            assert res.is_none()
+        }
+    }
+}

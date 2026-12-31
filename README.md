@@ -175,6 +175,8 @@ and return consistent exit codes (`0` pass, `1` issues found, `2` could not run)
 | `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find`, `docs guides`) |
 | `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts |
 | `gdblood upgrade` | Update a project's vendored `gdblood`, manifests, and migrated APIs cleanly (`--dry-run` previews changes) |
+| `gdblood update [--check]` | Self-update an installed `gdblood` CLI and `libblood_host` from SHA-256-verified GitHub Releases |
+| `gdblood skill install` | Install gdblood's version-matched agent skill (`skills/gdblood/`) into `.agents/skills/gdblood` (`--project` or `--global`) |
 
 ## How gdblood compares
 

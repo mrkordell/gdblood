@@ -90,6 +90,8 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
+| `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
+| `gdblood skill install [--project\|--global]` | Install gdblood's version-matched agent skill (`skills/gdblood/`) into `.agents/skills/gdblood` or `~/.agents/skills/gdblood` for coding agents |
 | `gdblood/gdblood source godot.log` | Say which source [a player's log](#a-log-from-a-player) belongs to |
 | `... run -- --headless` | What follows `--` goes to Godot |
 

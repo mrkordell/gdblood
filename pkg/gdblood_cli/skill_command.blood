@@ -1,0 +1,242 @@
+namespace gdblood_cli
+
+// `gdblood skill install [--project | --global]`: copies the version-matched `skills/gdblood/`
+// agent skill bundle into `.agents/skills/gdblood` (project) or `~/.agents/skills/gdblood` (global)
+// with zero Bash dependencies.
+
+pub const SKILL_USAGE: str = """
+    Usage: gdblood skill install [--project | --global]
+
+      --project    install into `<workspace-or-cwd>/.agents/skills/gdblood` (default)
+      --global     install into `~/.agents/skills/gdblood`
+      --help, -h   show this help
+
+    Copies gdblood's version-matched agent skill (`SKILL.md` and `references/`) so coding agents
+    (Claude Code, Antigravity, Codex, Cursor, etc.) pick up v0.3 idioms, CLI commands, and traps.
+    """
+
+@derive(Copy, std.Eq)
+pub enum SkillScope {
+    Project
+    Global
+}
+
+pub struct SkillOptions {
+    pub subcommand: str = ""
+    pub scope: SkillScope = .Project
+    pub is_help: bool = false
+}
+
+pub fn parse_skill_options(words: Vec<str>) -> SkillOptions fails { Stopped } {
+    let opts = SkillOptions {}
+    let saw_project = false
+    let saw_global = false
+    for word in words {
+        if word == "--help" || word == "-h" {
+            opts.is_help = true
+            return opts
+        } else if word == "--project" {
+            saw_project = true
+            opts.scope = .Project
+        } else if word == "--global" {
+            saw_global = true
+            opts.scope = .Global
+        } else if word.starts_with("-") {
+            fail Stopped { reason: "`skill` does not know `$word`\n$SKILL_USAGE" }
+        } else if opts.subcommand == "" {
+            opts.subcommand = word.clone()
+        } else {
+            fail Stopped { reason: "unexpected argument `$word`\n$SKILL_USAGE" }
+        }
+    }
+    if saw_project && saw_global {
+        fail Stopped { reason: "choose either `--project` or `--global`, not both" }
+    }
+    if opts.subcommand == "" {
+        opts.is_help = true
+    } else if opts.subcommand != "install" {
+        fail Stopped { reason: "unknown `skill` subcommand `${opts.subcommand}` (expected `install`)\n$SKILL_USAGE" }
+    }
+    opts
+}
+
+pub fn run_skill(gdblood: str, folder: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let opts = parse_skill_options(words)?
+    if opts.is_help {
+        std.sys.Stdio.write_out("$SKILL_USAGE\n")?
+        return 0
+    }
+    let here = resolved(folder)?
+    let source = find_skill_source(gdblood, here)?
+    let target = skill_target_dir(here, opts.scope)?
+    let files = install_skill_bundle(source, target)?
+    let label = if opts.scope is .Global { "global" } else { "project" }
+    std.sys.Stdio.write_out("gdblood: installed $label agent skill (${files.len()} files) to $target\n")?
+    for rel in files {
+        std.sys.Stdio.write_out("  $rel\n")?
+    }
+    0
+}
+
+/// Locates `skills/gdblood/` containing `SKILL.md` beside gdblood, tools, workspace, or cwd.
+pub fn find_skill_source(gdblood: str, here: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let candidates: Vec<str> = []
+    if gdblood != "" {
+        candidates.push(std.path.join(gdblood, "skills/gdblood"))
+    }
+    if (try find_workspace(here)).ok() is .Some(ws) {
+        candidates.push(std.path.join(ws, "gdblood/skills/gdblood"))
+        candidates.push(std.path.join(ws, "skills/gdblood"))
+    }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        if tools != "" {
+            candidates.push(std.path.join(with_slashes(tools), "skills/gdblood"))
+        }
+    }
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    if own != "" {
+        let own_dir = parent_folder(own)
+        candidates.push(std.path.join(own_dir, "skills/gdblood"))
+        let up = parent_folder(own_dir)
+        candidates.push(std.path.join(up, "skills/gdblood"))
+        candidates.push(std.path.join(parent_folder(up), "skills/gdblood"))
+    }
+    candidates.push(std.path.join(here, "skills/gdblood"))
+    for cand in candidates {
+        if exists(std.path.join(cand, "SKILL.md")) {
+            return (try resolved(cand)).ok() ?? with_slashes(cand)
+        }
+    }
+    fail Stopped { reason: "could not find `skills/gdblood/SKILL.md`. Run from a gdblood checkout or game with vendored `gdblood/`, or pass `--gdblood FOLDER`" }
+}
+
+/// Resolves the target install path for `--project` or `--global`.
+pub fn skill_target_dir(here: str, scope: SkillScope) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    match scope {
+        .Project => {
+            let root = (try find_workspace(here)).ok() ?? here.clone()
+            std.path.join(root, ".agents/skills/gdblood")
+        }
+        .Global => {
+            let home = user_home_dir()?
+            std.path.join(home, ".agents/skills/gdblood")
+        }
+    }
+}
+
+priv fn user_home_dir() -> str needs { std.sys.Env } fails { Stopped } {
+    let raw: Option<str> = if std.os.windows() {
+        if std.sys.Env.var("USERPROFILE") is .Some(p) { .Some(p) } else { std.sys.Env.var("HOME") }
+    } else {
+        std.sys.Env.var("HOME")
+    }
+    let home = raw ?? fail Stopped { reason: "cannot locate home directory (`HOME` / `USERPROFILE` is not set)" }
+    if home.trim() == "" {
+        fail Stopped { reason: "cannot locate home directory (`HOME` / `USERPROFILE` is empty)" }
+    }
+    with_slashes(home)
+}
+
+/// Atomically installs `source` (`skills/gdblood/`) into `target` and returns relative file paths.
+pub fn install_skill_bundle(source: str, target: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    if !exists(std.path.join(source, "SKILL.md")) {
+        fail Stopped { reason: "skill source `$source` is missing SKILL.md" }
+    }
+    let real_source = (try resolved(source)).ok() ?? with_slashes(source)
+    if exists(target) {
+        if is_link(target) {
+            fail Stopped { reason: "$target is a symlink; remove it first if you want `gdblood skill install` to install a copy there" }
+        }
+        let real_target = (try resolved(target)).ok() ?? with_slashes(target)
+        if real_target == real_source {
+            return collect_relative_files(source, "")?
+        }
+    }
+
+    let parent = parent_folder(target)
+    if exists(parent) && is_link(parent) {
+        fail Stopped { reason: "$parent is a symlink; refuse to install skill through a symlinked parent directory" }
+    }
+    std.sys.Fs.make_dir_all(parent)?
+
+    let nonce = random_hex_nonce()
+    let stage = std.path.join(parent, ".gdblood-skill-stage-$nonce")
+    let backup = std.path.join(parent, ".gdblood-skill-old-$nonce")
+    let _ = (try std.sys.Fs.remove_tree(stage)).is_ok()
+    let _ = (try std.sys.Fs.remove_tree(backup)).is_ok()
+
+    errdefer { let _ = (try std.sys.Fs.remove_tree(stage)).is_ok() }
+    let files = copy_skill_dir(source, stage, "")?
+    files.sort()
+
+    let had_target = exists(target)
+    if had_target {
+        std.sys.Fs.rename(target, backup) catch {
+            std.sys.IoError { kind, path } => {
+                let _ = (try std.sys.Fs.remove_tree(stage)).is_ok()
+                fail stop_on_io(std.sys.IoError { kind, path })
+            }
+        }
+    }
+    let swapped = try std.sys.Fs.rename(stage, target)
+    if swapped is .Err(std.sys.IoError { kind, path }) {
+        if had_target {
+            let _ = (try std.sys.Fs.rename(backup, target)).is_ok()
+        }
+        let _ = (try std.sys.Fs.remove_tree(stage)).is_ok()
+        fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    if had_target {
+        let _ = (try std.sys.Fs.remove_tree(backup)).is_ok()
+    }
+    files
+}
+
+priv fn copy_skill_dir(from_dir: str, to_dir: str, prefix: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to_dir)?
+    let out: Vec<str> = []
+    for entry in list_folder(from_dir)? {
+        if entry.name.starts_with(".") { continue }
+        let src = std.path.join(from_dir, entry.name)
+        let dst = std.path.join(to_dir, entry.name)
+        let rel = if prefix == "" { entry.name.clone() } else { "$prefix/${entry.name}" }
+        match entry.kind {
+            .Dir => {
+                for sub in copy_skill_dir(src, dst, rel)? { out.push(sub.clone()) }
+            }
+            .File => {
+                let bytes = std.sys.Fs.read(src)?
+                std.sys.Fs.write_atomic(dst, bytes.view_of())?
+                out.push(rel)
+            }
+            .Symlink => fail Stopped { reason: "refusing to copy symlink `$src` inside skill bundle" }
+            _ => {}
+        }
+    }
+    out
+}
+
+priv fn collect_relative_files(dir: str, prefix: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let out: Vec<str> = []
+    for entry in list_folder(dir)? {
+        if entry.name.starts_with(".") { continue }
+        let path = std.path.join(dir, entry.name)
+        let rel = if prefix == "" { entry.name.clone() } else { "$prefix/${entry.name}" }
+        match entry.kind {
+            .Dir => {
+                for sub in collect_relative_files(path, rel)? { out.push(sub.clone()) }
+            }
+            .File => out.push(rel)
+            _ => {}
+        }
+    }
+    out.sort()
+    out
+}
+
+pub fn random_hex_nonce() -> str needs { std.sys.Process, std.sys.Random } {
+    let pid = std.sys.Process.pid()
+    let rand_bytes: Vec<u8> = (try std.sys.Random.bytes(6)).ok() ?? []
+    let suffix = if rand_bytes.is_empty() { "0" } else { std.enc.hex_str(rand_bytes.view_of()) }
+    "$pid-$suffix"
+}
