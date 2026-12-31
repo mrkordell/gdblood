@@ -3,6 +3,22 @@ namespace gdblood_cli
 /// Ends the command with a message for the author.
 pub struct Stopped { pub reason: str }
 
+/// One `Link { ... }` entry inside a `package.blood` `ffi: Ffi { ... }` block,
+/// from either legacy `common`/`linux`/`macos`/`windows` fields or Blood 0.0.29 `links: [Link { ... }]`.
+@derive(Eq)
+pub struct FfiLink {
+    /// Target selector: `"common"`, `"linux"`, `"macos"`, `"windows"` for legacy fields,
+    /// or the `target:` value of a `Link` in `Ffi.links` (`""` when omitted).
+    pub target: str = ""
+    pub c_sources: Vec<str> = []
+    pub include_dirs: Vec<str> = []
+    pub c_flags: Vec<str> = []
+    pub libs: Vec<str> = []
+    pub lib_dirs: Vec<str> = []
+    pub link_flags: Vec<str> = []
+    pub frameworks: Vec<str> = []
+}
+
 pub struct Package {
     pub name: str
     /// From the workspace's folder.
@@ -10,10 +26,18 @@ pub struct Package {
     pub dependencies: Vec<str> = []
     /// Those of them that have `allow_ffi: true`.
     pub allowed_c: Vec<str> = []
+    /// Packages listed in `test_deps`.
+    pub test_dependencies: Vec<str> = []
+    /// Those of `test_deps` that have `allow_ffi: true`.
+    pub test_allowed_c: Vec<str> = []
     /// The C symbols it may export, such as `gdblood_*`.
     pub symbols: Vec<str> = []
     /// Whether it has a field `ffi`, with symbols or without.
     pub has_ffi: bool = false
+    /// Whether `ffi` uses Blood 0.0.29's `links: [Link { ... }]` list.
+    pub has_ffi_links: bool = false
+    /// Parsed `Link` entries from legacy `common`/`linux`/`macos`/`windows` and/or `Ffi.links`.
+    pub ffi_links: Vec<FfiLink> = []
 }
 
 /// An extension and the Godot project that loads it.
@@ -161,30 +185,246 @@ priv fn read_package(root: str, folder: str) -> Package needs { std.sys.Fs } fai
 }
 
 /// What a `package.blood` says. The name is empty if it has none.
+/// Understands top-level `Package { ... }` fields (`name`, `deps`, `test_deps`, `ffi`) and both
+/// legacy `Ffi { common/linux/macos/windows: Link { ... } }` and Blood 0.0.29 `Ffi { links: [Link { target: ..., ... }] }`.
 pub fn package_in(manifest: SourceFile, folder: str) -> Package {
     let package = Package { name: "", folder: folder.clone() }
-    let i: u64 = 0
-    while i < manifest.tokens.len() {
-        if manifest.token_is(i, "deps") && manifest.token_is(i + 1, ":") {
-            let end = after_brackets(manifest, i + 2)
-            for at in i + 2..end {
-                if manifest.token_is(at, "name") && manifest.kind_at(at + 2) is .Some(.Text) {
-                    let name = unquoted(manifest.token_text(at + 2))
-                    if says_c(manifest, at) == .Some(true) { package.allowed_c.push(name.clone()) }
-                    package.dependencies.push(name)
-                }
+    let body_open: Option<u64> = .None
+    let start: u64 = 0
+    while start + 1 < manifest.tokens.len() {
+        if manifest.token_is(start, "Package") && manifest.token_is(start + 1, "{") {
+            body_open = .Some(start + 1)
+            break
+        }
+        start += 1
+    }
+    let open = body_open ?? return package
+    let end = after_brackets(manifest, open)
+    let i = open + 1
+    while i < end {
+        if manifest.token_is(i, "name") && manifest.token_is(i + 1, ":") {
+            if manifest.kind_at(i + 2) is .Some(.Text) {
+                package.name = unquoted(manifest.token_text(i + 2))
+                i += 3
+                continue
             }
-            i = end
+            i += 2
             continue
         }
-        if manifest.token_is(i, "ffi") && manifest.token_is(i + 1, ":") { package.has_ffi = true }
-        if manifest.token_is(i, "symbols") && manifest.token_is(i + 1, ":") { package.symbols = texts_in_brackets(manifest, i + 2) }
-        if package.name == "" && manifest.token_is(i, "name") && manifest.kind_at(i + 2) is .Some(.Text) {
-            package.name = unquoted(manifest.token_text(i + 2))
+        if manifest.token_is(i, "deps") && manifest.token_is(i + 1, ":") {
+            if manifest.token_is(i + 2, "[") {
+                parse_deps_list(manifest, i + 2, mut package.dependencies, mut package.allowed_c)
+                i = after_brackets(manifest, i + 2)
+                continue
+            }
+            i += 2
+            continue
+        }
+        if manifest.token_is(i, "test_deps") && manifest.token_is(i + 1, ":") {
+            if manifest.token_is(i + 2, "[") {
+                parse_deps_list(manifest, i + 2, mut package.test_dependencies, mut package.test_allowed_c)
+                i = after_brackets(manifest, i + 2)
+                continue
+            }
+            i += 2
+            continue
+        }
+        if manifest.token_is(i, "ffi") && manifest.token_is(i + 1, ":") {
+            package.has_ffi = true
+            let brace = find_struct_brace(manifest, i + 2, end)
+            if brace is .Some(ffi_open) {
+                parse_ffi_block(manifest, ffi_open, mut package)
+                i = after_brackets(manifest, ffi_open)
+                continue
+            }
+            i += 2
+            continue
+        }
+        if manifest.token_is(i, "{") || manifest.token_is(i, "[") || manifest.token_is(i, "(") {
+            i = after_brackets(manifest, i)
+            continue
         }
         i += 1
     }
     package
+}
+
+/// Finds the opening `{` of a struct value starting at `from` (e.g. `Ffi {`, `pkg.Ffi {`, or `{`),
+/// stopping before `,`, `}`, or another field name followed by `:`.
+priv fn find_struct_brace(manifest: SourceFile, from: u64, limit: u64) -> Option<u64> {
+    let at = from
+    while at < limit {
+        if manifest.token_is(at, "{") { return .Some(at) }
+        if manifest.token_is(at, ",") || manifest.token_is(at, "}") || manifest.token_is(at, "]") || manifest.token_is(at, "[") { return .None }
+        if manifest.kind_at(at) is .Some(.Name) && manifest.token_is(at + 1, ":") { return .None }
+        at += 1
+    }
+    .None
+}
+
+/// Reads `Dep { name: "...", allow_ffi: ... }` entries inside a `[ ... ]` dependency list.
+priv fn parse_deps_list(manifest: SourceFile, open: u64, mut names: Vec<str>, mut allowed_c: Vec<str>) {
+    let end = after_brackets(manifest, open)
+    let at = open + 1
+    while at < end {
+        if manifest.token_is(at, "{") {
+            let dep_end = after_brackets(manifest, at)
+            let dep_name = ""
+            let allow_ffi = false
+            let k = at + 1
+            while k < dep_end {
+                if manifest.token_is(k, "name") && manifest.token_is(k + 1, ":") && manifest.kind_at(k + 2) is .Some(.Text) {
+                    dep_name = unquoted(manifest.token_text(k + 2))
+                    k += 3
+                    continue
+                }
+                if manifest.token_is(k, "allow_ffi") && manifest.token_is(k + 1, ":") {
+                    allow_ffi = manifest.token_is(k + 2, "true")
+                    k += 3
+                    continue
+                }
+                if manifest.token_is(k, "{") || manifest.token_is(k, "[") || manifest.token_is(k, "(") {
+                    k = after_brackets(manifest, k)
+                    continue
+                }
+                k += 1
+            }
+            if dep_name != "" {
+                if allow_ffi { allowed_c.push(dep_name.clone()) }
+                names.push(dep_name)
+            }
+            at = dep_end
+            continue
+        }
+        if manifest.token_is(at, "[") || manifest.token_is(at, "(") {
+            at = after_brackets(manifest, at)
+            continue
+        }
+        at += 1
+    }
+}
+
+/// Parses an `Ffi { ... }` block supporting `symbols`, legacy `common`/`linux`/`macos`/`windows`,
+/// and Blood 0.0.29 `links: [Link { target: ..., ... }]`.
+priv fn parse_ffi_block(manifest: SourceFile, open: u64, mut package: Package) {
+    let end = after_brackets(manifest, open)
+    let at = open + 1
+    while at < end {
+        if manifest.token_is(at, "symbols") && manifest.token_is(at + 1, ":") {
+            if manifest.token_is(at + 2, "[") {
+                package.symbols = texts_in_brackets(manifest, at + 2)
+                at = after_brackets(manifest, at + 2)
+                continue
+            }
+            at += 2
+            continue
+        }
+        if manifest.token_is(at, "links") && manifest.token_is(at + 1, ":") {
+            package.has_ffi_links = true
+            if manifest.token_is(at + 2, "[") {
+                let list_end = after_brackets(manifest, at + 2)
+                let k = at + 3
+                while k < list_end {
+                    if manifest.token_is(k, "{") {
+                        package.ffi_links.push(parse_ffi_link(manifest, k, ""))
+                        k = after_brackets(manifest, k)
+                        continue
+                    }
+                    if manifest.token_is(k, "[") || manifest.token_is(k, "(") {
+                        k = after_brackets(manifest, k)
+                        continue
+                    }
+                    k += 1
+                }
+                at = list_end
+                continue
+            }
+            at += 2
+            continue
+        }
+        if manifest.token_is(at + 1, ":") {
+            let field = manifest.token_text(at)
+            if field == "common" || field == "linux" || field == "macos" || field == "windows" {
+                if find_struct_brace(manifest, at + 2, end) is .Some(link_open) {
+                    package.ffi_links.push(parse_ffi_link(manifest, link_open, field))
+                    at = after_brackets(manifest, link_open)
+                    continue
+                }
+                at += 2
+                continue
+            }
+        }
+        if manifest.token_is(at, "{") || manifest.token_is(at, "[") || manifest.token_is(at, "(") {
+            at = after_brackets(manifest, at)
+            continue
+        }
+        at += 1
+    }
+}
+
+/// Parses one `Link { ... }` entry inside an `Ffi` block.
+priv fn parse_ffi_link(manifest: SourceFile, open: u64, default_target: str) -> FfiLink {
+    let link = FfiLink { target: default_target.clone() }
+    let end = after_brackets(manifest, open)
+    let at = open + 1
+    while at < end {
+        if manifest.token_is(at, "target") && manifest.token_is(at + 1, ":") {
+            if manifest.kind_at(at + 2) is .Some(.Text) {
+                link.target = unquoted(manifest.token_text(at + 2))
+                at += 3
+                continue
+            }
+            let (raw, next) = read_value_until_separator(manifest, at + 2, end)
+            link.target = raw
+            at = next
+            continue
+        }
+        if manifest.token_is(at + 1, ":") && manifest.token_is(at + 2, "[") {
+            let field = manifest.token_text(at)
+            let list = texts_in_brackets(manifest, at + 2)
+            match field {
+                "c_sources" => { link.c_sources = list }
+                "include_dirs" => { link.include_dirs = list }
+                "c_flags" => { link.c_flags = list }
+                "libs" => { link.libs = list }
+                "lib_dirs" => { link.lib_dirs = list }
+                "link_flags" => { link.link_flags = list }
+                "frameworks" => { link.frameworks = list }
+                _ => {}
+            }
+            at = after_brackets(manifest, at + 2)
+            continue
+        }
+        if manifest.token_is(at, "{") || manifest.token_is(at, "[") || manifest.token_is(at, "(") {
+            at = after_brackets(manifest, at)
+            continue
+        }
+        at += 1
+    }
+    link
+}
+
+/// Reads a non-string field value (such as `.Linux` or `Target.Linux`) up to `,`, `}`, or the next line.
+priv fn read_value_until_separator(manifest: SourceFile, from: u64, limit: u64) -> (str, u64) {
+    if from >= limit || manifest.token_is(from, "}") || manifest.token_is(from, ",") { return ("", from) }
+    let line = manifest.tokens[from].line
+    let start = manifest.tokens[from].start
+    let stop = manifest.tokens[from].end
+    let at = from
+    while at < limit {
+        if manifest.token_is(at, ",") || manifest.token_is(at, "}") { break }
+        if at > from && manifest.tokens[at].line != line { break }
+        if at > from && manifest.kind_at(at) is .Some(.Name) && manifest.token_is(at + 1, ":") { break }
+        if manifest.token_is(at, "{") || manifest.token_is(at, "[") || manifest.token_is(at, "(") {
+            let after = after_brackets(manifest, at)
+            if after > 0 { stop = manifest.tokens[after - 1].end }
+            at = after
+            continue
+        }
+        stop = manifest.tokens[at].end
+        at += 1
+    }
+    (manifest.text[start..stop].trim().clone(), at)
 }
 
 /// What the `Dep` with this `name` says about `allow_ffi`, before the name or after it.
@@ -318,6 +558,9 @@ pub fn GameWorkspace.check_symbols(workspace: GameWorkspace) fails { Stopped } {
         let path = "${package.folder}/package.blood"
         if !package.symbols.is_empty() {
             fail Stopped { reason: "$path has to allow the symbols Godot looks for. Add \"gdblood_*\" to its `symbols`." }
+        }
+        if package.has_ffi {
+            fail Stopped { reason: "$path has to allow the symbols Godot looks for. Add `symbols: [\"gdblood_*\"]` inside its `ffi: Ffi { ... }` block." }
         }
         fail Stopped {
             reason: "$path has to allow the symbols Godot looks for. Add these lines before its last `}`:\n\n    ffi: Ffi {\n        symbols: [\"gdblood_*\"]\n    }\n"

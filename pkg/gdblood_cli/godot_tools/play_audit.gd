@@ -73,8 +73,113 @@ var play: SceneTree
 
 
 # ---------------------------------------------------------------------------
-# 1. `gdblood play ui-audit [--json]`
+# 1. `gdblood play ui-audit [--json]` & unified `gdblood play audit`
 # ---------------------------------------------------------------------------
+
+func audit(rest: String) -> void:
+	var run_ui := false
+	var run_scene := false
+	var run_errors := false
+	var max_nodes := DEFAULT_MAX_NODES
+	var fail_on := ""
+	var node_parts: PackedStringArray = []
+	var tokens := _split_audit_tokens(rest)
+	var i := 0
+	while i < tokens.size():
+		var tok := tokens[i]
+		if tok == "--ui":
+			run_ui = true
+			i += 1
+		elif tok == "--scene":
+			run_scene = true
+			i += 1
+		elif tok == "--errors":
+			run_errors = true
+			i += 1
+		elif tok == "--max-nodes":
+			if i + 1 >= tokens.size() or not tokens[i + 1].is_valid_int() or int(tokens[i + 1]) < 1:
+				play.reply.error = "`audit --max-nodes` needs a positive integer"
+				return
+			max_nodes = int(tokens[i + 1])
+			i += 2
+		elif tok == "--fail-on":
+			if i + 1 >= tokens.size() or not (tokens[i + 1] in ["error", "warning"]):
+				play.reply.error = "`audit --fail-on` expects `error` or `warning`"
+				return
+			fail_on = tokens[i + 1]
+			i += 2
+		elif tok.begins_with("--"):
+			play.reply.error = "`audit` has no option `%s`" % tok
+			return
+		else:
+			node_parts.append(tok)
+			i += 1
+
+	if not run_ui and not run_scene and not run_errors:
+		run_ui = true
+		run_scene = true
+		run_errors = true
+
+	var top: Node = play.root
+	if not node_parts.is_empty():
+		var target_path := " ".join(node_parts)
+		top = play.find(target_path)
+		if top == null:
+			return
+
+	var sections: Array[String] = []
+	var combined_findings: Array[Dictionary] = []
+	var visible_modals: Array[Dictionary] = []
+	var result := {}
+	var scope_parts: PackedStringArray = []
+
+	if run_ui:
+		sections.append("ui")
+		var ui_res := _collect_ui_audit(top)
+		result["ui"] = ui_res
+		visible_modals = ui_res["visible_modals"]
+		for f in ui_res["findings"]:
+			var tagged: Dictionary = f.duplicate()
+			tagged["section"] = "ui"
+			combined_findings.append(tagged)
+		scope_parts.append("%d controls" % int(ui_res["checked_controls"]))
+
+	if run_scene:
+		sections.append("scene")
+		var scene_res := _collect_scene_audit(top, max_nodes)
+		result["scene"] = scene_res
+		for f in scene_res["findings"]:
+			var tagged: Dictionary = f.duplicate()
+			tagged["section"] = "scene"
+			combined_findings.append(tagged)
+		scope_parts.append("%d nodes" % int(scene_res["node_count"]))
+
+	if run_errors:
+		sections.append("errors")
+		var err_res := _collect_error_audit()
+		result["errors"] = err_res
+		for f in err_res["findings"]:
+			combined_findings.append(f)
+		scope_parts.append("%d recent error%s" % [int(err_res["count"]), "" if int(err_res["count"]) == 1 else "s"])
+
+	if not visible_modals.is_empty():
+		scope_parts.append("%d visible modal%s" % [visible_modals.size(), "" if visible_modals.size() == 1 else "s"])
+
+	var summary := _summarize_findings(combined_findings)
+	result["ok"] = combined_findings.is_empty()
+	result["sections"] = sections
+	result["counts"] = summary
+	result["findings"] = combined_findings
+	result["visible_modals"] = visible_modals
+
+	var formatted := _format_audit_text("audit", summary, combined_findings, ", ".join(scope_parts))
+	play.reply.value = result
+	play.reply.text = formatted
+	if fail_on == "error" and int(summary["errors"]) > 0:
+		play.reply.error = "audit failed (--fail-on error): " + formatted
+	elif fail_on == "warning" and int(summary["total"]) > 0:
+		play.reply.error = "audit failed (--fail-on warning): " + formatted
+
 
 func ui_audit(rest: String) -> void:
 	var top: Node = play.root
@@ -83,35 +188,47 @@ func ui_audit(rest: String) -> void:
 		top = play.find(trimmed)
 		if top == null:
 			return
-	var controls: Array[Control] = []
-	var queue: Array[Node] = [top]
-	while not queue.is_empty():
-		var node: Node = queue.pop_back()
-		if node is Control and node.is_visible_in_tree():
-			controls.append(node)
-		var children := node.get_children()
-		for i in range(children.size() - 1, -1, -1):
-			queue.append(children[i])
+	var result := _collect_ui_audit(top)
+	var scope := "checked %d visible controls" % int(result["checked_controls"])
+	var modals: Array = result["visible_modals"]
+	if not modals.is_empty():
+		scope += ", %d visible modal%s" % [modals.size(), "" if modals.size() == 1 else "s"]
+	play.reply.value = result
+	play.reply.text = _format_audit_text("ui-audit", result["counts"], result["findings"], scope)
+
+
+func _collect_ui_audit(top: Node) -> Dictionary:
+	var entries: Array[Dictionary] = []
+	var visible_modals: Array[Dictionary] = []
+	var seen_modals := {}
+	_walk_ui_tree(top, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
 
 	var findings: Array[Dictionary] = []
 	var interactive: Array[Dictionary] = []
 	var interactive_total := 0
 	var checked := 0
 
-	for ctrl in controls:
+	for entry in entries:
 		play.watch.beat += 1
+		var ctrl: Control = entry["node"]
 		if ctrl is ScrollBar:
 			continue
 		checked += 1
 		var path: String = play.short_path(ctrl)
 		var vp: Viewport = ctrl.get_viewport()
 		var vp_rect: Rect2 = vp.get_visible_rect() if vp != null else play.root.get_visible_rect()
-		var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
+		var rect: Rect2 = entry["rect"]
+		var vis_rect: Rect2 = entry["vis_rect"]
+		var has_clip: bool = entry["has_clip"]
+		var clip_rect: Rect2 = entry["clip_rect"]
+		var is_clipped_out: bool = entry["is_clipped_out"]
+		var own_alpha: float = entry["own_alpha"]
 		var in_scroll := _has_scroll_ancestor(ctrl)
 
-		# 1a. Zero-size visible controls.
+		# 1a. Zero-size visible controls (ignore when clipped outside ancestor clip rect or own-faded).
 		if ctrl.size.x <= 0.0 or ctrl.size.y <= 0.0:
-			if _should_flag_zero_size(ctrl):
+			var point_clipped := has_clip and (clip_rect.size.x <= 0.0 or clip_rect.size.y <= 0.0 or not clip_rect.has_point(rect.position))
+			if not point_clipped and own_alpha > 0.01 and _should_flag_zero_size(ctrl):
 				findings.append({
 					"kind": "zero_size",
 					"severity": "error",
@@ -120,17 +237,17 @@ func ui_audit(rest: String) -> void:
 					"size": [snappedf(ctrl.size.x, 0.1), snappedf(ctrl.size.y, 0.1)],
 					"message": "%s (%s) is visible with zero size (%.0fx%.0f)" % [path, ctrl.get_class(), ctrl.size.x, ctrl.size.y],
 				})
-		else:
-			# 1b. Outside viewport bounds (skip items scrolled inside a ScrollContainer).
+		elif not is_clipped_out:
+			# 1b. Outside viewport bounds (skip items scrolled inside a ScrollContainer; use clipped visible rect).
 			if not in_scroll and not _is_hidden_window_child(ctrl):
-				var outside := _viewport_overflow(rect, vp_rect)
+				var outside := _viewport_overflow(vis_rect, vp_rect)
 				if not outside.is_empty():
 					findings.append({
 						"kind": "outside_viewport",
 						"severity": "error" if outside["completely"] else "warning",
 						"node": path,
 						"class": ctrl.get_class(),
-						"rect": _rect_arr(rect),
+						"rect": _rect_arr(vis_rect),
 						"viewport": _rect_arr(vp_rect),
 						"completely": outside["completely"],
 						"edges": outside["edges"],
@@ -138,9 +255,23 @@ func ui_audit(rest: String) -> void:
 					})
 
 			# 1c. Text clipped or overflowing Label / Button / RichTextLabel rect.
-			var clip := _check_text_clipped(ctrl, path)
-			if not clip.is_empty():
-				findings.append(clip)
+			if own_alpha > 0.01:
+				var clip := _check_text_clipped(ctrl, path)
+				if not clip.is_empty():
+					findings.append(clip)
+
+			# 1d. Visible TextureRect with null texture and size > 4x4 inside current clip rect.
+			if own_alpha > 0.01 and ctrl is TextureRect and (ctrl as TextureRect).texture == null:
+				if ctrl.size.x > 4.0 and ctrl.size.y > 4.0 and vis_rect.size.x > 4.0 and vis_rect.size.y > 4.0:
+					findings.append({
+						"kind": "empty_textures",
+						"severity": "warning",
+						"node": path,
+						"class": ctrl.get_class(),
+						"size": [snappedf(ctrl.size.x, 0.1), snappedf(ctrl.size.y, 0.1)],
+						"rect": _rect_arr(vis_rect),
+						"message": "%s (%s) is visible (%.0fx%.0f) with texture == null" % [path, ctrl.get_class(), ctrl.size.x, ctrl.size.y],
+					})
 
 			# Collect clickable interactive controls for pairwise overlap detection (capped to bound O(N^2)).
 			if _is_clickable_control(ctrl) and not in_scroll and not _is_hidden_window_child(ctrl):
@@ -149,16 +280,16 @@ func ui_audit(rest: String) -> void:
 					interactive.append({
 						"node": ctrl,
 						"path": path,
-						"rect": rect,
+						"rect": vis_rect,
 						"viewport_id": vp.get_instance_id() if vp != null else 0,
 						"canvas_layer_id": _canvas_layer_id(ctrl),
 					})
 
-		# 1d. Broken or invalid focus neighbors.
-		if ctrl.focus_mode != Control.FOCUS_NONE:
+		# 1e. Broken or invalid focus neighbors (skip clipped-out scrolled items).
+		if not is_clipped_out and ctrl.focus_mode != Control.FOCUS_NONE:
 			_check_focus_neighbors(ctrl, path, findings)
 
-	# 1e. Overlapping clickable BaseButtons / LineEdits.
+	# 1f. Overlapping clickable BaseButtons / LineEdits.
 	for i in range(interactive.size()):
 		play.watch.beat += 1
 		var a: Dictionary = interactive[i]
@@ -192,17 +323,121 @@ func ui_audit(rest: String) -> void:
 
 	var summary := _summarize_findings(findings)
 	var vp_size := play.root.get_visible_rect().size
-	var result := {
+	return {
 		"ok": findings.is_empty(),
 		"checked_controls": checked,
 		"interactive_checked": interactive.size(),
 		"interactive_capped": interactive_total > MAX_INTERACTIVE_CONTROLS,
 		"viewport": [int(vp_size.x), int(vp_size.y)],
+		"visible_modals": visible_modals,
 		"counts": summary,
 		"findings": findings,
 	}
-	play.reply.value = result
-	play.reply.text = _format_audit_text("ui-audit", summary, findings, "checked %d visible controls" % checked)
+
+
+func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: float, entries: Array[Dictionary], visible_modals: Array[Dictionary], seen_modals: Dictionary) -> void:
+	if node == null or node.name == "_GdBloodPlayOverlay":
+		return
+	if node is Window and node != play.root:
+		var win := node as Window
+		if not win.visible:
+			return
+		if win.theme_type_variation != "TooltipPanel" and not seen_modals.has(win.get_instance_id()):
+			seen_modals[win.get_instance_id()] = true
+			visible_modals.append({
+				"node": play.short_path(win),
+				"class": win.get_class(),
+				"exclusive": bool(win.exclusive),
+				"is_popup": win is Popup,
+				"rect": _rect_arr(Rect2(Vector2(win.position), Vector2(win.size))),
+			})
+		for child in win.get_children():
+			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+		return
+	if node is CanvasLayer:
+		if not (node as CanvasLayer).visible:
+			return
+		for child in node.get_children():
+			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+		return
+	if node is SubViewport:
+		for child in node.get_children():
+			_walk_ui_tree(child, false, Rect2(), 1.0, entries, visible_modals, seen_modals)
+		return
+	if node is CanvasItem:
+		var ci := node as CanvasItem
+		if not ci.visible:
+			return
+		var child_alpha: float = ci.modulate.a if ci.top_level else eff_alpha * ci.modulate.a
+		if child_alpha <= 0.01:
+			return
+		var own_alpha: float = child_alpha * ci.self_modulate.a
+		var cur_has_clip := false if ci.top_level else has_clip
+		var cur_clip := Rect2() if ci.top_level else clip_rect
+		var next_has_clip := cur_has_clip
+		var next_clip := cur_clip
+		if node is Control:
+			var ctrl := node as Control
+			var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
+			var vis_rect := rect
+			var is_clipped_out := false
+			if cur_has_clip:
+				if cur_clip.size.x <= 0.0 or cur_clip.size.y <= 0.0 or not cur_clip.intersects(rect):
+					vis_rect = Rect2()
+					is_clipped_out = true
+				else:
+					vis_rect = cur_clip.intersection(rect)
+					if vis_rect.size.x <= 1.0 or vis_rect.size.y <= 1.0:
+						is_clipped_out = true
+			entries.append({
+				"node": ctrl,
+				"rect": rect,
+				"vis_rect": vis_rect,
+				"has_clip": cur_has_clip,
+				"clip_rect": cur_clip,
+				"is_clipped_out": is_clipped_out,
+				"own_alpha": own_alpha,
+			})
+			if ctrl.clip_contents or ctrl is ScrollContainer:
+				next_has_clip = true
+				if cur_has_clip:
+					next_clip = cur_clip.intersection(rect) if (cur_clip.size.x > 0.0 and cur_clip.size.y > 0.0 and cur_clip.intersects(rect)) else Rect2()
+				else:
+					next_clip = rect
+		for child in node.get_children():
+			_walk_ui_tree(child, next_has_clip, next_clip, child_alpha, entries, visible_modals, seen_modals)
+		return
+	for child in node.get_children():
+		_walk_ui_tree(child, has_clip, clip_rect, eff_alpha, entries, visible_modals, seen_modals)
+
+
+func _collect_error_audit() -> Dictionary:
+	var findings: Array[Dictionary] = []
+	var snapshot: Array[Dictionary] = []
+	play.lock.lock()
+	for e in play.recent_errors:
+		snapshot.append(e.duplicate())
+	play.lock.unlock()
+	for e in snapshot:
+		var kind_str := str(e.get("kind", "error"))
+		var is_err := kind_str in ["error", "script"]
+		findings.append({
+			"section": "errors",
+			"kind": "runtime_error" if is_err else "runtime_warning",
+			"severity": "error" if is_err else "warning",
+			"file": str(e.get("file", "")),
+			"line": int(e.get("line", 0)),
+			"frame": int(e.get("frame", 0)),
+			"count": int(e.get("count", 1)),
+			"message": str(e.get("message", "")),
+		})
+	var summary := _summarize_findings(findings)
+	return {
+		"ok": findings.is_empty(),
+		"count": findings.size(),
+		"counts": summary,
+		"findings": findings,
+	}
 
 
 func _should_flag_zero_size(ctrl: Control) -> bool:
@@ -448,7 +683,17 @@ func scene_audit(rest: String) -> void:
 		top = play.find(target_path)
 		if top == null:
 			return
+	var result := _collect_scene_audit(top, max_nodes)
+	play.reply.value = result
+	play.reply.text = _format_audit_text(
+		"scene-audit",
+		result["counts"],
+		result["findings"],
+		"checked %d nodes (%d Node3D, %d Node2D)" % [int(result["node_count"]), int(result["node3d_count"]), int(result["node2d_count"])],
+	)
 
+
+func _collect_scene_audit(top: Node, max_nodes: int) -> Dictionary:
 	var findings: Array[Dictionary] = []
 	var meshes: Array[Dictionary] = []
 	var total_nodes := 0
@@ -552,7 +797,7 @@ func scene_audit(rest: String) -> void:
 		})
 
 	var summary := _summarize_findings(findings)
-	var result := {
+	return {
 		"ok": findings.is_empty(),
 		"node_count": total_nodes,
 		"node3d_count": count_3d,
@@ -563,8 +808,6 @@ func scene_audit(rest: String) -> void:
 		"counts": summary,
 		"findings": findings,
 	}
-	play.reply.value = result
-	play.reply.text = _format_audit_text("scene-audit", summary, findings, "checked %d nodes (%d Node3D, %d Node2D)" % [total_nodes, count_3d, count_2d])
 
 
 func _is_bad_float(v: float) -> bool:
@@ -1167,6 +1410,216 @@ static func format_diff_text(res: Dictionary) -> String:
 		var bb: Dictionary = res["bbox"]
 		bbox_note = ", bbox (%d,%d %dx%d)" % [int(bb["x"]), int(bb["y"]), int(bb["width"]), int(bb["height"])]
 	return "%d of %d pixels changed (%.2f%%)%s%s%s" % [changed, total, pct, size_note, bbox_note, out_note]
+
+
+# ---------------------------------------------------------------------------
+# 5. `gdblood play zoom` (crop + `--from-diff`, pure Godot Image API)
+# ---------------------------------------------------------------------------
+
+func zoom(ask: Dictionary) -> void:
+	var mode := str(ask.get("mode", "crop"))
+	var out_path := str(ask.get("out", ""))
+	var scale := int(ask.get("scale", 3))
+	var res := {}
+	if mode == "from_diff":
+		var path_a := str(ask.get("a", ""))
+		var path_b := str(ask.get("b", ""))
+		var pad := int(ask.get("pad", 16))
+		var threshold := int(ask.get("threshold", 0))
+		res = zoom_from_diff(path_a, path_b, pad, scale, threshold, out_path, play.watch)
+	else:
+		var in_path := str(ask.get("in", ""))
+		var x := int(ask.get("x", 0))
+		var y := int(ask.get("y", 0))
+		var w := int(ask.get("w", 0))
+		var h := int(ask.get("h", 0))
+		res = zoom_image(in_path, x, y, w, h, scale, out_path)
+	if res.has("error"):
+		play.reply.error = str(res["error"])
+		return
+	play.reply.value = res
+	play.reply.text = format_zoom_text(res)
+
+
+static func zoom_image(in_path: String, x: int, y: int, w: int, h: int, scale: int, out_path: String) -> Dictionary:
+	if in_path.is_empty():
+		return {"error": "`zoom` needs an input PNG path"}
+	if out_path.is_empty():
+		return {"error": "`zoom` needs `--out OUT.png`"}
+	if w < 1 or h < 1:
+		return {"error": "`zoom` crop width and height must be positive"}
+	if scale < 1 or scale > 8:
+		return {"error": "`zoom --scale` must be between 1 and 8"}
+	if not FileAccess.file_exists(in_path):
+		return {"error": "cannot read %s: file not found" % in_path}
+	var img := Image.load_from_file(in_path)
+	if img == null or img.is_empty():
+		return {"error": "cannot decode PNG %s" % in_path}
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var src_w := img.get_width()
+	var src_h := img.get_height()
+	var x0 := clampi(x, 0, maxi(0, src_w - 1))
+	var y0 := clampi(y, 0, maxi(0, src_h - 1))
+	var x1 := clampi(x + w, x0 + 1, src_w)
+	var y1 := clampi(y + h, y0 + 1, src_h)
+	var cw := x1 - x0
+	var ch := y1 - y0
+	var clamped := x0 != x or y0 != y or cw != w or ch != h
+	var cropped := img.get_region(Rect2i(x0, y0, cw, ch))
+	var out_w := cw * scale
+	var out_h := ch * scale
+	if scale > 1:
+		cropped.resize(out_w, out_h, Image.INTERPOLATE_NEAREST)
+	var err := cropped.save_png(out_path)
+	if err != OK:
+		return {"error": "cannot write %s: %s" % [out_path, error_string(err)]}
+	return {
+		"mode": "crop",
+		"in": in_path,
+		"out": out_path,
+		"source_size": [src_w, src_h],
+		"requested": {"x": x, "y": y, "width": w, "height": h},
+		"crop": {"x": x0, "y": y0, "width": cw, "height": ch},
+		"clamped": clamped,
+		"scale": scale,
+		"width": out_w,
+		"height": out_h,
+	}
+
+
+static func zoom_from_diff(path_a: String, path_b: String, pad: int, scale: int, threshold: int, out_path: String, watch: RefCounted = null) -> Dictionary:
+	if path_a.is_empty() or path_b.is_empty():
+		return {"error": "`zoom --from-diff` needs two PNG paths: A.png B.png"}
+	if out_path.is_empty():
+		return {"error": "`zoom --from-diff` needs `--out OUT.png`"}
+	if pad < 0:
+		return {"error": "`zoom --pad` must be 0 or greater"}
+	if scale < 1 or scale > 8:
+		return {"error": "`zoom --scale` must be between 1 and 8"}
+	var diff := diff_images(path_a, path_b, "", threshold, watch)
+	if diff.has("error"):
+		return diff
+	if bool(diff["same"]):
+		return {
+			"mode": "from_diff",
+			"same": true,
+			"a": path_a,
+			"b": path_b,
+			"size_a": diff["size_a"],
+			"size_b": diff["size_b"],
+			"changed_pixels": 0,
+			"changed_percent": 0.0,
+			"bbox": null,
+			"pad": pad,
+			"scale": scale,
+			"written": false,
+		}
+	var img_a := Image.load_from_file(path_a)
+	var img_b := Image.load_from_file(path_b)
+	if img_a == null or img_a.is_empty():
+		return {"error": "cannot decode PNG %s" % path_a}
+	if img_b == null or img_b.is_empty():
+		return {"error": "cannot decode PNG %s" % path_b}
+	if img_a.get_format() != Image.FORMAT_RGBA8:
+		img_a.convert(Image.FORMAT_RGBA8)
+	if img_b.get_format() != Image.FORMAT_RGBA8:
+		img_b.convert(Image.FORMAT_RGBA8)
+	var max_w := maxi(img_a.get_width(), img_b.get_width())
+	var max_h := maxi(img_a.get_height(), img_b.get_height())
+	var bb: Dictionary = diff["bbox"]
+	var x0 := clampi(int(bb["x"]) - pad, 0, maxi(0, max_w - 1))
+	var y0 := clampi(int(bb["y"]) - pad, 0, maxi(0, max_h - 1))
+	var x1 := clampi(int(bb["x"]) + int(bb["width"]) + pad, x0 + 1, max_w)
+	var y1 := clampi(int(bb["y"]) + int(bb["height"]) + pad, y0 + 1, max_h)
+	var cw := x1 - x0
+	var ch := y1 - y0
+	var tile_w := cw * scale
+	var tile_h := ch * scale
+
+	var crop_a := _safe_region(img_a, x0, y0, cw, ch)
+	var crop_b := _safe_region(img_b, x0, y0, cw, ch)
+	if scale > 1:
+		crop_a.resize(tile_w, tile_h, Image.INTERPOLATE_NEAREST)
+		crop_b.resize(tile_w, tile_h, Image.INTERPOLATE_NEAREST)
+
+	var cell_w := tile_w + 2
+	var cell_h := TILE_HEADER_H + tile_h + 2
+	var sheet_w := TILE_PADDING + 2 * cell_w + TILE_PADDING + TILE_PADDING
+	var sheet_h := TILE_PADDING + cell_h + TILE_PADDING
+	var sheet := Image.create_empty(sheet_w, sheet_h, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0.094, 0.102, 0.122, 1.0))
+	var border_col := Color(0.24, 0.27, 0.33, 1.0)
+	var header_col := Color(0.06, 0.07, 0.09, 1.0)
+	var text_col := Color(0.95, 0.96, 0.98, 1.0)
+
+	var tiles := [["BEFORE", crop_a], ["AFTER", crop_b]]
+	for idx in range(2):
+		var tx := TILE_PADDING + idx * (cell_w + TILE_PADDING)
+		var ty := TILE_PADDING
+		sheet.fill_rect(Rect2i(tx, ty, cell_w, cell_h), border_col)
+		sheet.fill_rect(Rect2i(tx + 1, ty + 1, tile_w, TILE_HEADER_H), header_col)
+		sheet.blit_rect(tiles[idx][1], Rect2i(0, 0, tile_w, tile_h), Vector2i(tx + 1, ty + 1 + TILE_HEADER_H))
+		_draw_pixel_text(sheet, tx + 7, ty + 5, tiles[idx][0], text_col, 2)
+
+	var save_err := sheet.save_png(out_path)
+	if save_err != OK:
+		return {"error": "cannot write %s: %s" % [out_path, error_string(save_err)]}
+	return {
+		"mode": "from_diff",
+		"same": false,
+		"a": path_a,
+		"b": path_b,
+		"out": out_path,
+		"written": true,
+		"layout": "side_by_side",
+		"size_a": diff["size_a"],
+		"size_b": diff["size_b"],
+		"changed_pixels": diff["changed_pixels"],
+		"changed_percent": diff["changed_percent"],
+		"bbox": bb,
+		"crop": {"x": x0, "y": y0, "width": cw, "height": ch},
+		"pad": pad,
+		"scale": scale,
+		"tile_width": tile_w,
+		"tile_height": tile_h,
+		"width": sheet_w,
+		"height": sheet_h,
+	}
+
+
+static func _safe_region(img: Image, x0: int, y0: int, cw: int, ch: int) -> Image:
+	if x0 >= 0 and y0 >= 0 and x0 + cw <= img.get_width() and y0 + ch <= img.get_height():
+		return img.get_region(Rect2i(x0, y0, cw, ch))
+	var out := Image.create_empty(cw, ch, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0.08, 0.08, 0.1, 1.0))
+	var ix0 := clampi(x0, 0, img.get_width())
+	var iy0 := clampi(y0, 0, img.get_height())
+	var ix1 := clampi(x0 + cw, 0, img.get_width())
+	var iy1 := clampi(y0 + ch, 0, img.get_height())
+	if ix1 > ix0 and iy1 > iy0:
+		out.blit_rect(img, Rect2i(ix0, iy0, ix1 - ix0, iy1 - iy0), Vector2i(ix0 - x0, iy0 - y0))
+	return out
+
+
+static func format_zoom_text(res: Dictionary) -> String:
+	if str(res.get("mode", "")) == "from_diff":
+		if bool(res.get("same", false)):
+			var sz: Array = res.get("size_a", [0, 0])
+			return "identical (%dx%d, 0 changed pixels; no zoom written)" % [int(sz[0]), int(sz[1])]
+		var c: Dictionary = res["crop"]
+		return "%s, %dx%d (before/after %dx%d+%d+%d @ %dx; %d changed px)" % [
+			str(res["out"]), int(res["width"]), int(res["height"]),
+			int(c["width"]), int(c["height"]), int(c["x"]), int(c["y"]),
+			int(res["scale"]), int(res["changed_pixels"]),
+		]
+	var crop: Dictionary = res["crop"]
+	var clamp_note := " (clamped)" if bool(res.get("clamped", false)) else ""
+	return "%s, %dx%d (%dx%d+%d+%d @ %dx%s)" % [
+		str(res["out"]), int(res["width"]), int(res["height"]),
+		int(crop["width"]), int(crop["height"]), int(crop["x"]), int(crop["y"]),
+		int(res["scale"]), clamp_note,
+	]
 
 
 # ---------------------------------------------------------------------------

@@ -137,39 +137,85 @@ func with_part(wanted: String) -> PackedStringArray:
 
 
 # What a player can read and use, a line for each: `"Lemons" @Button@157 on at 1180,750`. Of `top` itself, nothing is cut.
-func on_screen(top: Node = null) -> PackedStringArray:
+func on_screen(top: Node = null, interactive_only := false, filter_text := "", max_depth := -1) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	var player: RefCounted = play.player
+	var is_filtered := interactive_only or not filter_text.is_empty() or max_depth >= 0
+	var filter_low := filter_text.to_lower()
 	player.changes.date(player.changes.look())
 	var exclusive: Window = player.taker()
-	if exclusive:
+	if exclusive and not is_filtered:
 		lines.append("%s is open and takes all input" % label(exclusive))
-	if play.paused:
+	if play.paused and not is_filtered:
 		lines.append("the game is paused")
 	if (top is CanvasItem or top is Node3D) and not top.is_visible_in_tree():
 		lines.append("%s is hidden" % label(top))
+	var depth_base: Node = top if top else (play.current_scene if play.current_scene else play.root)
 	var away := 0
 	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
 			continue
+		if max_depth >= 0 and _relative_depth(node, depth_base) > max_depth:
+			continue
 		var is_active: bool = play.handles.is_active(node) if play.handles else (node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree)
-		var draws: bool = not is_active and not text_of(node) and player.listens(node) and words(node) != ""
-		if not (is_active or draws or text_of(node)):
+		var node_listens: bool = play.handles.listens(node) if play.handles else player.listens(node)
+		var draws: bool = not is_active and not text_of(node) and node_listens and words(node) != ""
+		if interactive_only:
+			if not (is_active or draws):
+				continue
+		elif not (is_active or draws or text_of(node)):
+			continue
+		if not filter_low.is_empty() and not matches_filter(node, filter_low):
 			continue
 		if not player.is_in_sight(node):
 			away += 1
 			continue
 		lines.append(line_of(node, draws, node == top))
-	if Array(lines).any(func(line): return ", new for " in line):
+	if not is_filtered and Array(lines).any(func(line): return ", new for " in line):
 		lines.append("The game's time stands still between commands, so what it shows only for a moment is still there. `step 120` lets two seconds pass")
-	if away:
+	if away and not is_filtered:
 		lines.append("%d more are out of sight, and `press` scrolls to them" % away)
-	if not top:
-		lines.append_array(play.player.things.lines())
+	if not top and not interactive_only:
+		var thing_lines: PackedStringArray = play.player.things.lines()
+		if filter_low.is_empty():
+			lines.append_array(thing_lines)
+		else:
+			for tl in thing_lines:
+				if tl.to_lower().contains(filter_low):
+					lines.append(tl)
 	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
-	if world and not top:
+	if world and not top and not is_filtered:
 		lines.append("and %d visible nodes in the 3D world, for `places`, `shot` and `tree`" % world)
 	return lines
+
+
+func matches_filter(node: Node, filter_low: String) -> bool:
+	if str(node.name).to_lower().contains(filter_low):
+		return true
+	if play.short_path(node).to_lower().contains(filter_low):
+		return true
+	if node.get_class().to_lower().contains(filter_low):
+		return true
+	if words(node).to_lower().contains(filter_low):
+		return true
+	if text_of(node).to_lower().contains(filter_low):
+		return true
+	return false
+
+
+func _relative_depth(node: Node, base: Node) -> int:
+	if node == base:
+		return 0
+	var d := 0
+	var cur: Node = node
+	while cur != null:
+		if cur == base:
+			return d
+		if cur == play.root:
+			return d
+		d += 1
+		cur = cur.get_parent()
+	return d
 
 
 func line_of(node: Control, draws: bool, is_whole := false) -> String:
@@ -205,15 +251,27 @@ func line_of(node: Control, draws: bool, is_whole := false) -> String:
 
 
 # Structured handle metadata for visible controls on screen: {"@1": {"path", "class", "words", "active"}}.
-func handles_on_screen(top: Node = null) -> Dictionary:
+func handles_on_screen(top: Node = null, interactive_only := false, filter_text := "", max_depth := -1) -> Dictionary:
 	var result := {}
 	var player: RefCounted = play.player
+	var filter_low := filter_text.to_lower()
+	var depth_base: Node = top if top else (play.current_scene if play.current_scene else play.root)
 	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
 			continue
+		if max_depth >= 0 and _relative_depth(node, depth_base) > max_depth:
+			continue
 		var is_active: bool = play.handles.is_active(node) if play.handles else (node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree)
-		var draws: bool = not is_active and not text_of(node) and player.listens(node) and words(node) != ""
-		if not (is_active or draws or text_of(node)) or not player.is_in_sight(node):
+		var node_listens: bool = play.handles.listens(node) if play.handles else player.listens(node)
+		var draws: bool = not is_active and not text_of(node) and node_listens and words(node) != ""
+		if interactive_only:
+			if not (is_active or draws):
+				continue
+		elif not (is_active or draws or text_of(node)):
+			continue
+		if not filter_low.is_empty() and not matches_filter(node, filter_low):
+			continue
+		if not player.is_in_sight(node):
 			continue
 		var handle: String = play.handle_of(node)
 		if handle:

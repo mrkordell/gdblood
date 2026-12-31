@@ -107,7 +107,7 @@ pub fn GameWorkspace.missing_for_libm(workspace: GameWorkspace, name: str, files
     let layers = [layer.clone() for layer in layers_over_libm(files) if provided.any({ one => one.means(layer.name) })]
     let has_libm = have_libm(provided)
     // Blood brings `Libm` along for a layer over it. The way to its C may then go through the package of the layer.
-    let own_way = has_libm || package.dependencies.contains(STATE_PACKAGE) || package.allowed_c.contains("gdblood")
+    let own_way = has_libm || package.dependencies.contains(STATE_PACKAGE) || package.test_dependencies.contains(STATE_PACKAGE) || package.allowed_c.contains("gdblood")
     if own_way && (has_libm || !layers.is_empty()) { missing.permissions = workspace.missing_permissions(name) }
     for layer in layers {
         let owner = workspace.find_package(layer.package) ?? continue
@@ -157,6 +157,7 @@ priv fn GameWorkspace.ways_up(workspace: GameWorkspace, name: str, start: Vec<Mi
 
 priv fn missing_in(package: Package, dependency: str) -> Vec<MissingPermission> {
     if package.allowed_c.contains(dependency) { return [] }
+    if !package.dependencies.contains(dependency) && package.test_allowed_c.contains(dependency) { return [] }
     [MissingPermission { manifest: std.path.join(package.folder, "package.blood"), dependency: dependency.clone() }]
 }
 
@@ -176,7 +177,15 @@ pub fn add_c_permission(text: str, dependency: str) -> Option<str> {
         expected.sort()
         let allowed = changed.allowed_c.clone()
         allowed.sort()
-        return if allowed == expected && changed.dependencies == before.dependencies { .Some(after) } else { .None }
+        return if allowed == expected
+            && changed.name == before.name
+            && changed.dependencies == before.dependencies
+            && changed.test_dependencies == before.test_dependencies
+            && changed.test_allowed_c == before.test_allowed_c
+            && changed.symbols == before.symbols
+            && changed.has_ffi == before.has_ffi
+            && changed.has_ffi_links == before.has_ffi_links
+            && changed.ffi_links == before.ffi_links { .Some(after) } else { .None }
     }
     .None
 }
@@ -189,5 +198,11 @@ pub fn add_empty_ffi(text: str) -> Option<str> {
     if before.has_ffi || !file.token_is(list, "[") { return .None }
     let after = put_after(file, list - 2, after_brackets(file, list) - 1, EMPTY_FFI)
     let changed = package_in(SourceFile.read("package.blood", "", after), "")
-    if changed.has_ffi && changed.dependencies == before.dependencies && changed.allowed_c == before.allowed_c { .Some(after) } else { .None }
+    if changed.has_ffi
+        && changed.name == before.name
+        && changed.dependencies == before.dependencies
+        && changed.allowed_c == before.allowed_c
+        && changed.test_dependencies == before.test_dependencies
+        && changed.test_allowed_c == before.test_allowed_c
+        && changed.ffi_links == before.ffi_links { .Some(after) } else { .None }
 }

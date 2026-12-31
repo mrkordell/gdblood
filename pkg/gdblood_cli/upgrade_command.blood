@@ -366,14 +366,21 @@ pub fn add_state_dependency(text: str) -> Option<str> {
         if !file.token_is(list, "[") { return .None }
         put_last(file, list, STATE_DEPENDENCY) ?? return .None
     } else {
-        // It may be there twice, or in a way that is not looked for.
-        if text.contains("deps") { return .None }
+        // It may be there twice, or in a way that is not looked for (ignoring `test_deps`).
+        if text.replace("test_deps", "").contains("deps") { return .None }
         put_after(file, name - 2, name, "deps: [$STATE_DEPENDENCY]")
     }
     let changed = package_in(SourceFile.read("package.blood", "", after), "")
     let expected = package.dependencies.clone()
     expected.push(STATE_PACKAGE.clone())
-    if changed.name == package.name && changed.dependencies == expected && changed.symbols == package.symbols { .Some(after) } else { .None }
+    if changed.name == package.name
+        && changed.dependencies == expected
+        && changed.test_dependencies == package.test_dependencies
+        && changed.test_allowed_c == package.test_allowed_c
+        && changed.symbols == package.symbols
+        && changed.has_ffi == package.has_ffi
+        && changed.has_ffi_links == package.has_ffi_links
+        && changed.ffi_links == package.ffi_links { .Some(after) } else { .None }
 }
 
 /// Where the value of a field begins, in a file that is one `KIND { field: value .. }` and has the field once.
