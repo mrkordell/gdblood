@@ -224,7 +224,7 @@ pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
     let refused = split_rejections(text_out)
     for text in refused {
         // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
-        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`")
+        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`") || text.contains("`gdblood_sys.Values`") || text.contains("`gdblood.VectorValues`")
         let is_ignored = text.contains("[access] rejected") || (!is_engine && text.contains("cannot be captured by a `par_map`"))
         let .Some(r) = Rejection.read(text) else {
             if !is_ignored && round.other == "" { round.other = text.lines()[0].clone() }
@@ -640,7 +640,7 @@ priv fn tasks_bundle(line: str) -> str {
     let kept: Vec<str> = []
     for part in inner.split(",") {
         let name: str = part.trim()
-        if name == "" || ["gdblood_sys.GdExtensionDispatch", "GodotCalls", "gdblood.GodotCalls", "ValueStack", "gdblood.ValueStack", "gdblood_sys.Values"].any({ skip => skip == name }) { continue }
+        if name == "" || ["gdblood_sys.GdExtensionDispatch", "GodotCalls", "gdblood.GodotCalls", "ValueStack", "gdblood.ValueStack", "gdblood_sys.Values", "VectorValues", "gdblood.VectorValues"].any({ skip => skip == name }) { continue }
         kept.push(name.clone())
     }
     kept.push("std.tasks.Tasks")
@@ -904,10 +904,31 @@ priv fn SourceFile.captured_moves_in_edits(file: SourceFile) -> Vec<(u64, u64, s
                 k += 2
                 continue
             }
+            // Dot-calls that consume their receiver by `move` (e.g. `style.until_return()`, `style.keep()`, `style.to_variant()`).
+            // Blood 0.0.29 rejects moving a captured local inside a non-`@inline` closure; borrow it via `take_for_edit`.
+            if file.kind_at(k) is .Some(.Name) && (k == 0 || !file.token_is(k - 1, ".")) && file.token_is(k + 1, ".") && file.kind_at(k + 2) is .Some(.Name) && (file.token_is(k + 3, "(") || file.token_is(k + 3, "<")) {
+                let name = file.token_text(k)
+                let method = file.token_text(k + 2)
+                let first_byte = byte_at(name, 0)
+                let is_type = first_byte >= 'A' && first_byte <= 'Z'
+                let is_nullary = file.token_is(k + 3, "(") && file.token_is(k + 4, ")")
+                if !is_type && !is_in_scopes(scopes, name) && is_consuming_method(method, is_nullary) {
+                    let start = file.tokens[k].start
+                    if seen_starts.insert(start) {
+                        let gone = file.tokens[k].end - start
+                        changes.push((start, gone, "gdblood.take_for_edit($name)"))
+                    }
+                }
+            }
             k += 1
         }
     }
     changes
+}
+
+priv fn is_consuming_method(name: str, is_nullary: bool) -> bool {
+    if is_nullary && ["until_return", "to_variant", "keep", "release", "close"].any({ m => m == name }) { return true }
+    name == "unwrap_or" || name.starts_with("into_")
 }
 
 priv fn is_in_scopes(scopes: Vec<Set<str>>, name: str) -> bool {
