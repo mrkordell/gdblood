@@ -83,3 +83,43 @@ test "format_perf_summary formats headless and render-loop-disabled summaries cl
     let line3 = format_perf_summary(zero_json)
     assert line3 == "perf: 0 frames [cpu-work, headless]"
 }
+
+test "parallel worker spec, ScriptResult perf JSON round-trip, direct --perf, and unified parse_command_line" {
+    let opts = read_run_options(["--jobs", "2", "--perf", "a.play", "b.play"])?
+    assert opts.jobs == .Some(2) && opts.show_perf && opts.files == ["a.play", "b.play"]
+
+    assert is_direct_play_script(["--perf", "a.play"])
+    assert is_direct_play_script(["--jobs", "2", "--perf", "a.play", "b.play"])
+    assert is_direct_play_script(["-j2", "--perf", "a.play"])
+    assert !is_direct_play_script(["--perf"])
+    assert !is_direct_play_script(["--perf", "click-world", "0,0,0"])
+
+    let cw = parse_command_line(1, "click-world 1,0,-2 right anywhere quiet # world click")
+    assert cw.verb == "click-world" && cw.command == "click-world 1,0,-2 right" && cw.is_anywhere && cw.is_quiet
+
+    let hw = parse_command_line(2, "hover-world @Gate anywhere quiet # world hover")
+    assert hw.verb == "hover-world" && hw.command == "hover-world @Gate" && hw.is_anywhere && hw.is_quiet
+
+    let perf_json = "{\"mode\":\"cpu-work, headless\",\"frames\":12,\"avg_ms\":0.5,\"p95_ms\":1.1,\"max_ms\":1.4,\"last_ms\":0.4,\"worst_frame\":4,\"worst_command\":\"step 12\",\"draw_count\":0,\"draw_avg_ms\":0,\"draw_max_ms\":0}"
+    let res = ScriptResult { file: "a.play", is_passed: true, text: "1 check, no input", perf: perf_json }
+    let encoded = std.json.encode<ScriptResult>(res)
+    let decoded = std.json.decode<ScriptResult>(encoded)?
+    assert decoded.file == "a.play" && decoded.is_passed
+    assert decoded.perf.contains("\"frames\":12")
+    assert format_perf_summary(decoded.perf).contains("12 frames")
+
+    let spec = RunWorkerSpec {
+        workspace_root: "/w"
+        here: "/w"
+        gdblood: "/g"
+        godot: "godot"
+        script_path: "a.play"
+        script_abs: "/w/a.play"
+        place: ".gdblood/play/runs/r-1-abc/w-0"
+        user_data_dir: "/w/u"
+        show_perf: true
+        result_path: "/w/res.json"
+    }
+    let decoded_spec = std.json.decode<RunWorkerSpec>(std.json.encode<RunWorkerSpec>(spec))?
+    assert decoded_spec.show_perf
+}

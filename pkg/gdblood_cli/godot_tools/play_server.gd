@@ -165,7 +165,7 @@ func _initialize() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	# The scene exists after one frame, and its containers are laid out after two.
 	await frames(2)
-	if OS.get_environment("GDBLOOD_PLAY_QUIET") != "1":
+	if OS.get_environment("GDBLOOD_PLAY_QUIET") != "1" and OS.get_environment("GDBLOOD_PLAY_UI_ONLY") != "1":
 		dvr.init_baseline()
 	if perf:
 		perf.ready = true

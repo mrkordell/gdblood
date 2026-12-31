@@ -241,10 +241,12 @@ pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
             round.other = text.lines()[0].clone()
         }
     }
-    // Blood also prints diagnostics without `] rejected `, such as `[check] unsupported closure: ...`.
+    // Blood also prints diagnostics without `] rejected `, such as `[check] unsupported closure: ...`,
+    // and top-level error/panic lines (e.g. `error: ...`, `panic: ...`, `thread '...' panicked ...`)
+    // that may appear alongside ignored `[access] rejected` blocks.
     if round.other == "" {
         for line in text_out.lines() {
-            if line.starts_with("[") && line.contains("] ") && !line.contains("] rejected ") {
+            if (line.starts_with("[") && line.contains("] ") && !line.contains("] rejected ")) || is_non_bracket_edit_check_error(line) {
                 round.other = line.clone()
                 break
             }
@@ -252,6 +254,13 @@ pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
     }
     if round.other == "" && refused.is_empty() { round.other = text_out.trim().clone() }
     round
+}
+
+/// Top-level error or panic lines that do not start with `[stage]`, excluding the rejection summary line.
+priv fn is_non_bracket_edit_check_error(line: str) -> bool {
+    if line == "" || line.starts_with(" ") || line.starts_with("\t") || line.contains(" definition(s) refused") { return false }
+    let lower = std.text.ascii_lower_str(line)
+    lower.starts_with("error:") || lower.starts_with("error[") || lower.starts_with("blood: error") || lower.starts_with("panic:") || lower.starts_with("fatal:") || lower.starts_with("abort:") || lower.starts_with("internal error") || lower.starts_with("internal compiler error") || lower.starts_with("ice:") || lower.starts_with("assertion") || lower.contains("panicked at") || (lower.starts_with("thread '") && lower.contains("panicked"))
 }
 
 /// Checks the copy, in which the `without` functions do not have the engine that they ask for.
@@ -332,12 +341,12 @@ pub fn AuthorSource.add_led_to(source: AuthorSource, calls: Vec<Rejection>, with
     }
 }
 
-/// Whether `call` lies inside the closure braces of an `edit()` or `edit_in_place()` call in `file`.
+/// Whether `call` lies inside the closure braces of an `edit()` / `edit` or `edit_in_place()` / `edit_in_place` call in `file`.
 priv fn SourceFile.is_inside_edit(file: SourceFile, call: u64) -> bool {
     for at in file.edits() {
         if at >= call { break }
-        let brace = after_brackets(file, at + 1)
-        if file.token_is(brace, "{") && brace < call && after_brackets(file, brace) > call { return true }
+        let .Some(brace) = file.edit_brace(at) else { continue }
+        if brace < call && after_brackets(file, brace) > call { return true }
     }
     false
 }
@@ -498,9 +507,15 @@ pub fn SourceFile.edits(file: SourceFile) -> Vec<u64> {
     found
 }
 
-priv fn SourceFile.is_edit(file: SourceFile, at: u64) -> bool {
-    at > 1 && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(") && file.token_is(at + 2, ")") && file.token_is(at + 3, "{")
+/// The `{` token of an `.edit() {`, `.edit {`, `.edit_in_place() {`, or `.edit_in_place {` call at `at`.
+priv fn SourceFile.edit_brace(file: SourceFile, at: u64) -> Option<u64> {
+    if at <= 1 || !(file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) || !file.token_is(at - 1, ".") { return .None }
+    if file.token_is(at + 1, "{") { return .Some(at + 1) }
+    if file.token_is(at + 1, "(") && file.token_is(at + 2, ")") && file.token_is(at + 3, "{") { return .Some(at + 3) }
+    .None
 }
+
+priv fn SourceFile.is_edit(file: SourceFile, at: u64) -> bool { file.edit_brace(at) is .Some(_) }
 
 /// Whether a function of the author's has the name of gdblood's `edit`.
 pub fn AuthorSource.has_own_edit(source: AuthorSource) -> bool {
@@ -533,8 +548,8 @@ pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Reje
     let around: u64 = 0
     for at in edits {
         if at >= call { break }
-        let brace = after_brackets(file, at + 1)
-        if file.token_is(brace, "{") && brace < call && after_brackets(file, brace) > call {
+        let .Some(brace) = file.edit_brace(at) else { continue }
+        if brace < call && after_brackets(file, brace) > call {
             edit = at
             opening = brace
             around += 1
@@ -759,8 +774,7 @@ priv fn SourceFile.captured_moves_in_edits(file: SourceFile) -> Vec<(u64, u64, s
     let changes: Vec<(u64, u64, str)> = []
     let seen_starts: Set<u64> = Set.new()
     for at in file.edits() {
-        let brace = after_brackets(file, at + 1)
-        if !file.token_is(brace, "{") { continue }
+        let .Some(brace) = file.edit_brace(at) else { continue }
         let end = after_brackets(file, brace)
         if end <= brace + 1 { continue }
         let scopes: Vec<Set<str>> = [Set.new()]

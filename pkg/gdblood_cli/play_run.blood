@@ -1,7 +1,10 @@
 // `gdblood play run`: plays sessions that are written down, and proves that they show something.
 namespace gdblood_cli
 
-priv struct RunOptions {
+priv const RUNS_DIR: str = ".gdblood/play/runs"
+priv const DEFAULT_MAX_JOBS: u64 = 4
+
+pub struct RunOptions {
     pub files: Vec<str> = []
     /// Where a picture goes when a session fails.
     pub shots: str = ""
@@ -10,6 +13,10 @@ priv struct RunOptions {
     pub turn_deltas: bool = false
     /// Print and emit per-script CPU frame-time summary collected during the session.
     pub show_perf: bool = false
+    /// Skip Blood FFI state reads during Turn Deltas.
+    pub is_ui_only: bool = false
+    /// Explicit worker count override (`--jobs N` / `-j N`).
+    pub jobs: Option<u64> = .None
 }
 
 /// What came of a session.
@@ -32,6 +39,37 @@ pub struct ScriptResult {
     @std.Json(omit_empty) pub shot: str = ""
     /// CPU frame-time summary attached when `--perf` is passed to `gdblood play run`.
     @std.Json(omit_empty, raw: true) pub perf: str = ""
+}
+
+/// Specification written by the build-once parent for each isolated `_run-worker` child.
+@derive(std.Json)
+pub struct RunWorkerSpec {
+    pub workspace_root: str
+    @std.Json(omit_empty) pub plain: Option<str> = .None
+    pub here: str
+    pub gdblood: str
+    pub generated_dir: str = ""
+    pub godot: str
+    pub script_path: str
+    pub script_abs: str
+    pub place: str
+    pub user_data_dir: str
+    pub shots: str = ""
+    @std.Json(omit_empty) pub max_fps: Option<u64> = .None
+    pub turn_deltas: bool = false
+    pub show_perf: bool = false
+    pub is_ui_only: bool = false
+    pub result_path: str
+}
+
+priv linear struct ActiveWorker {
+    pub index: u64
+    pub script_path: str
+    pub place: str
+    pub result_path: str
+    pub stderr_path: str
+    pub started_ns: u64
+    pub child: std.sys.IoChild
 }
 
 priv fn ScriptResult.show(result: ScriptResult) -> str {
@@ -78,16 +116,12 @@ priv fn raw_num(c: std.json.Cursor, name: str) -> str fails { std.json.Bad } {
     "0"
 }
 
-priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
+pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
     let options = RunOptions {}
     let i: u64 = 0
     while i < words.len() {
         let word = words[i].clone()
         i += 1
-        if !word.starts_with("--") {
-            options.files.push(word)
-            continue
-        }
         if word == "--turn-deltas" {
             options.turn_deltas = true
             continue
@@ -96,10 +130,37 @@ priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             options.show_perf = true
             continue
         }
+        if word == "--ui-only" {
+            options.is_ui_only = true
+            continue
+        }
+        if word.starts_with("--jobs=") {
+            let raw = word["--jobs=".len()..word.len()].clone()
+            let count = number_in(raw) ?? 0
+            if count == 0 { fail Stopped { reason: "--jobs needs a positive number" } }
+            options.jobs = .Some(count)
+            continue
+        }
+        if word.starts_with("-j") && word.len() > 2 {
+            let raw = word[2..word.len()].clone()
+            let count = number_in(raw) ?? 0
+            if count == 0 { fail Stopped { reason: "-j needs a positive number" } }
+            options.jobs = .Some(count)
+            continue
+        }
+        if !word.starts_with("-") {
+            options.files.push(word)
+            continue
+        }
         if i == words.len() { fail Stopped { reason: "$word needs a value" } }
         match word {
             "--shot-on-fail" => { options.shots = words[i].clone() }
             "--max-fps" => { options.max_fps = .Some(std.num.max(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }, 1)) }
+            "--jobs" | "-j" => {
+                let count = number_in(words[i]) ?? 0
+                if count == 0 { fail Stopped { reason: "$word needs a positive number" } }
+                options.jobs = .Some(count)
+            }
             _ => fail Stopped { reason: "`play run` has no option $word. What a session needs stands in its first line, after `start`" }
         }
         i += 1
@@ -108,8 +169,75 @@ priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
     options
 }
 
+/// Resolves effective worker parallelism from CLI `--jobs`, env `GDBLOOD_PLAY_JOBS`, and script count.
+/// Defaults to `min(script_count, 4)` when running multiple scripts, and `1` for a single script.
+pub fn resolve_play_jobs(cli_jobs: Option<u64>, env_jobs: Option<str>, script_count: u64) -> u64 fails { Stopped } {
+    if cli_jobs is .Some(n) {
+        if n == 0 { fail Stopped { reason: "`--jobs` needs a positive number" } }
+        return if script_count <= 1 { 1 } else { std.num.min(n, script_count) }
+    }
+    if env_jobs is .Some(raw) {
+        let trimmed = raw.trim()
+        if trimmed != "" {
+            let n = number_in(trimmed) ?? 0
+            if n == 0 { fail Stopped { reason: "GDBLOOD_PLAY_JOBS is `$raw`, and has to be a positive number" } }
+            return if script_count <= 1 { 1 } else { std.num.min(n, script_count) }
+        }
+    }
+    if script_count <= 1 { return 1 }
+    std.num.min(script_count, DEFAULT_MAX_JOBS)
+}
+
+/// Extracts the owning PID from a directory name shaped `<prefix><pid>-<rand>`.
+pub fn parse_pid_dir(name: str, prefix: str) -> Option<u64> {
+    if !name.starts_with(prefix) { return .None }
+    let rest = name[prefix.len()..name.len()]
+    let dash = (try rest.find("-")).ok() ?? return .None
+    let pid = number_in(rest[0..dash]) ?? return .None
+    if pid == 0 { return .None }
+    .Some(pid)
+}
+
+/// Sweeps dead `.gdblood/play/runs/r-<pid>-*` directories left behind by killed or crashed `play run` parents.
+priv fn sweep_dead_run_dirs(root: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let base = std.path.join(root, RUNS_DIR)
+    let entries = (try std.sys.Fs.list(base)).ok() ?? return
+    let me = std.os.current_pid().to_u64()
+    for entry in entries {
+        let pid = parse_pid_dir(entry.name, "r-") ?? continue
+        if pid == me || is_running(pid) { continue }
+        cleanup_run_dir(root, "$RUNS_DIR/${entry.name}")
+    }
+}
+
+/// Stops any active `_play-session` referenced inside a worker directory.
+priv fn stop_worker_session(root: str, place: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    if ((try read_session(root, place)).ok() ?? .None) is .Some(sess) {
+        if sess.folder != "" && exists(sess.folder) {
+            let _ = stop_play_session(sess.folder)
+        }
+    }
+}
+
+/// Stops any lingering sessions under a run directory and removes the directory tree.
+priv fn cleanup_run_dir(root: str, run_rel: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let run_abs = std.path.join(root, run_rel)
+    if (try std.sys.Fs.list(run_abs)).ok() is .Some(entries) {
+        for entry in entries {
+            if entry.name.starts_with("w-") {
+                stop_worker_session(root, "$run_rel/${entry.name}")
+            }
+        }
+    }
+    let _ = try std.sys.Fs.remove_tree(run_abs)
+}
+
 /// The options of a session's first line. A save lies beside the file.
 priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    session_of_at(script, script.path, options)?
+}
+
+priv fn session_of_at(script: PlayScript, script_file_for_save: str, options: RunOptions) -> PlaySession needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     let words = script.options.clone()
     let scene = ""
     if !words.is_empty() && words[0].starts_with("res://") {
@@ -120,8 +248,9 @@ priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs
     if !rest.is_empty() { fail Stopped { reason: "${script.path}: `${rest[0]}` is no option of `start`. Each command has a line of its own" } }
     if scene != "" { session.scene = scene }
     if options.max_fps is .Some(most) { session.max_fps = most }
+    if options.is_ui_only { session.is_ui_only = true }
     if session.save != "" {
-        if !is_absolute(session.save) { session.save = std.path.join(std.path.parent(with_slashes(script.path)) catch { NotFound { .. } => "." }, session.save) }
+        if !is_absolute(session.save) { session.save = std.path.join(std.path.parent(with_slashes(script_file_for_save)) catch { NotFound { .. } => "." }, session.save) }
         if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
     }
     // Preserve explicit `start --headless`; otherwise open a screen for shots, filmstrips, and rendered scene audits.
@@ -144,62 +273,392 @@ priv fn audit_needs_screen(line: ScriptLine) -> bool {
     !tokens.contains("--ui") && !tokens.contains("--errors")
 }
 
+/// Internal worker entry point invoked by the build-once parent as `gdblood [--gdblood DIR] play _run-worker <spec.json>`.
+pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let spec_text = read_file(spec_path)?
+    let spec = std.json.decode<RunWorkerSpec>(spec_text) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "cannot read play worker spec $spec_path" }
+    }
+    let workspace = if spec.plain is .Some(project) {
+        GameWorkspace { root: project.clone() }
+    } else {
+        GameWorkspace.open(spec.workspace_root)?
+    }
+    let script = read_script(spec.script_path, read_file(spec.script_abs)?)?
+    let options = RunOptions {
+        files: [spec.script_path.clone()]
+        shots: spec.shots.clone()
+        max_fps: spec.max_fps
+        turn_deltas: spec.turn_deltas
+        show_perf: spec.show_perf
+        is_ui_only: spec.is_ui_only
+    }
+    let session = session_of_at(script, spec.script_abs, options)?
+    let player = open_player(workspace, spec.plain, spec.here, spec.gdblood, false, session, spec.place, spec.generated_dir)?
+    player.is_quiet = !spec.turn_deltas
+    player.is_ui_only = spec.is_ui_only || player.session.is_ui_only
+    player.tie_to_starter = true
+    player.user_data_dir = spec.user_data_dir.clone()
+    let result = player.play_script_prepared(script, spec.godot, spec.shots) catch {
+        Stopped { reason } => {
+            let _: Option<str> = try player.stop()
+            ScriptResult { file: spec.script_path.clone(), is_passed: false, line: .Some(1), text: reason }
+        }
+        std.sys.IoError { kind, path } => {
+            let _: Option<str> = try player.stop()
+            ScriptResult { file: spec.script_path.clone(), is_passed: false, line: .Some(1), text: stop_on_io(std.sys.IoError { kind, path }).reason }
+        }
+    }
+    let stop_opt: Option<PlayAnswer> = try player.stop_answer()
+    if stop_opt is .Some(stop_ans) {
+        if spec.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
+        if stop_ans.text != "" { result.notes.push("the session ended, and ${stop_ans.text}") }
+    }
+    std.sys.Fs.write_atomic(spec.result_path, std.bytes.of_str(std.json.encode<ScriptResult>(result)).view_of())?
+    0
+}
+
 /// Returns the exit status: 0 if every session passed.
-pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, global_ui_only: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let options = read_run_options(words)?
+    if global_ui_only { options.is_ui_only = true }
     if options.shots != "" {
         std.sys.Fs.make_dir_all(options.shots)?
         options.shots = resolved(options.shots)?
     }
     // A mistake in the last file should not wait for the games before it.
     let scripts: Vec<PlayScript> = []
+    let script_abs_paths: Vec<str> = []
     for path in options.files {
         let script = read_script(path, read_file(path)?)?
         for line in script.lines { check_command(line.command) catch { Stopped { reason } => fail Stopped { reason: "$path:${line.number}: $reason" } } }
         let _ = session_of(script, options)?
         scripts.push(script)
+        script_abs_paths.push(resolved(path)?)
     }
-    let _ = own_folder(workspace.root, RUN)?
-    let turn = std.path.join(workspace.root, "$RUN/turn")
-    let lock = std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: MILLISECOND.to_i64() }) catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("gdblood: another `play run` plays this game. This one waits for it")
-            std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: (TURN_TIMEOUT_MS * MILLISECOND).to_i64() }) catch { std.sys.IoError { .. } => fail Stopped { reason: "the other `play run` does not get done" } }
-        }
-    }
-    defer lock.release()
+    let jobs = resolve_play_jobs(options.jobs, std.sys.Env.var("GDBLOOD_PLAY_JOBS"), scripts.len())?
+    let _ = own_folder(workspace.root, RUNS_DIR)?
+    sweep_dead_run_dirs(workspace.root)
+
     let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
-    let failed: u64 = 0
+    // Build & import ONCE per unique `(package, project_folder)` before running scripts or fanning out workers.
+    let prepared_godot: Map<str, str> = Map.new()
+    let script_godot: Vec<str> = []
     for i in 0..scripts.len() {
-        let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN, generated_dir)?
-        player.is_quiet = !options.turn_deltas
-        let result = player.play_script(scripts[i], options.shots) catch {
-            Stopped { reason } => {
-                let _ = player.stop()?
-                fail Stopped { reason }
+        let probe = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN, generated_dir)?
+        let key = "${probe.knowledge.game.package}\n${probe.knowledge.game.project_folder}"
+        let godot = if prepared_godot.lookup(key) is .Some(found) {
+            found
+        } else {
+            let prep_waits: Vec<Wait> = []
+            let resolved_godot = probe.prepare_game(mut prep_waits)?
+            prepared_godot.insert(key, resolved_godot.clone())
+            resolved_godot
+        }
+        script_godot.push(godot)
+    }
+
+    let run_rel = "$RUNS_DIR/r-${std.os.current_pid()}-${random_hex(3)?}"
+    let _ = own_folder(workspace.root, run_rel)?
+    let ws_root = workspace.root.clone()
+    let cleanup_rel = run_rel.clone()
+    defer { cleanup_run_dir(ws_root, cleanup_rel) }
+
+    if jobs <= 1 {
+        let failed: u64 = 0
+        for i in 0..scripts.len() {
+            let w_place = "$run_rel/w-$i"
+            let _ = own_folder(workspace.root, w_place)?
+            let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, w_place, generated_dir)?
+            player.is_quiet = !options.turn_deltas
+            player.is_ui_only = options.is_ui_only || player.session.is_ui_only
+            player.tie_to_starter = true
+            player.user_data_dir = std.path.join(workspace.root, "$w_place/user_data")
+            let result = player.play_script_prepared(scripts[i], script_godot[i], options.shots) catch {
+                Stopped { reason } => {
+                    let _ = player.stop()?
+                    fail Stopped { reason }
+                }
+                std.sys.IoError { kind, path } => {
+                    let _ = player.stop()?
+                    fail std.sys.IoError { kind, path }
+                }
             }
-            std.sys.IoError { kind, path } => {
-                let _ = player.stop()?
-                fail std.sys.IoError { kind, path }
+            let stop_ans = player.stop_answer()?
+            let released = stop_ans.text
+            if options.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
+            if released != "" { result.notes.push("the session ended, and $released") }
+            if !result.is_passed { failed += 1 }
+            std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
+        }
+        if failed == 0 { return 0 }
+        if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
+        return 1
+    }
+
+    run_scripts_parallel(workspace, plain, here, gdblood, is_json, generated_dir, options, scripts, script_abs_paths, script_godot, jobs, run_rel)?
+}
+
+priv fn worker_timeout_ns() -> u64 needs { std.sys.Env } {
+    let raw = (std.sys.Env.var("GDBLOOD_PLAY_WORKER_TIMEOUT_MS") ?? "").trim().clone()
+    if raw == "" { return 0 }
+    (number_in(raw) ?? 0) * MILLISECOND
+}
+
+priv fn finish_active_workers(root: str, move active: Vec<ActiveWorker>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let pending: Vec<ActiveWorker> = Vec.new_linear()
+    let places: Vec<str> = []
+    // Signal all active workers (and their sessions) upfront so shutdown runs in parallel.
+    let list = move active
+    while !list.is_empty() {
+        let w = list.pop_linear() catch { NotFound { .. } => break }
+        let ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child } = move w
+        let pid = child.pid().to_u64()
+        if pid > 0 { let _ = (try std.sys.Process.kill(pid, 15)).is_ok() }
+        if ((try read_session(root, place)).ok() ?? .None) is .Some(sess) {
+            if sess.folder != "" && exists(sess.folder) && is_own_session_folder(sess.folder) {
+                let _ = try write_file(std.path.join(sess.folder, "stop"), "stop\n")
             }
         }
-        let stop_ans = player.stop_answer()?
-        let released = stop_ans.text
-        if options.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
-        if released != "" { result.notes.push("the session ended, and $released") }
-        if !result.is_passed { failed += 1 }
-        std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
+        places.push(place.clone())
+        pending.push_linear(ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child: move child })
     }
+    list.drain_with({ move w =>
+        let ActiveWorker { child, .. } = move w
+        child.abort()
+    })
+    // Wait once up to 2s total across all workers instead of 2s * jobs sequentially.
+    let deadline = std.sys.Clock.now() + 2 * 1000 * MILLISECOND
+    while !pending.is_empty() && std.sys.Clock.now() < deadline {
+        let still: Vec<ActiveWorker> = Vec.new_linear()
+        while !pending.is_empty() {
+            let w = pending.pop_linear() catch { NotFound { .. } => break }
+            let ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child } = move w
+            let done: Option<std.sys.Exit> = match try child.try_wait() {
+                .Ok(status) => status
+                .Err(_) => .Some(.Unknown)
+            }
+            if done is .Some(_) {
+                child.abort()
+            } else {
+                still.push_linear(ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child: move child })
+            }
+        }
+        pending.drain_with({ move w =>
+            let ActiveWorker { child, .. } = move w
+            child.abort()
+        })
+        pending = move still
+        if !pending.is_empty() { pause() }
+    }
+    pending.drain_with({ move w =>
+        let ActiveWorker { child, .. } = move w
+        child.abort()
+    })
+    for place in places {
+        stop_worker_session(root, place)
+    }
+}
+
+priv fn read_worker_result(w_file: str, result_path: str, stderr_path: str, status: std.sys.Exit) -> ScriptResult needs { std.sys.Fs } {
+    if exists(result_path) {
+        if (try read_file(result_path)).ok() is .Some(text) {
+            if (try std.json.decode<ScriptResult>(text)).ok() is .Some(decoded) {
+                return decoded
+            }
+        }
+    }
+    let err_tail = if exists(stderr_path) { tail_lines((try read_file(stderr_path)).ok() ?? "", 8) } else { "" }
+    let detail = if err_tail != "" { ": $err_tail" } else { "" }
+    ScriptResult {
+        file: w_file.clone()
+        is_passed: false
+        line: .Some(1)
+        text: "play worker ended ${how_it_ended(status)} without a result$detail"
+    }
+}
+
+priv fn run_scripts_parallel(
+    workspace: GameWorkspace,
+    plain: Option<str>,
+    here: str,
+    gdblood: str,
+    is_json: bool,
+    generated_dir: str,
+    options: RunOptions,
+    scripts: Vec<PlayScript>,
+    script_abs_paths: Vec<str>,
+    script_godot: Vec<str>,
+    jobs: u64,
+    run_rel: str,
+) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let self_bin = std.sys.Process.self_path()?
+    let cwd = resolved(".")?
+    let timeout_ns = worker_timeout_ns()
+    let watcher = (try std.sys.Signals.open([.Int, .Term, .Hup])).ok()
+    let active: Vec<ActiveWorker> = Vec.new_linear()
+    let completed: Map<u64, ScriptResult> = Map.new()
+    let n = scripts.len()
+    let next_to_launch: u64 = 0
+    let next_to_emit: u64 = 0
+    let failed: u64 = 0
+    let interrupted = false
+    let fatal_stop: Option<Stopped> = .None
+    let fatal_io: Option<std.sys.IoError> = .None
+
+    while next_to_launch < n || !active.is_empty() {
+        if signal_arrived(watcher) {
+            interrupted = true
+            break
+        }
+        while active.len() < jobs && next_to_launch < n {
+            let idx = next_to_launch
+            let w_place = "$run_rel/w-$idx"
+            match try own_folder(workspace.root, w_place) {
+                .Ok(_) => {}
+                .Err(err) => {
+                    fatal_stop = .Some(err)
+                    break
+                }
+            }
+            let w_abs = std.path.join(workspace.root, w_place)
+            let spec_path = std.path.join(w_abs, "spec.json")
+            let result_path = std.path.join(w_abs, "result.json")
+            let stderr_path = std.path.join(w_abs, "worker.stderr")
+            let user_data_dir = std.path.join(w_abs, "user_data")
+            let spec = RunWorkerSpec {
+                workspace_root: workspace.root.clone()
+                plain: plain.clone()
+                here: here.clone()
+                gdblood: gdblood.clone()
+                generated_dir: generated_dir.clone()
+                godot: script_godot[idx].clone()
+                script_path: scripts[idx].path.clone()
+                script_abs: script_abs_paths[idx].clone()
+                place: w_place.clone()
+                user_data_dir
+                shots: options.shots.clone()
+                max_fps: options.max_fps
+                turn_deltas: options.turn_deltas
+                show_perf: options.show_perf
+                is_ui_only: options.is_ui_only
+                result_path: result_path.clone()
+            }
+            match try write_file(spec_path, std.json.encode<RunWorkerSpec>(spec)) {
+                .Ok(()) => {}
+                .Err(err) => {
+                    fatal_stop = .Some(err)
+                    break
+                }
+            }
+            let args: Vec<str> = []
+            if gdblood != "" {
+                args.push("--gdblood")
+                args.push(gdblood.clone())
+            }
+            args.push("--in")
+            args.push(workspace.root.clone())
+            args.push("play")
+            args.push("_run-worker")
+            args.push(spec_path)
+            let cmd = tied_to_us(command_in(cwd, self_bin, args))
+            let spawn_opts = std.sys.SpawnOptions {
+                stdin: .Null
+                stdout: .Null
+                stderr: .File { path: stderr_path.clone() }
+                own_group: std.os.windows()
+                reset_sigpipe: true
+            }
+            match try std.sys.spawn_io(cmd, spawn_opts) {
+                .Ok(child) => {
+                    active.push_linear(ActiveWorker {
+                        index: idx
+                        script_path: scripts[idx].path.clone()
+                        place: w_place
+                        result_path
+                        stderr_path
+                        started_ns: std.sys.Clock.now()
+                        child: move child
+                    })
+                    next_to_launch += 1
+                }
+                .Err(err) => {
+                    fatal_io = .Some(err)
+                    break
+                }
+            }
+        }
+        if fatal_stop is .Some(_) || fatal_io is .Some(_) { break }
+
+        let progressed = false
+        let now = std.sys.Clock.now()
+        let still_running: Vec<ActiveWorker> = Vec.new_linear()
+        while !active.is_empty() {
+            let w = active.pop_linear() catch { NotFound { .. } => break }
+            let ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child } = move w
+            let done: Option<std.sys.Exit> = match try child.try_wait() {
+                .Ok(status) => status
+                .Err(_) => .Some(.Unknown)
+            }
+            if done is .Some(status) {
+                child.abort()
+                stop_worker_session(workspace.root, place)
+                completed.insert(index, read_worker_result(script_path, result_path, stderr_path, status))
+                progressed = true
+            } else if timeout_ns > 0 && now >= started_ns && (now - started_ns) >= timeout_ns {
+                ask_to_end_within(mut child, 2 * 1000 * MILLISECOND)
+                child.abort()
+                stop_worker_session(workspace.root, place)
+                completed.insert(index, ScriptResult {
+                    file: script_path
+                    is_passed: false
+                    line: .Some(1)
+                    text: "the session timed out after ${timeout_ns / 1000000000} seconds"
+                })
+                progressed = true
+            } else {
+                still_running.push_linear(ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child: move child })
+            }
+        }
+        active.drain_with({ move w =>
+            let ActiveWorker { child, .. } = move w
+            child.abort()
+        })
+        active = move still_running
+
+        while completed.contains(next_to_emit) {
+            let result = completed.remove(next_to_emit) ?? break
+            if !result.is_passed { failed += 1 }
+            let line = if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() }
+            match try std.sys.Stdio.write_out(line) {
+                .Ok(()) => {}
+                .Err(err) => {
+                    fatal_io = .Some(err)
+                    break
+                }
+            }
+            next_to_emit += 1
+        }
+        if fatal_io is .Some(_) { break }
+        if !progressed && !active.is_empty() { pause() }
+    }
+
+    finish_active_workers(workspace.root, move active)
+    match move watcher {
+        .Some(w) => { let _ = try w.close() }
+        .None => {}
+    }
+    if fatal_stop is .Some(err) { fail err }
+    if fatal_io is .Some(err) { fail err }
+    if interrupted { return 130 }
     if failed == 0 { return 0 }
     if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
     1
 }
 
-priv const TURN_TIMEOUT_MS: u64 = 600000
-
-priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: str, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let result = ScriptResult { file: script.path.clone() }
-    let first = p.start(mut result.waits)?
+    let first = p.start_prepared(godot, mut result.waits)?
     if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
     let why = first.error.clone()
     if why == "" && has_fault(first.problems) { why = "the game has an error while it starts" }

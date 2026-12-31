@@ -340,6 +340,65 @@ jobs:
             }
           }
 
+          # Verify freshly built release gdblood.exe builds a 5-package multi-class game (cold + 1-line warm) cleanly.
+          $scaleDir = Join-Path $env:RUNNER_TEMP 'scale_game'
+          if (Test-Path -LiteralPath $scaleDir) { Remove-Item -LiteralPath $scaleDir -Recurse -Force }
+          foreach ($v in @('VSINSTALLDIR', 'VCToolsInstallDir', 'WindowsSdkDir', 'INCLUDE', 'LIB', 'BLOOD_DB')) {
+            Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $env:BLOOD = $env:BLOOD_EXE
+          $env:BLOOD_CC = $gdbloodClang
+          $env:GDBLOOD_TOOLS = $stage
+          $env:BLOOD_TOOLCHAIN = 'local'
+          $env:BLOOD_WIN_DIRECT_LLD = '0'
+          $env:BLOOD_JOBS = '4'
+
+          & $gdbloodExe --gdblood $PWD.Path new $scaleDir
+          & python scripts/make_big_game.py $scaleDir --units 12 --screens 6 --unit-packages 2 --acts 2 --marks 4 --methods 24 --leagues 3
+
+          $swCold = [Diagnostics.Stopwatch]::StartNew()
+          & $gdbloodExe --gdblood $PWD.Path --in $scaleDir build
+          $swCold.Stop()
+
+          $scaleDll = Join-Path $scaleDir 'godot\bin\scale_game.debug.dll'
+          $scaleStamp = "$scaleDll.made-from"
+          if (-not (Test-Path -LiteralPath $scaleDll) -or (Get-Item -LiteralPath $scaleDll).Length -le 0) {
+            throw "Expected non-empty built DLL at $scaleDll"
+          }
+          $hash1 = (Get-Content -LiteralPath $scaleStamp -Raw).Trim()
+          if (-not $hash1) { throw "Expected non-empty .made-from hash at $scaleStamp" }
+
+          $scaleExports = (& $readobj --coff-exports $scaleDll) -join "`n"
+          if ($scaleExports -notmatch 'Name:\s+gdblood_library_init\b') {
+            throw "$scaleDll does not export gdblood_library_init"
+          }
+          $scaleImports = (& $readobj --coff-imports $scaleDll) -join "`n"
+          if ($scaleImports -match 'VCRUNTIME140|MSVCP140') {
+            throw "$scaleDll unexpectedly imports Visual C++ runtime DLLs"
+          }
+
+          $unit0 = Join-Path $scaleDir 'units0\unit0.blood'
+          [IO.File]::AppendAllText($unit0, "`n/// @method`npub fn Unit0.one_more(me: Unit0) -> i64 needs { gdblood.Godot } { me.score() + 1 }`n", [Text.UTF8Encoding]::new($false))
+
+          $swWarm = [Diagnostics.Stopwatch]::StartNew()
+          & $gdbloodExe --gdblood $PWD.Path --in $scaleDir build
+          $swWarm.Stop()
+
+          $hash2 = (Get-Content -LiteralPath $scaleStamp -Raw).Trim()
+          if (-not $hash2 -or $hash2 -eq $hash1) {
+            throw "Expected .made-from hash to change after 1-line edit ($hash1 -> $hash2)"
+          }
+          $scaleExports2 = (& $readobj --coff-exports $scaleDll) -join "`n"
+          if ($scaleExports2 -notmatch 'Name:\s+gdblood_library_init\b') {
+            throw "$scaleDll lost gdblood_library_init after warm rebuild"
+          }
+          $scaleImports2 = (& $readobj --coff-imports $scaleDll) -join "`n"
+          if ($scaleImports2 -match 'VCRUNTIME140|MSVCP140') {
+            throw "$scaleDll unexpectedly imports Visual C++ runtime DLLs after warm rebuild"
+          }
+          Write-Host ("Verified 5-package scale_game DLL ({0} bytes): cold={1:F1}s, warm={2:F1}s" -f (Get-Item -LiteralPath $scaleDll).Length, $swCold.Elapsed.TotalSeconds, $swWarm.Elapsed.TotalSeconds)
+          Remove-Item -LiteralPath $scaleDir -Recurse -Force
+
           $dist = Join-Path $env:RUNNER_TEMP 'dist'
           New-Item -ItemType Directory -Force $dist | Out-Null
           $archive = Join-Path $dist "gdblood-$($env:TAG)-windows-x64.zip"
@@ -493,6 +552,57 @@ jobs:
             fi
           done
 
+          # Verify freshly built release gdblood builds a 5-package multi-class game (cold + 1-line warm) cleanly.
+          scale_dir="$RUNNER_TEMP/scale_game"
+          rm -rf "$scale_dir"
+          BLOOD="$BLOOD_BIN" BLOOD_CC=/usr/bin/clang BLOOD_TOOLCHAIN=local BLOOD_JOBS=4 \
+            env -u BLOOD_DB "$stage/gdblood" --gdblood "$PWD" new "$scale_dir"
+          /usr/bin/python3 scripts/make_big_game.py "$scale_dir" --units 12 --screens 6 --unit-packages 2 --acts 2 --marks 4 --methods 24 --leagues 3
+
+          t0="$(/usr/bin/python3 -c 'import time; print(time.monotonic())')"
+          BLOOD="$BLOOD_BIN" BLOOD_CC=/usr/bin/clang BLOOD_TOOLCHAIN=local BLOOD_JOBS=4 \
+            env -u BLOOD_DB "$stage/gdblood" --gdblood "$PWD" --in "$scale_dir" build
+          cold_s="$(/usr/bin/python3 -c "import time; print(f'{time.monotonic() - $t0:.1f}')")"
+
+          scale_dylib="$scale_dir/godot/bin/libscale_game.debug.dylib"
+          scale_stamp="$scale_dylib.made-from"
+          test -s "$scale_dylib"
+          test -s "$scale_stamp"
+          hash1="$(tr -d '[:space:]' <"$scale_stamp")"
+          test -n "$hash1"
+          lipo_scale="$(lipo -archs "$scale_dylib")"
+          grep -qw "arm64" <<<"$lipo_scale"
+          codesign --verify --strict "$scale_dylib"
+          syms_scale="$(nm -gU "$scale_dylib")"
+          grep -qw "_gdblood_library_init" <<<"$syms_scale"
+          deps_scale="$(otool -L "$scale_dylib")"
+          if grep -qE '/opt/homebrew|/usr/local' <<<"$deps_scale"; then
+            echo "$scale_dylib unexpectedly links against Homebrew or /usr/local" >&2
+            printf '%s\n' "$deps_scale" >&2
+            exit 1
+          fi
+
+          printf '\n/// @method\npub fn Unit0.one_more(me: Unit0) -> i64 needs { gdblood.Godot } { me.score() + 1 }\n' >>"$scale_dir/units0/unit0.blood"
+
+          t1="$(/usr/bin/python3 -c 'import time; print(time.monotonic())')"
+          BLOOD="$BLOOD_BIN" BLOOD_CC=/usr/bin/clang BLOOD_TOOLCHAIN=local BLOOD_JOBS=4 \
+            env -u BLOOD_DB "$stage/gdblood" --gdblood "$PWD" --in "$scale_dir" build
+          warm_s="$(/usr/bin/python3 -c "import time; print(f'{time.monotonic() - $t1:.1f}')")"
+
+          hash2="$(tr -d '[:space:]' <"$scale_stamp")"
+          test -n "$hash2"
+          test "$hash1" != "$hash2"
+          syms_scale2="$(nm -gU "$scale_dylib")"
+          grep -qw "_gdblood_library_init" <<<"$syms_scale2"
+          deps_scale2="$(otool -L "$scale_dylib")"
+          if grep -qE '/opt/homebrew|/usr/local' <<<"$deps_scale2"; then
+            echo "$scale_dylib unexpectedly links against Homebrew or /usr/local after warm rebuild" >&2
+            printf '%s\n' "$deps_scale2" >&2
+            exit 1
+          fi
+          echo "Verified 5-package scale_game dylib ($(wc -c <"$scale_dylib" | tr -d ' ') bytes): cold=${cold_s}s, warm=${warm_s}s"
+          rm -rf "$scale_dir"
+
           mkdir -p "$RUNNER_TEMP/dist"
           archive="$RUNNER_TEMP/dist/gdblood-${TAG}-macos-arm64.tar.gz"
           COPYFILE_DISABLE=1 tar -czf "$archive" -C "$RUNNER_TEMP/stage" "gdblood-${TAG}-macos-arm64"
@@ -601,6 +711,43 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  gate-big-state:
+    name: Big-state & non-ASCII release gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Godot version pin
+        id: pin
+        run: |
+          source .github/toolchain.env
+          echo "godot=$MAIN_GODOT" >>"$GITHUB_OUTPUT"
+
+      - name: Install Blood and Godot
+        uses: ./.github/actions/setup
+        with:
+          godot: ${{ steps.pin.outputs.godot }}
+          store: true
+
+      - name: Run big-state and non-ASCII release gate
+        env:
+          LOGS: ${{ runner.temp }}/logs
+          MAX_FPS: "60"
+        run: scripts/verify.sh big-state-gate
+
+      - name: Keep logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-gate-big-state
+          path: ${{ runner.temp }}/logs
+          retention-days: 3
+
   publish:
     name: Publish release
     needs:
@@ -608,6 +755,7 @@ jobs:
       - build-windows-x64
       - build-macos-arm64
       - package-addon
+      - gate-big-state
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -144,6 +144,14 @@ test "edit_check captures unsupported closure, spanless rejections and block_exp
     assert parse_edit_check_output(spanless).other == "[check] rejected internal_fault: generated item could not be checked"
     let spanless_access = "[access] rejected moved_read_param: cannot move out of closure capture\n"
     assert parse_edit_check_output(spanless_access).other == ""
+    let access_summary = "${access_only}error: 1 definition(s) refused\n"
+    assert parse_edit_check_output(access_summary).other == ""
+    let access_with_error = "${access_only}error: store lock failed\n"
+    assert parse_edit_check_output(access_with_error).other == "error: store lock failed"
+    let access_with_panic = "${access_only}thread 'main' panicked at compiler/check.rs:42:5: unexpected node\n"
+    assert parse_edit_check_output(access_with_panic).other.starts_with("thread 'main' panicked at")
+    let access_with_plain_panic = "${access_only}panic: out of memory\n"
+    assert parse_edit_check_output(access_with_plain_panic).other == "panic: out of memory"
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
@@ -286,6 +294,24 @@ test "in the copy a function loses the engine if a refused call may lead to it, 
         ("s.n += find(a)?.load()", "find"), ("s.n += find(a)?.load()", "load"), ("a.each() { n => s.n += n.load() }", "a.each")
     ] { assert led_to(body, call) == ["pub fn A.load", "pub fn deep"] }
     assert led_to("s.n += other.count()", "other") == []
+}
+
+test "trailing-block `edit {` and `edit_in_place {` are recognized across edit-check passes" {
+    assert cure_for("greet", "me.edit { mut s => s.load += 1; greet(s.sign) }") == "let the `edit` return what the call needs, and call after it: `let sign = me.edit() { mut s => ..; s.sign }`, then `greet(sign)`"
+    assert cure_for("greet", "me.edit_in_place { mut s => greet(4); s.load += 1 }") == "write `greet(4)` after the `edit`"
+    let code = "pub fn f(me: Till, a: A, move gone: Vec<i64>) needs { gdblood.Godot } {\n    me.edit_in_place { mut s => s.items = move gone; s.n += a.load(); greet(s.sign) }\n}\npub fn A.load(a: A) -> i64 needs { gdblood.Godot } { 1 }\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    assert file.edits().len() == 1
+    let copy = for_edit_check(file, [], [])
+    assert copy.contains("s.items = gdblood.take_for_edit(gone)")
+    let copy_line = copy.lines()[1]
+    let at_load = copy_line.find("a.load")?
+    let asked: Vec<EngineFunction> = []
+    AuthorSource.from_files([file.clone()]).add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 2, column: at_load + 1 }], [], [], [], mut asked)
+    assert asked.len() == 1
+    let at_greet = copy_line.find("greet")?
+    let problem = AuthorSource.from_files([file.clone()]).explain_edit(file, Rejection { code: "service_wiring", message: "", path: "a.blood", line: 2, column: at_greet + 1 }, file.edits(), [])
+    assert problem is .Some(said) && said.message.contains("`greet(s.sign)`")
 }
 
 test "in the copy the fields of an object ask for no engine, and `edit` only for `Tasks`" {

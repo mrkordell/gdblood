@@ -488,6 +488,26 @@ def main() -> int:
         assert lj["perf"]["frames"] >= 12, lj["perf"]
         assert lj["perf"]["max_ms"] < 25.0, lj["perf"]
 
+        # 2b2. Parallel `play run --jobs 2 --perf` + direct `gdblood play --perf` across 2 scripts!
+        light_play_b = project / "light_perf_b.play"
+        light_play_b.write_text(
+            "start --headless --max-fps 30\n"
+            "step 6\n"
+            "expect max_frame_ms < 25\n"
+            "expect frame_count >= 6\n",
+            encoding="utf-8",
+        )
+        par_plain = run_play(project, "run", "--jobs", "2", "--perf", str(light_play), str(light_play_b))
+        assert par_plain.returncode == 0, f"parallel --jobs 2 --perf failed:\n{par_plain.stdout}\n{par_plain.stderr}"
+        assert par_plain.stdout.count("[cpu-work, headless]") == 2, f"expected 2 perf lines in parallel output:\n{par_plain.stdout}"
+
+        par_json = run_play(project, "--jobs", "2", "--perf", "--json", str(light_play), str(light_play_b))
+        assert par_json.returncode == 0, f"direct parallel --jobs 2 --perf --json failed:\n{par_json.stdout}\n{par_json.stderr}"
+        par_lines = [json.loads(ln) for ln in par_json.stdout.splitlines() if ln.strip()]
+        assert len(par_lines) == 2, par_lines
+        assert par_lines[0]["file"] == str(light_play) and par_lines[0]["is_passed"] is True and par_lines[0]["perf"]["frames"] >= 12, par_lines[0]
+        assert par_lines[1]["file"] == str(light_play_b) and par_lines[1]["is_passed"] is True and par_lines[1]["perf"]["frames"] >= 6, par_lines[1]
+
         # 2c. 45ms `_process` hitch caught by `step_max_frame_ms` with `worst_frame` + `step 5`
         proc_hitch_play = project / "process_hitch.play"
         proc_hitch_play.write_text(

@@ -402,6 +402,9 @@ PARTS = [
         Check("turn deltas and input diagnostics", 'python3 scripts/play_turn_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
         Check("3D world clicking, camera aiming, frame-time gates, and 1-line audit", 'mkdir -p "$work/world_perf" && python3 scripts/play_world_perf_test.py "$work/world_perf"', ("cli", "play-command"), 300, godot="one"),
     ]),
+    Part("big-state-gate", "Big-state and non-ASCII release gate", [
+        Check("big-state and non-ASCII release gate", 'mkdir -p "$work/big_state_gate" && python3 scripts/big_state_gate_test.py "$work/big_state_gate" "$GODOT"', ("cli", "play-command", "c", "runtime", "bindings"), 600, godot="one"),
+    ]),
     Part("docs", "gdblood docs, and the guides' examples", [
         Check("a game with the docs", '[[ -e "$work/docs-game" ]] || ./gdblood new "$work/docs-game"', ("docs", "look-up", "bindings", "runtime", "cli"), makes=True),
         Check("docs", 'python3 scripts/check_docs_test.py "$work/docs-game"', ("docs", "look-up", "bindings", "runtime", "cli"), 900, godot="one"),
@@ -420,6 +423,7 @@ JOBS: list[tuple[str, str]] = [
     ("New game, exports, and live reload", "game reload &2"),
     ("Command: build, lint and libraries", "command libraries &2"),
     ("gdblood watch and play", "play watch command-watch &2"),
+    ("Big-state and non-ASCII release gate", "big-state-gate"),
     ("Scenes in Godot, and an exported game", "scenes exported"),
     ("gdblood check, mistakes", "mistakes mistakes-godot &2"),
     ("Blood code, and values in scenes", "bindings blood blood-command blood-examples values"),

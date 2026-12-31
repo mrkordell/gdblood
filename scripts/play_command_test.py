@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -285,6 +286,24 @@ def check_plain() -> None:
         plain(*here, "step 40")
         expect(json.loads((project / ".gdblood/play/session.json").read_text())["frame_us"] > 0, "forgets how long a frame took", "")
         expect((project / ".gdblood/.gitignore").read_text() == "*\n", "Git would see its folder", "")
+        # P3 honesty check: a non-zero `godot --import` in `prepare_plain` must fail instead of proceeding.
+        plain(*here, "stop")
+        uid_cache = project / ".godot/uid_cache.bin"
+        if uid_cache.exists():
+            uid_cache.unlink()
+        bad_godot = project / "bad_import_godot.sh"
+        bad_godot.write_text("#!/usr/bin/env bash\necho 'synthetic import crash' >&2\nexit 17\n")
+        bad_godot.chmod(0o755)
+        bad_run = subprocess.run(
+            [GAME / "gdblood/gdblood", "play", *here, "start", "--headless", "status"],
+            cwd=GAME,
+            env={**os.environ, "GODOT": str(bad_godot)},
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        expect(bad_run.returncode != 0 and "did not finish importing" in bad_run.stderr and "with code 17" in bad_run.stderr,
+               "`prepare_plain` ignored non-zero `godot --import` exit", (bad_run.returncode, bad_run.stdout, bad_run.stderr))
     finally:
         plain(*here, "stop")
         shutil.rmtree(project)
@@ -315,6 +334,118 @@ def check_sessions() -> None:
     expect(status != 0 and "has no `expect`" in said, "`run` plays a session that checks nothing", said)
     shutil.rmtree(place)
     (GAME / "godot/slate.tscn").unlink()
+
+
+def check_v05_parallel_and_cli() -> None:
+    """Tests parallel `play run`, direct `.play` forwarding, `play start --close`, unified CLI parser, and slim help."""
+    # 1. Slim `play --help` + `play help more`.
+    help_run = subprocess.run([GAME / "gdblood/gdblood", "play", "--help"], cwd=GAME, capture_output=True, text=True, timeout=60)
+    help_lines = help_run.stdout.strip().splitlines()
+    expect(help_run.returncode == 0 and help_lines and help_lines[0].startswith("Usage: gdblood play start") and len(help_lines) <= 30,
+           "`play --help` is not slim or lost Usage line", (help_run.returncode, len(help_lines), help_run.stdout))
+    more_run = subprocess.run([GAME / "gdblood/gdblood", "play", "help", "more"], cwd=GAME, capture_output=True, text=True, timeout=60)
+    expect(more_run.returncode == 0 and "filmstrip" in more_run.stdout and "replay" in more_run.stdout and "pins" in more_run.stdout,
+           "`play help more` missing advanced commands", (more_run.returncode, more_run.stdout))
+
+    # 2. Keep an interactive session running so we prove `play start --close` and parallel `play run` never disturb it.
+    status, answers, said = play("start", "--headless", "press Click me", "get Counter.clicks")
+    expect(status == 0 and answers[-1]["value"] == 1, "setup interactive session failed", (answers, said))
+    interactive_folder = folder()
+    interactive_frame = answers[-1]["frame"]
+
+    # 3. `play start --close` (and `--close start`): isolated, zero extra `stop` JSON, shuts down on pass & mid-chain fail.
+    status, answers, said = play("start", "--close", "--headless", "look", "press Click me", "get Counter.clicks")
+    expect(status == 0 and len(answers) == 4 and answers[-1]["value"] == 1 and all(a["command"] != "stop" for a in answers),
+           "`play start --close` failed or emitted extra `stop` JSON", (status, answers, said))
+    status, answers, said = play("--close", "start", "--headless", "look", "get Nobody", "get Counter.clicks")
+    expect(status == 1 and len(answers) == 3 and answers[-1].get("error", "") != "" and all(a["command"] != "stop" for a in answers),
+           "`play --close start` mid-chain failure returned wrong answers", (status, answers, said))
+    oneshot_left = [p for p in (GAME / ".gdblood/play").glob("oneshot-*")]
+    expect(not oneshot_left, "`play start --close` left oneshot dirs behind", oneshot_left)
+    expect(len(games_left(1)) == 1 and folder() == interactive_folder and play("status")[1][0]["frame"] == interactive_frame,
+           "`play start --close` leaked a process or disturbed the interactive session", (games(), interactive_folder))
+
+    # 4. Unified CLI parser: `anywhere`, `quiet`, and `# comment` work identically on CLI.
+    status, answers, said = play("click 20,20 right anywhere", "key F9 quiet", "press Clicked once # comment", "get Counter.clicks")
+    expect(status == 0 and len(answers) == 4 and answers[-1]["value"] == 2,
+           "unified CLI parser failed on `anywhere`, `quiet`, or `# comment`", (status, answers, said))
+
+    # Stop the interactive session so we can assert `games_left(0)` cleanly around parallel runs.
+    play("stop")
+    expect(not games_left(0), "failed to stop interactive session before parallel checks", games())
+
+    # 5. Parallel `play run` (`--jobs 2`, `--jobs 1`, `GDBLOOD_PLAY_JOBS`, direct `gdblood play FILE.play`) + SIGTERM teardown.
+    place = GAME.parent / "v05_parallel"
+    shutil.rmtree(place, ignore_errors=True)
+    place.mkdir()
+    try:
+        fps = os.environ.get("MAX_FPS", "10")
+        s_slow = place / "0_slow.play"
+        s_fast1 = place / "1_fast.play"
+        s_fast2 = place / "2_fast.play"
+        s_slow.write_text('start --headless\npress "Click me"\nstep 15\nexpect $Counter.clicks == 1\n')
+        s_fast1.write_text('start --headless\npress "Click me"\nexpect $Counter.clicks == 1\n')
+        s_fast2.write_text('start --headless\naction ui_right --frames 4\nexpect $Walker.steps == 4\n')
+
+        # Direct `gdblood play path/to/test.play` forwarding.
+        status, answers, said = play(str(s_fast1), "--max-fps", fps)
+        expect(status == 0 and len(answers) == 1 and answers[0]["is_passed"] and answers[0]["file"] == str(s_fast1),
+               "`gdblood play FILE.play` did not forward cleanly to `run_scripts`", (status, answers, said))
+
+        # Parallel `--jobs 2` streams exact CLI argument order even when script 0 finishes after scripts 1 & 2.
+        status, answers, said = play("run", "--jobs", "2", "--max-fps", fps, str(s_slow), str(s_fast1), str(s_fast2))
+        expect(status == 0 and [a["file"] for a in answers] == [str(s_slow), str(s_fast1), str(s_fast2)]
+               and all(a["is_passed"] for a in answers),
+               "`play run --jobs 2` did not pass or preserve CLI order", (status, answers, said))
+        expect(not games_left(0), "`play run --jobs 2` left stray Godot processes", games())
+
+        # Env override `GDBLOOD_PLAY_JOBS=2` + serial `--jobs 1`.
+        env_proc = subprocess.run(
+            [GAME / "gdblood/gdblood", "play", "--json", "run", "--max-fps", fps, str(s_fast1), str(s_fast2)],
+            cwd=GAME,
+            env={**os.environ, "GDBLOOD_PLAY_JOBS": "2"},
+            capture_output=True,
+            text=True,
+            timeout=1500,
+        )
+        env_answers = [json.loads(line) for line in env_proc.stdout.splitlines() if line.strip()]
+        expect(env_proc.returncode == 0 and [a["file"] for a in env_answers] == [str(s_fast1), str(s_fast2)],
+               "`GDBLOOD_PLAY_JOBS=2` failed", (env_proc.returncode, env_answers, env_proc.stderr))
+
+        status, answers, said = play("run", "--jobs", "1", "--max-fps", fps, str(s_fast1), str(s_fast2))
+        expect(status == 0 and [a["file"] for a in answers] == [str(s_fast1), str(s_fast2)],
+               "`play run --jobs 1` serial mode failed", (status, answers, said))
+        expect(not games_left(0), "`play run --jobs 1` left stray Godot processes", games())
+
+        # SIGTERM teardown mid-parallel-run leaves ZERO stray Godot processes and cleans `.gdblood/play/runs`.
+        s_long1 = place / "long1.play"
+        s_long2 = place / "long2.play"
+        s_long1.write_text('start --headless\npress "Click me"\nstep 600\nexpect $Counter.clicks == 1\n')
+        s_long2.write_text('start --headless\npress "Click me"\nstep 600\nexpect $Counter.clicks == 1\n')
+        proc = subprocess.Popen(
+            [GAME / "gdblood/gdblood", "play", "--json", "run", "--jobs", "2", "--max-fps", "10", str(s_long1), str(s_long2)],
+            cwd=GAME,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not games():
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.2)
+            proc.send_signal(signal.SIGTERM)
+            proc.wait(timeout=60)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=30)
+        expect(not games_left(0), "SIGTERM during parallel `play run` left stray Godot processes", games())
+        runs_left = list((GAME / ".gdblood/play/runs").glob("r-*")) if (GAME / ".gdblood/play/runs").exists() else []
+        expect(not runs_left, "SIGTERM during parallel `play run` left run dirs behind", runs_left)
+    finally:
+        shutil.rmtree(place, ignore_errors=True)
 
 
 def try_launcher() -> None:
@@ -736,6 +867,7 @@ def main() -> int:
 
         WALKER.write_text(good)
         check_dvr_and_loop(has_screen)
+        check_v05_parallel_and_cli()
     finally:
         WALKER.write_text(good)
         slate.unlink(missing_ok=True)

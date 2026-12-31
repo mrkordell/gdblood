@@ -65,3 +65,84 @@ test "the window is the one that the project itself opens" {
     assert own_size("${settings}window/stretch/mode=\"viewport\"\n", true) == "320x180"
     assert own_size("[application]\n", false) == "1152x648"
 }
+
+test "parse_command_line unifies .play and CLI syntax while leaving type and quoted words intact" {
+    let click_any = parse_command_line(1, "click 742,657 right anywhere")
+    assert click_any.verb == "click" && click_any.command == "click 742,657 right" && click_any.is_anywhere && !click_any.is_quiet
+
+    let key_q = parse_command_line(2, "key F9 quiet")
+    assert key_q.verb == "key" && key_q.command == "key F9" && key_q.is_quiet && !key_q.is_anywhere
+
+    let press_comment = parse_command_line(3, "press Buy # trailing comment")
+    assert press_comment.verb == "press" && press_comment.command == "press Buy" && !press_comment.is_quiet
+
+    let both = parse_command_line(4, "click 742,657 right anywhere quiet # comment")
+    assert both.command == "click 742,657 right" && both.is_anywhere && both.is_quiet
+
+    let quoted_quiet = parse_command_line(5, "press \"Be quiet\"")
+    assert quoted_quiet.command == "press \"Be quiet\"" && !quoted_quiet.is_quiet
+
+    let typed = parse_command_line(6, "type hello quiet anywhere # keep literal")
+    assert typed.verb == "type" && typed.command == "type hello quiet anywhere # keep literal" && !typed.is_quiet && !typed.is_anywhere
+
+    let say_q = parse_command_line(6, "say be quiet")
+    assert say_q.verb == "say" && say_q.command == "say be quiet" && !say_q.is_quiet
+    let say_any = parse_command_line(6, "say click anywhere")
+    assert say_any.verb == "say" && say_any.command == "say click anywhere" && !say_any.is_anywhere
+    let say_hash = parse_command_line(6, "say check #2")
+    assert say_hash.verb == "say" && say_hash.command == "say check #2"
+
+    let still_check = parse_command_line(7, "expect still $$Player.lives == 3 # stay")
+    assert still_check.verb == "expect" && still_check.command == "expect $$Player.lives == 3" && still_check.is_still
+
+    let comment_only = parse_command_line(8, "   # only a comment")
+    assert comment_only.command == ""
+}
+
+test "resolve_play_jobs and read_run_options handle defaults, --jobs/-j, and GDBLOOD_PLAY_JOBS" {
+    assert resolve_play_jobs(.None, .None, 1)? == 1
+    assert resolve_play_jobs(.None, .None, 2)? == 2
+    assert resolve_play_jobs(.None, .None, 4)? == 4
+    assert resolve_play_jobs(.None, .None, 10)? == 4
+    assert resolve_play_jobs(.Some(1), .Some("4"), 10)? == 1
+    assert resolve_play_jobs(.None, .Some("3"), 10)? == 3
+    assert resolve_play_jobs(.Some(8), .None, 3)? == 3
+    assert (try resolve_play_jobs(.Some(0), .None, 3)).is_err()
+    assert (try resolve_play_jobs(.None, .Some("0"), 3)).is_err()
+    assert (try resolve_play_jobs(.None, .Some("abc"), 3)).is_err()
+
+    let o1 = read_run_options(["--jobs", "2", "--ui-only", "a.play", "b.play"])?
+    assert o1.jobs == .Some(2) && o1.is_ui_only && o1.files == ["a.play", "b.play"]
+    let o2 = read_run_options(["-j", "3", "--turn-deltas", "a.play"])?
+    assert o2.jobs == .Some(3) && o2.turn_deltas && o2.files == ["a.play"]
+    let o3 = read_run_options(["--jobs=4", "a.play"])?
+    assert o3.jobs == .Some(4)
+    let o4 = read_run_options(["-j2", "a.play"])?
+    assert o4.jobs == .Some(2)
+    assert (try read_run_options(["--jobs", "0", "a.play"])).is_err()
+    assert (try read_run_options(["-j0", "a.play"])).is_err()
+}
+
+test "parse_pid_dir and is_direct_play_script recognize run/oneshot dirs and direct .play paths" {
+    assert parse_pid_dir("r-12345-a1b2c3", "r-") == .Some(12345)
+    assert parse_pid_dir("oneshot-999-abcdef", "oneshot-") == .Some(999)
+    assert parse_pid_dir("r-0-abcdef", "r-") is .None
+    assert parse_pid_dir("r-abc-def", "r-") is .None
+    assert parse_pid_dir("r-12345", "r-") is .None
+    assert parse_pid_dir("other-123-abc", "r-") is .None
+
+    assert is_direct_play_script(["tests/smoke.play"])
+    assert is_direct_play_script(["a.play", "b.play"])
+    assert is_direct_play_script(["--jobs", "2", "a.play", "b.play"])
+    assert is_direct_play_script(["--jobs=2", "a.play"])
+    assert is_direct_play_script(["-j", "2", "a.play", "b.play"])
+    assert is_direct_play_script(["-j2", "a.play"])
+    assert is_direct_play_script(["--max-fps", "60", "a.play"])
+    assert is_direct_play_script(["--shot-on-fail", "shots", "a.play"])
+    assert is_direct_play_script(["--turn-deltas", "--ui-only", "a.play"])
+    assert !is_direct_play_script(["--jobs", "2"])
+    assert !is_direct_play_script(["--jobs", "2", "click", "Buy"])
+    assert !is_direct_play_script(["shot foo.play"])
+    assert !is_direct_play_script(["run", "a.play"])
+    assert !is_direct_play_script([])
+}
