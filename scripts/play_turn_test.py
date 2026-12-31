@@ -26,6 +26,42 @@ pub struct TurnLab.State {
     pub partial_hits: i64 = 0
     pub container_vp_hits: i64 = 0
     pub standalone_vp_hits: i64 = 0
+    pub noop_ticks: i64 = 0
+    pub steps: i64 = 0
+    pub label: str = "3 × 13 tiles · ok"
+    pub tags: Vec<i64> = []
+    pub big: Vec<i64> = []
+}
+
+pub fn TurnLab._ready(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        for i in 0i64..12i64 {
+            s.tags.push(i)
+        }
+    }
+}
+
+/// @method
+pub fn TurnLab.on_fill_big(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        if s.big.is_empty() {
+            for i in 0i64..50000i64 {
+                s.big.push(i)
+            }
+        } else {
+            s.big[0] = s.big[0] + 1
+        }
+        s.steps = s.steps + 1
+    }
+}
+
+/// @method
+pub fn TurnLab.on_mutate_big_only(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        if !s.big.is_empty() {
+            s.big[0] = s.big[0] + 1
+        }
+    }
 }
 
 /// @method
@@ -85,6 +121,9 @@ func _ready() -> void:
 		push_error("synthetic turn error")
 	)
 	$"../ResetTraceBtn".pressed.connect(func(): lab.on_reset_trace_click())
+	$"../FillBigBtn".pressed.connect(func(): lab.on_fill_big())
+	$"../MutateBigOnlyBtn".pressed.connect(func(): lab.on_mutate_big_only())
+	$"../NoopBtn".pressed.connect(func(): pass)
 	$"../VpContainer/InnerVp/ContainerVpBtn".pressed.connect(func(): lab.on_container_vp_hit())
 	$"../StandaloneVp/StandaloneVpBtn".pressed.connect(func(): lab.on_standalone_vp_hit())
 """
@@ -168,6 +207,27 @@ offset_top = 120.0
 offset_right = 700.0
 offset_bottom = 160.0
 text = "Reset Trace"
+
+[node name="FillBigBtn" type="Button" parent="."]
+offset_left = 560.0
+offset_top = 340.0
+offset_right = 700.0
+offset_bottom = 380.0
+text = "Fill Big"
+
+[node name="MutateBigOnlyBtn" type="Button" parent="."]
+offset_left = 720.0
+offset_top = 340.0
+offset_right = 880.0
+offset_bottom = 380.0
+text = "Mutate Big Only"
+
+[node name="NoopBtn" type="Button" parent="."]
+offset_left = 720.0
+offset_top = 120.0
+offset_right = 840.0
+offset_bottom = 160.0
+text = "Noop"
 
 [node name="InputField" type="LineEdit" parent="."]
 offset_left = 560.0
@@ -268,6 +328,14 @@ def main() -> int:
         # Start the TurnLab scene.
         rc, answers, err = run_play("start", "--scene", "res://turn_lab.tscn")
         expect(rc == 0 and answers and not answers[0].get("error"), "failed to start turn_lab.tscn", (rc, answers, err))
+
+        # Regression: `diff --since start` and `diff --since -1` on unchanged >8-item array must emit zero false diffs & zero __gdblood_summary!
+        for diff_cmd in (("diff", "--since", "start"), ("diff", "--since", "-1")):
+            rc_d, answers_d, _ = run_play(*diff_cmd)
+            raw_d = json.dumps(answers_d)
+            expect(rc_d == 0 and answers_d[0].get("value", {}).get("changes") == []
+                   and "__gdblood_summary" not in raw_d,
+                   f"`{' '.join(diff_cmd)}` emitted false diff or leaked __gdblood_summary on unchanged node", (rc_d, answers_d))
 
         # 1. Blocked click & hover return structured `blocker` + `target` diagnostics (with live `@N` handles).
         rc, answers, _ = run_play("click", "Blocked")
@@ -419,6 +487,66 @@ def main() -> int:
         rc, answers, _ = run_play("click Partial --quiet")
         expect(rc == 0 and "turn" not in answers[0],
                "per-command `--quiet` did not omit Turn Delta", (rc, answers))
+
+        # 7. Big-state (50,000-element Vec<i64>) Turn Delta guardrails & UTF-8 `.play` script run!
+        rc, answers, err = run_play("click", "Fill Big")
+        expect(rc == 0 and not answers[0].get("error"), "`click Fill Big` failed or hung on 50k Vec", (rc, answers, err))
+        big_changes = answers[0].get("turn", {}).get("state_changes", [])
+        total_change_bytes = sum(len(s.encode("utf-8")) for s in big_changes)
+        expect(total_change_bytes <= 4096, "50k Vec Turn Delta exceeded 4 KB cap", (total_change_bytes, big_changes))
+        expect(any("TurnLab.big:" in s and ("50000 items" in s or "large field" in s) for s in big_changes),
+               "50k Vec Turn Delta did not summarize big field compactly", big_changes)
+        expect(not any("[0,1,2,3,4,5,6,7,8,9" in s for s in big_changes),
+               "50k Vec Turn Delta dumped raw array elements!", big_changes)
+
+        # Second click of Fill Big skips heavy `big` (0 FFI reads) and immediately reports scalar `steps`!
+        rc, answers, err = run_play("click", "Fill Big")
+        expect(rc == 0 and not answers[0].get("error"), "second `click Fill Big` failed", (rc, answers, err))
+        step2_changes = answers[0].get("turn", {}).get("state_changes", [])
+        expect(any("TurnLab.steps:" in s and "-> 2" in s for s in step2_changes)
+               and not any("[0,1,2,3,4,5,6,7,8,9" in s for s in step2_changes),
+               "second Fill Big did not report scalar steps cleanly while skipping heavy big field", step2_changes)
+
+        # Second mutation of only the heavy field hits the heavy-field cache (0 FFI re-serialization).
+        rc, answers, err = run_play("click", "Mutate Big Only")
+        expect(rc == 0 and not answers[0].get("error"), "`click Mutate Big Only` failed", (rc, answers, err))
+        heavy_changes = answers[0].get("turn", {}).get("state_changes", [])
+        expect(any("TurnLab.big:" in s and "large field" in s for s in heavy_changes),
+               "subsequent mutation of heavy field did not use heavy-field shortcut", heavy_changes)
+
+        # Untouched version click skips reading the 50k node completely.
+        rc, answers, err = run_play("click", "Noop")
+        expect(rc == 0 and not answers[0].get("error")
+               and answers[0].get("turn", {}).get("state_changes") == [],
+               "untouched-version click reported spurious state_changes", (rc, answers, err))
+
+        # `diff --since -1` and `diff --since start` after 50k mutation never leak __gdblood_summary and report zero false diffs on unchanged turns.
+        rc_d1, answers_d1, _ = run_play("diff", "--since", "-1")
+        raw_d1 = json.dumps(answers_d1)
+        expect(rc_d1 == 0 and answers_d1[0].get("value", {}).get("changes") == []
+               and "__gdblood_summary" not in raw_d1,
+               "`diff --since -1` emitted false diff or leaked __gdblood_summary after Noop", (rc_d1, answers_d1))
+        rc_ds, answers_ds, _ = run_play("diff", "--since", "start")
+        raw_ds = json.dumps(answers_ds)
+        expect(rc_ds == 0 and "__gdblood_summary" not in raw_ds
+               and any(c.get("field") == "big" and c.get("after") == "50000 items" for c in answers_ds[0].get("value", {}).get("changes", [])),
+               "`diff --since start` leaked __gdblood_summary or failed to format 50k summary cleanly", (rc_ds, answers_ds))
+
+        # `gdblood play run` on a `.play` script with multi-byte UTF-8 (`×`, `·`) and 50k-element mutation!
+        play_script = GAME / "big_utf8.play"
+        play_script.write_text(
+            'start res://turn_lab.tscn\n'
+            'expect still $TurnLab.label == "3 × 13 tiles · ok"\n'
+            'press "Fill Big"\n'
+            'expect $TurnLab.steps == 1\n'
+            'expect still $TurnLab.label == "3 × 13 tiles · ok"\n'
+        )
+        try:
+            rc_run, run_answers, run_err = run_play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), str(play_script))
+            expect(rc_run == 0 and run_answers and run_answers[0].get("is_passed") is True,
+                   "`gdblood play run` failed on 50k-element node + multi-byte UTF-8 expect", (rc_run, run_answers, run_err))
+        finally:
+            play_script.unlink(missing_ok=True)
     finally:
         run_play("stop")
         for path in (blood_file, gd_file, scene_file, GAME / "godot/turn_lab_wiring.gd.uid"):

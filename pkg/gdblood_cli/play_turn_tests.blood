@@ -37,6 +37,31 @@ test "split_quiet_flag strips unquoted --quiet including duplicates and ignores 
     assert cmd4 == "key F9 quiet" && !q4
 }
 
+test "split_quiet_flag and extract_global_play_flags handle multi-byte UTF-8 safely" {
+    // Regression test: slicing command[i..i+7] used to trap with utf8_boundary when i+7 landed inside `×` or `·`.
+    let (u1, uq1) = split_quiet_flag("expect $$Board.label == \"3 × 13 tiles · ok\"")
+    assert u1 == "expect $$Board.label == \"3 × 13 tiles · ok\"" && !uq1
+
+    let (u2, uq2) = split_quiet_flag("click \"3 × 13 tiles · ok\" --quiet")
+    assert u2 == "click \"3 × 13 tiles · ok\"" && uq2
+
+    let (u3, uq3) = split_quiet_flag("expect $$Board.label == \"3 × 13\" --quiet")
+    assert u3 == "expect $$Board.label == \"3 × 13\"" && uq3
+
+    let (u4, uq4) = split_quiet_flag("say \"3 × 13 tiles\" --quiet")
+    assert u4 == "say \"3 × 13 tiles\"" && uq4
+
+    // Multi-byte UTF-8 unquoted right before a hyphenated token (exercises byte-level comparison).
+    let (u5, uq5) = split_quiet_flag("click αβγ -× --quiet")
+    assert u5 == "click αβγ -×" && uq5
+
+    let (gw, gj, gq) = extract_global_play_flags(["say", "3 × 13 tiles", "--quiet"])
+    assert gw == ["say", "3 × 13 tiles", "--quiet"] && !gj && !gq
+
+    let (gw2, gj2, gq2) = extract_global_play_flags(["--quiet", "click", "3 × 13 tiles"])
+    assert gw2 == ["click", "3 × 13 tiles"] && !gj2 && gq2
+}
+
 test "format_indexed_input_command preserves quoted names with --index" {
     assert format_indexed_input_command(["click", "Buy one", "--index", "1"]) == .Some("click \"Buy one\" --index 1")
     assert format_indexed_input_command(["press", "Buy", "--index", "0"]) == .Some("press Buy --index 0")

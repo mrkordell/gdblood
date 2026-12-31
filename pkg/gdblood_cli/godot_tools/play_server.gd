@@ -162,7 +162,8 @@ func _initialize() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	# The scene exists after one frame, and its containers are laid out after two.
 	await frames(2)
-	dvr.init_baseline()
+	if OS.get_environment("GDBLOOD_PLAY_QUIET") != "1":
+		dvr.init_baseline()
 	is_busy = false
 
 
@@ -229,7 +230,8 @@ func answer() -> void:
 		peer.poll()
 		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 			break
-		var res := peer.put_partial_data(data.slice(sent))
+		var chunk_end := mini(sent + 65536, data.size())
+		var res := peer.put_partial_data(data.slice(sent, chunk_end))
 		if res[0] != OK:
 			break
 		if res[1] > 0:
@@ -302,8 +304,8 @@ func start_command(ask: Dictionary) -> void:
 	proofs.begin(ask)
 	turn.begin_turn(ask)
 	await run(ask)
-	dvr.after_command(ask, dvr_before)
 	turn.end_turn(ask)
+	dvr.after_command(ask, dvr_before)
 	proofs.tell()
 	player.release_all()
 	# Also after a command that failed: a button that goes up may build something, and only a player decides that.
