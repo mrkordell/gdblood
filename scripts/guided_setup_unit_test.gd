@@ -287,6 +287,50 @@ func _initialize() -> void:
 	_expect(got_signals["old"] == 1, "Play with prebuilt library emitted old_build_requested")
 	_expect(got_signals["xcode"] == 1, "Install Apple Command Line Tools emitted xcode_tools_requested")
 
+	# Linux probe with missing compiler only -> SetupDialog shows compiler guidance (not macOS CLT copy).
+	var probe_lin_no_cc: Dictionary = probe_good_env.duplicate(true)
+	probe_lin_no_cc["ready"] = false
+	probe_lin_no_cc["compiler"] = {"status": "missing", "path": "", "detail": "No C compiler found", "needs_xcode_clt": false}
+	dialog.update_status(probe_lin_no_cc, {"status": "missing_compiler", "has_library": false})
+	_expect(not dialog.is_xcode_clt_visible(), "Xcode CLT button hidden on Linux missing compiler")
+	_expect(dialog.get_subtitle_text().contains("No C compiler was found"), "Linux missing compiler shows non-macOS compiler subtitle")
+
+	# Process-group cancellation regression test (Unix): cancel_install() and Escape (canceled) must terminate
+	# grandchildren spawned behind a piped `... | sh` installer!
+	if not OS.has_feature("windows"):
+		var tmp_dir: String = str(fixtures["empty_tools"])
+		var inner_sh := tmp_dir.path_join("inner_grandchild.sh")
+		var pid_file := tmp_dir.path_join("grandchild.pid")
+		var f := FileAccess.open(inner_sh, FileAccess.WRITE)
+		f.store_string("sleep 30 &\necho $! > \"%s\"\nwait\n" % pid_file)
+		f.close()
+		if FileAccess.file_exists(pid_file):
+			DirAccess.remove_absolute(pid_file)
+		var started_ok: bool = dialog.start_install_spec({
+			"program": "/bin/sh",
+			"fallback_program": "sh",
+			"args": PackedStringArray(["-c", "cat \"%s\" | /bin/sh" % inner_sh]),
+		})
+		_expect(started_ok and dialog.is_installing(), "start_install_spec launched piped grandchild installer")
+		var waited := 0
+		while waited < 2000 and (not FileAccess.file_exists(pid_file) or FileAccess.get_file_as_string(pid_file).strip_edges().is_empty()):
+			OS.delay_msec(20)
+			waited += 20
+		var gc_pid := int(FileAccess.get_file_as_string(pid_file).strip_edges()) if FileAccess.file_exists(pid_file) else -1
+		_expect(gc_pid > 1 and OS.execute("ps", ["-p", str(gc_pid)]) == 0, "grandchild process is alive before cancel")
+		dialog.canceled.emit()
+		_expect(not dialog.is_installing(), "AcceptDialog.canceled (Escape) cancels active install")
+		var dead_wait := 0
+		while dead_wait < 1000 and gc_pid > 1 and OS.execute("ps", ["-p", str(gc_pid)]) == 0:
+			OS.delay_msec(20)
+			dead_wait += 20
+		_expect(gc_pid > 1 and OS.execute("ps", ["-p", str(gc_pid)]) != 0, "grandchild process terminated by process-group cancel")
+		if gc_pid > 1 and OS.execute("ps", ["-p", str(gc_pid)]) == 0:
+			OS.execute("kill", ["-KILL", "--", str(gc_pid)])
+		DirAccess.remove_absolute(inner_sh)
+		if FileAccess.file_exists(pid_file):
+			DirAccess.remove_absolute(pid_file)
+
 	dialog.queue_free()
 
 	if _failures == 0:

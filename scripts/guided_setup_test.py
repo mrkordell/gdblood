@@ -279,12 +279,17 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
     if "guided-live-ok" not in log:
         fail("freshly built Blood library did not run on Play after Check Again & Build", log)
 
-    # Part 3: Fresh prebuilt library (just built above!) with WRONG Blood version (0.0.26) -> Play MUST start
-    # immediately with ZERO modal interruption and only the quiet prebuilt info line in the Blood panel!
+    # Part 3: Fresh prebuilt library (just built above!) with WRONG Blood version (0.0.26) and no installed gdblood ->
+    # Play MUST start immediately with ZERO modal interruption and show the quiet prebuilt info line in the Blood panel!
     print("=== Part 3: Matching prebuilt library + wrong Blood version (0.0.26) plays immediately ===")
     old_blood = work / "old_blood_026"
     write_exec(old_blood, "#!/bin/sh\necho 'blood 0.0.26 (#old)'\n")
+    empty_xdg = work / "empty_xdg_part3"
+    if empty_xdg.exists():
+        shutil.rmtree(empty_xdg)
+    empty_xdg.mkdir(parents=True)
     env_wrong = env.copy()
+    env_wrong["XDG_DATA_HOME"] = str(empty_xdg)
     env_wrong["BLOOD"] = str(old_blood)
     env_wrong["PLAY_TEST"] = "play\nchoose gdblood:noop"
     proc_wrong = subprocess.run(

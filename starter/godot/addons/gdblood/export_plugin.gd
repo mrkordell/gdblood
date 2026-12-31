@@ -268,6 +268,10 @@ func _make_ready(extension: String) -> bool:
 	var build_args := PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace])
 	if not command.is_empty():
 		code = build.run("Building the Blood code…", command + build_args, _builder.discovered_env_cache)
+	if code != 0 and code != RunningBuild.STOPPED and code != NO_BLOOD and code != NO_COMPILER:
+		var comp := _builder._probe_compiler(BuildPanel.current_os())
+		if str(comp.get("status", "")) != "ok":
+			code = NO_COMPILER
 	if code == NO_BLOOD or code == NO_COMPILER:
 		var probe := _builder.probe_toolchain(gdblood)
 		var fresh_env := _builder.discovered_env(probe)
@@ -293,12 +297,14 @@ func _make_ready(extension: String) -> bool:
 			if code == NO_BLOOD:
 				var status := "wrong_blood" if str(probe.get("blood", {}).get("status", "")) == "wrong_version" else "missing_library"
 				return _show_missing_blood(status, false, build.output, wanted, probe)
-			print(build.output.strip_edges())
-			_last_setup_context = {"status": "missing_compiler", "has_library": is_there}
-			_panel.offer_tools(is_there)
-			make_bottom_panel_item_visible.call_deferred(_panel)
-			_present_setup_dialog(probe, _last_setup_context)
-			return false
+			if bool(probe.get("compiler", {}).get("needs_xcode_clt", false)):
+				print(build.output.strip_edges())
+				_last_setup_context = {"status": "missing_compiler", "has_library": is_there}
+				_panel.offer_tools(is_there)
+				make_bottom_panel_item_visible.call_deferred(_panel)
+				_present_setup_dialog(probe, _last_setup_context)
+				return false
+			return _show_missing_blood("missing_compiler", is_there, build.output, wanted, probe)
 	_using_prebuilt = false
 	_missing_blood_status = ""
 	if code == 0:
@@ -351,6 +357,8 @@ func _show_missing_blood(status: String, has_library: bool, detail: String, want
 	var summary := "Your Blood code has changed, and GDBlood / Blood is not installed on this machine." if status == "outdated" else "GDBlood / Blood is not installed on this machine."
 	if status == "wrong_blood":
 		summary = "Blood %s is required, but Blood %s is installed on this machine." % [wanted_blood, str(probe.get("blood", {}).get("version", ""))]
+	elif status == "missing_compiler":
+		summary = "No C compiler is installed on this machine."
 	print("gdblood: %s\n%s" % [summary, detail.strip_edges()])
 	return false
 
@@ -1216,9 +1224,18 @@ class LibraryBuilder:
 		var command := find_command(gdblood)
 		if not is_for_here or not Engine.get_architecture_name() in features or command.is_empty():
 			return _error_text(output, "%s is outdated." % in_project) + " gdblood cannot build it on this computer."
-		command += PackedStringArray(["build", extension.get_file().get_basename(), "--" + kind, "--to", own, "--in", project])
+		var export_args := PackedStringArray(["build", extension.get_file().get_basename(), "--" + kind, "--to", own, "--in", project])
 		var running := RunningBuild.new()
-		answer = running.run("Building the Blood library for this export…", command, discovered_env_cache)
+		answer = running.run("Building the Blood library for this export…", command + export_args, discovered_env_cache)
+		if answer == NO_BLOOD or answer == NO_COMPILER:
+			var probe := probe_toolchain(gdblood)
+			var fresh_env := discovered_env(probe)
+			if bool(probe.get("ready", false)):
+				var probed_cmd: PackedStringArray = probe["gdblood"]["command"]
+				if not probed_cmd.is_empty() and fresh_env != discovered_env_cache:
+					discovered_env_cache = fresh_env
+					running = RunningBuild.new()
+					answer = running.run("Building the Blood library for this export…", probed_cmd + export_args, fresh_env)
 		if answer == RunningBuild.STOPPED:
 			return "The build for this export was stopped."
 		if answer != 0:

@@ -144,6 +144,7 @@ func _init() -> void:
 
 	close_requested.connect(_on_closed)
 	confirmed.connect(_on_closed)
+	canceled.connect(_on_closed)
 
 
 func _exit_tree() -> void:
@@ -193,6 +194,8 @@ func update_status(probe: Dictionary, context := {}) -> void:
 		_subtitle.text = "GDBlood, Blood %s (required by this project's gdblood/), and the C compiler are ready. Click Check Again & Build to compile this project and play without restarting Godot." % wanted
 	elif bool(compiler_info.get("needs_xcode_clt", false)):
 		_subtitle.text = "Apple's Command Line Tools are needed to build native libraries on macOS. Install them first, then run the one-step installer for Blood %s and click Check Again & Build." % wanted
+	elif status_kind == "missing_compiler" or str(compiler_info.get("status", "")) == "missing":
+		_subtitle.text = "No C compiler was found on this machine. Install clang (Linux) or run the one-step installer (Windows includes llvm-mingw), then click Check Again & Build — no Godot restart needed."
 	elif status_kind == "outdated" and _has_library:
 		_subtitle.text = "Your .blood files changed since the existing library was built. Install GDBlood + Blood %s (required by this project's gdblood/) once to build locally — no Godot restart needed." % wanted
 	else:
@@ -335,14 +338,18 @@ func is_xcode_clt_visible() -> bool:
 
 
 func is_installing() -> bool:
-	return _install_pid > 0
+	return _install_pid > 1
 
 
 ## Starts the platform one-step installer in the background and streams its output into the dialog log.
 func start_install() -> bool:
+	return start_install_spec(installer_launch_args(_current_os))
+
+
+## Starts a caller-supplied `{program, fallback_program, args}` installer spec in the background.
+func start_install_spec(spec: Dictionary) -> bool:
 	if is_installing():
 		return false
-	var spec := installer_launch_args(_current_os)
 	var args: PackedStringArray = spec["args"]
 	var started := OS.execute_with_pipe(str(spec["program"]), args, false)
 	if started.is_empty() and not str(spec.get("fallback_program", "")).is_empty():
@@ -350,7 +357,11 @@ func start_install() -> bool:
 	if started.is_empty():
 		set_feedback("Could not start the installer automatically. Copy the command above and run it in a terminal, then click Check Again & Build.", true)
 		return false
-	_install_pid = int(started["pid"])
+	var pid := int(started["pid"])
+	if pid <= 1:
+		set_feedback("Could not track the installer process safely. Copy the command above and run it in a terminal, then click Check Again & Build.", true)
+		return false
+	_install_pid = pid
 	_install_pipes = [started["stdio"], started["stderr"]]
 	_log_box.text = "Running installer: %s\n" % _install_command
 	_log_box.visible = true
@@ -359,31 +370,43 @@ func start_install() -> bool:
 	if _install_timer == null:
 		_install_timer = Timer.new()
 		_install_timer.wait_time = POLL_INTERVAL_SEC
+		_install_timer.autostart = true
 		_install_timer.timeout.connect(_poll_install)
 		add_child(_install_timer)
-	_install_timer.start()
+	elif _install_timer.is_inside_tree():
+		_install_timer.start()
 	return true
 
 
 func cancel_install() -> void:
 	if _install_timer != null:
 		_install_timer.stop()
-	if _install_pid > 0:
-		if OS.is_process_running(_install_pid):
+	if _install_pid > 1:
+		var pid := _install_pid
+		if OS.is_process_running(pid):
 			if OS.has_feature("windows"):
-				OS.execute("taskkill", ["/PID", str(_install_pid), "/T", "/F"])
+				OS.execute("taskkill", ["/PID", str(pid), "/T", "/F"])
 			else:
-				OS.execute("pkill", ["-TERM", "-P", str(_install_pid)])
-			OS.kill(_install_pid)
+				# OS.execute_with_pipe starts the child as its own process-group leader (PGID == pid).
+				# Signal the whole group with SIGTERM first so curl/tar/inner sh run trap cleanup,
+				# then force-kill any stragglers after a brief grace period.
+				OS.execute("pkill", ["-TERM", "-g", str(pid)])
+				var waited_ms := 0
+				while waited_ms < 300 and OS.is_process_running(pid):
+					OS.delay_msec(20)
+					waited_ms += 20
+				OS.execute("pkill", ["-KILL", "-g", str(pid)])
+			if OS.is_process_running(pid):
+				OS.kill(pid)
 		_install_pid = -1
 		_install_pipes.clear()
 		_append_log("\n[Installer cancelled]\n")
-		set_feedback("Installation cancelled. Nothing was partially installed — click Install Now to try again, or run the command in a terminal.", true)
+		set_feedback("Installation cancelled. Each component is staged atomically and safe to re-run — click Install Now to try again, or run the command in a terminal.", true)
 	_update_button_states()
 
 
 func _poll_install() -> void:
-	if _install_pid <= 0:
+	if _install_pid <= 1:
 		if _install_timer != null:
 			_install_timer.stop()
 		return
@@ -403,7 +426,7 @@ func _poll_install() -> void:
 		check_and_build_requested.emit()
 	else:
 		_append_log("\n[Installer exited with code %d]\n" % exit_code)
-		set_feedback("Installer did not complete (exit code %d). If you are offline or behind a firewall, nothing was partially installed — check your connection and retry, or use Open Releases." % exit_code, true)
+		set_feedback("Installer did not complete (exit code %d). If you are offline or behind a firewall, each component is staged atomically and safe to re-run — check your connection and retry, or use Open Releases." % exit_code, true)
 
 
 func _drain_install_pipes() -> void:

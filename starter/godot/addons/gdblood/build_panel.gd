@@ -31,9 +31,24 @@ var _copy_command := ""
 var _copied_note_shown := false
 
 
+static func _has_editor_node() -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var tree := loop as SceneTree
+	if tree.root == null:
+		return false
+	for child: Node in tree.root.get_children():
+		if child.get_class() == "EditorNode":
+			return true
+	return false
+
+
 func _init() -> void:
 	name = "Blood"
-	var scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
+	var scale := EditorInterface.get_editor_scale() if _has_editor_node() else 1.0
 	custom_minimum_size.y = 200 * scale
 	selection_enabled = true
 	context_menu_enabled = true
@@ -215,12 +230,16 @@ func show_missing_blood(status: String, has_library: bool, detail: String, wante
 	var headline := "GDBlood / Blood is not installed on this machine."
 	if status == "outdated":
 		headline = "Your Blood code has changed, and GDBlood / Blood is not installed on this machine."
+	elif status == "missing_compiler":
+		headline = "No C compiler is installed on this machine."
 	elif is_wrong_blood:
 		var found_ver := str(blood_info.get("version", ""))
 		headline = "This project's gdblood/ requires Blood %s, but Blood %s is installed on this machine." % [wanted_blood, found_ver]
-	_add_banner_headline(headline, status == "missing_library" or is_wrong_blood)
+	_add_banner_headline(headline, status == "missing_library" or status == "missing_compiler" or is_wrong_blood)
 	if is_wrong_blood:
 		add_text("Run the one-step installer (or `gdblood update`) to install Blood %s, then click Check Again & Build — no Godot restart needed.\n" % wanted_blood)
+	elif status == "missing_compiler":
+		add_text("Install a C compiler (e.g. clang on Linux, or run the one-step installer on Windows for llvm-mingw), then click Check Again & Build — no Godot restart needed.\n")
 	elif status == "unverified":
 		add_text("A prebuilt library is present, but GDBlood could not verify it matches the .blood files on disk (missing or mismatched .made-from note).\n")
 	elif status == "missing_library":
