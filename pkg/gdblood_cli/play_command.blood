@@ -10,6 +10,8 @@ pub const PLAY_USAGE: str = """
            gdblood play again | log [LINES] | stop
            gdblood play run [--shot-on-fail DIR] [--max-fps 10] FILE ..
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
+           gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
+           gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
            gdblood play replay <take-dir> [--diff] [--max-fps 60] [--json]
 
     Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
@@ -22,7 +24,8 @@ pub const PLAY_USAGE: str = """
       gdblood play stop                                always, when you are done
 
     See
-      "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words and place
+      "look [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
+                                    what is on the screen, a line for each thing to read or press, with its words and place
       "places"                      a map in letters of what lies where, 12 x 8 points: things that the game names, nodes,
                                     panels, what is out of sight, and what turned the camera. "places 24x16" has more
                                     points, "places 400,300 800,600" a part of the window. "places hover" moves the mouse
@@ -32,9 +35,14 @@ pub const PLAY_USAGE: str = """
                                     steps the game, captures N frames, and writes one labeled contact-sheet PNG
       "diff-shot a.png b.png [--out diff.png] [--expect-same]"
                                     compares two PNGs (changed pixels, percent, bbox, optional highlighted diff PNG)
-      "ui-audit [NODE]"             walks visible Controls for overlaps, clipped text, out-of-bounds, zero-size, bad focus
+      "zoom in.png WxH+X+Y [--scale 3] --out out.png"
+                                    crops & nearest-neighbor zooms a PNG region, or `--from-diff a.png b.png` for changed bbox
+      "audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error|warning]"
+                                    unified UI hygiene + 3D/2D scene sanity + recent runtime errors in one pass
+      "ui-audit [NODE]"             walks visible Controls for overlaps, clipped text, out-of-bounds, zero-size, empty textures, bad focus
       "scene-audit [--max-nodes N]" walks Node3D/Node2D for NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
-      "tree [NODE]"                 every node with class, text and place, down to what is hidden
+      "tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
+                                    every node with class, text and place, down to what is hidden
       "get NODE"                    its properties, its own fields, and its signal connections
       "get $$Player.position.x"      any value or expression. A node needs its `$$` there
       "state [Node.field]"          reads Blood node state (targeted field via fast inspection, or all Blood nodes)
@@ -98,7 +106,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -203,12 +211,16 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
+    left = normalize_single_zoom(left)
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
     }
     if left[0] == "diff-shot" {
         return run_diff_shot_command(here, gdblood, is_json, left.slice(1, left.len()))?
+    }
+    if left[0] == "zoom" {
+        return run_zoom_command(here, gdblood, is_json, left.slice(1, left.len()))?
     }
     let plain = project_without_blood(here)?
     let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
@@ -399,7 +411,14 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     if format_dvr_command(words) is .Some(command) { return [command] }
     let rest_is_commands = true
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
-    if words[0].contains(" ") || rest_is_commands { words.clone() } else { [std.text.join(words, " ")] }
+    if words[0].contains(" ") || rest_is_commands { return words.clone() }
+    let v = words[0].clone()
+    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" {
+        let parts: Vec<str> = [v]
+        for i in 1..words.len() { parts.push(quote_dvr_token(words[i])) }
+        return [std.text.join(parts, " ")]
+    }
+    [std.text.join(words, " ")]
 }
 
 pub fn check_command(command: str) fails { Stopped } {
@@ -409,7 +428,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -1047,7 +1066,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let trimmed_cmd = command.trim().clone()
     let raw_verb = trimmed_cmd.split(" ")[0].clone()
     let extra_json = ""
-    let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" {
+    let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" || raw_verb == "zoom" {
         (trimmed_cmd.clone(), 0u64)
     } else {
         split_frames(command)?
@@ -1076,6 +1095,11 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         let parsed = parse_diff_shot_args(split_quoted(rest_str), resolved(".")?)?
         words = ["diff-shot"]
         extra_json = ",\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"out\":${std.json.encode<str>(parsed.out)},\"threshold\":${parsed.threshold},\"expect_same\":${parsed.expect_same}"
+    } else if verb == "zoom" {
+        let rest_str = if trimmed_cmd.len() > "zoom".len() { trimmed_cmd["zoom".len()..trimmed_cmd.len()].trim() } else { "" }
+        let parsed = parse_zoom_args(split_quoted(rest_str), resolved(".")?)?
+        words = ["zoom"]
+        extra_json = zoom_request_extra_json(parsed)
     } else if verb != "step" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]

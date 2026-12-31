@@ -1,0 +1,533 @@
+// Pure-Godot `gdblood play zoom` (crop + `--from-diff`, zero ImageMagick).
+// Works over an active play session TCP connection or standalone via headless Godot
+// (with a self-contained embedded GDScript fallback for isolated release binaries).
+namespace gdblood_cli
+
+pub struct ZoomArgs {
+    pub is_from_diff: bool = false
+    pub in_path: str = ""
+    pub a: str = ""
+    pub b: str = ""
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub w: u64 = 0
+    pub h: u64 = 0
+    pub pad: u64 = 16
+    pub scale: u64 = 3
+    pub threshold: u64 = 0
+    pub out: str = ""
+}
+
+/// Parses `WxH+X+Y` (also supporting signed offsets like `WxH-10+20`) into `(w, h, x, y)`.
+pub fn parse_crop_geometry(spec: str) -> (u64, u64, i64, i64) fails { Stopped } {
+    let s = spec.trim()
+    let x_pos = (try s.find("x")).ok() ?? (try s.find("X")).ok() ?? fail Stopped {
+        reason: "`zoom` geometry `$spec` must be `WxH+X+Y` (for example `120x48+640+300`)"
+    }
+    let w_text = s[0..x_pos]
+    let w = number_in(w_text) ?? fail Stopped { reason: "`zoom` geometry `$spec` has invalid width `$w_text`" }
+    if w == 0 { fail Stopped { reason: "`zoom` geometry `$spec` width must be positive" } }
+
+    let rest = s[x_pos + 1..s.len()]
+    let sign1 = find_sign_from(rest, 0) ?? fail Stopped {
+        reason: "`zoom` geometry `$spec` must include `+X+Y` offsets (for example `120x48+640+300`)"
+    }
+    let h_text = rest[0..sign1]
+    let h = number_in(h_text) ?? fail Stopped { reason: "`zoom` geometry `$spec` has invalid height `$h_text`" }
+    if h == 0 { fail Stopped { reason: "`zoom` geometry `$spec` height must be positive" } }
+
+    let sign2 = find_sign_from(rest, sign1 + 1) ?? fail Stopped {
+        reason: "`zoom` geometry `$spec` must include both `+X` and `+Y` offsets"
+    }
+    let x_text = rest[sign1..sign2]
+    let y_text = rest[sign2..rest.len()]
+    let x = parse_signed_offset(x_text, spec)?
+    let y = parse_signed_offset(y_text, spec)?
+    (w, h, x, y)
+}
+
+priv fn find_sign_from(text: str, start: u64) -> Option<u64> {
+    for i in start..text.len() {
+        let b = text.byte(i)
+        if b == '+' || b == '-' { return .Some(i) }
+    }
+    .None
+}
+
+priv fn parse_signed_offset(part: str, spec: str) -> i64 fails { Stopped } {
+    if part.len() < 2 { fail Stopped { reason: "`zoom` geometry `$spec` has invalid offset `$part`" } }
+    let sign = part.byte(0)
+    let digits = part[1..part.len()]
+    let mag = number_in(digits) ?? fail Stopped { reason: "`zoom` geometry `$spec` has invalid offset `$part`" }
+    if sign == '-' { -(mag.to_i64()) } else { mag.to_i64() }
+}
+
+/// Parses CLI arguments for `gdblood play zoom`.
+pub fn parse_zoom_args(tokens: Vec<str>, cwd: str) -> ZoomArgs fails { Stopped } {
+    let is_from_diff = false
+    let positional: Vec<str> = []
+    let out = ""
+    let scale: u64 = 3
+    let pad: u64 = 16
+    let has_pad = false
+    let threshold: u64 = 0
+    let has_threshold = false
+    let i: u64 = 0
+    while i < tokens.len() {
+        let tok = tokens[i].clone()
+        if tok == "--from-diff" {
+            is_from_diff = true
+            i += 1
+        } else if tok == "--out" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`zoom --out` needs a PNG path" } }
+            out = tokens[i + 1].clone()
+            i += 2
+        } else if tok == "--scale" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`zoom --scale` needs an integer from 1 to 8" } }
+            scale = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`zoom --scale` needs an integer from 1 to 8" }
+            if scale < 1 || scale > 8 { fail Stopped { reason: "`zoom --scale` must be between 1 and 8" } }
+            i += 2
+        } else if tok == "--pad" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`zoom --pad` needs a non-negative integer" } }
+            pad = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`zoom --pad` needs a non-negative integer" }
+            has_pad = true
+            i += 2
+        } else if tok == "--threshold" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`zoom --threshold` needs an integer from 0 to 255" } }
+            threshold = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`zoom --threshold` needs an integer from 0 to 255" }
+            if threshold > 255 { fail Stopped { reason: "`zoom --threshold` must be between 0 and 255" } }
+            has_threshold = true
+            i += 2
+        } else if tok.starts_with("--") {
+            fail Stopped { reason: "`zoom` has no option `$tok`" }
+        } else {
+            positional.push(tok)
+            i += 1
+        }
+    }
+    if out == "" {
+        fail Stopped { reason: "`zoom` needs `--out OUT.png`" }
+    }
+    let out_resolved = if cwd == "" { out } else { path_from(cwd, out) }
+    if is_from_diff {
+        if positional.len() != 2 {
+            fail Stopped { reason: "`zoom --from-diff` needs two PNG paths: `gdblood play zoom --from-diff A.png B.png [--pad N] [--scale N] --out OUT.png`" }
+        }
+        let a = if cwd == "" { positional[0].clone() } else { path_from(cwd, positional[0]) }
+        let b = if cwd == "" { positional[1].clone() } else { path_from(cwd, positional[1]) }
+        return ZoomArgs { is_from_diff: true, a, b, pad, scale, threshold, out: out_resolved }
+    }
+    if has_pad || has_threshold {
+        fail Stopped { reason: "`zoom --pad` and `--threshold` are only valid with `--from-diff`" }
+    }
+    if positional.len() != 2 {
+        fail Stopped { reason: "`zoom` needs an input PNG and `WxH+X+Y` geometry: `gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png`" }
+    }
+    let in_path = if cwd == "" { positional[0].clone() } else { path_from(cwd, positional[0]) }
+    let (w, h, x, y) = parse_crop_geometry(positional[1])?
+    ZoomArgs { is_from_diff: false, in_path, x, y, w, h, scale, out: out_resolved }
+}
+
+/// Normalizes a quoted single-argument `"zoom ..."` invocation into tokens.
+pub fn normalize_single_zoom(left: Vec<str>) -> Vec<str> {
+    if left.len() == 1 {
+        let trimmed = left[0].trim()
+        if trimmed == "zoom" || trimmed.starts_with("zoom ") {
+            return split_quoted(trimmed)
+        }
+    }
+    left.clone()
+}
+
+/// Builds Godot CLI arguments for standalone `zoom` using named flags.
+pub fn zoom_godot_args(script: str, parsed: ZoomArgs) -> Vec<str> {
+    let args: Vec<str> = ["--headless", "--script", script.clone(), "--"]
+    if parsed.is_from_diff {
+        args.push("--from-diff")
+        args.push(parsed.a.clone())
+        args.push(parsed.b.clone())
+        args.push("--pad")
+        args.push("${parsed.pad}")
+        if parsed.threshold > 0 {
+            args.push("--threshold")
+            args.push("${parsed.threshold}")
+        }
+    } else {
+        args.push("--crop")
+        args.push(parsed.in_path.clone())
+        args.push("--x")
+        args.push("${parsed.x}")
+        args.push("--y")
+        args.push("${parsed.y}")
+        args.push("--w")
+        args.push("${parsed.w}")
+        args.push("--h")
+        args.push("${parsed.h}")
+    }
+    args.push("--scale")
+    args.push("${parsed.scale}")
+    args.push("--out")
+    args.push(parsed.out.clone())
+    args
+}
+
+/// Builds the extra JSON fields appended to a live play-server `zoom` request.
+pub fn zoom_request_extra_json(parsed: ZoomArgs) -> str {
+    if parsed.is_from_diff {
+        ",\"mode\":\"from_diff\",\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"pad\":${parsed.pad},\"scale\":${parsed.scale},\"threshold\":${parsed.threshold},\"out\":${std.json.encode<str>(parsed.out)}"
+    } else {
+        ",\"mode\":\"crop\",\"in\":${std.json.encode<str>(parsed.in_path)},\"x\":${parsed.x},\"y\":${parsed.y},\"w\":${parsed.w},\"h\":${parsed.h},\"scale\":${parsed.scale},\"out\":${std.json.encode<str>(parsed.out)}"
+    }
+}
+
+/// Decodes the single-line JSON emitted by `play_zoom.gd` or `STANDALONE_ZOOM_SCRIPT`.
+pub fn build_zoom_answer(command: str, json_line: str) -> PlayAnswer fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json_line)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let err = c.str_or("error", "")?
+    if err != "" {
+        return PlayAnswer { command: command.clone(), error: err }
+    }
+    let text = c.str_or("text", "")?
+    let value = if c.get_field("value")? is .Some(v) { std.text.from_utf8_lossy(v.raw()?) } else { "" }
+    PlayAnswer { command: command.clone(), text, value }
+}
+
+priv const STANDALONE_ZOOM_SCRIPT: str = """
+    extends SceneTree
+    @warning_ignore_start('untyped_declaration', 'inferred_declaration', 'unsafe_property_access', 'unsafe_method_access')
+    @warning_ignore_start('unsafe_cast', 'unsafe_call_argument', 'return_value_discarded', 'missing_await', 'integer_division')
+    @warning_ignore_start('narrowing_conversion', 'unused_parameter', 'unused_signal', 'unused_variable', 'standalone_ternary')
+    @warning_ignore_start('shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier')
+    @warning_ignore_start('int_as_enum_without_cast', 'int_as_enum_without_match', 'incompatible_ternary')
+    const MARKER := 'GDBLOOD_ZOOM_JSON:'
+    const TILE_PADDING := 8
+    const TILE_HEADER_H := 22
+    const FONT_5X7 := {
+        'A': [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'B': [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        'E': [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        'F': [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        'O': [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'R': [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        'T': [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        ' ': [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    }
+    var _exit_code := 1
+
+    func _initialize() -> void:
+        var args := OS.get_cmdline_user_args()
+        var mode := 'crop'
+        var in_path := ''
+        var path_a := ''
+        var path_b := ''
+        var out_path := ''
+        var x := 0
+        var y := 0
+        var w := 0
+        var h := 0
+        var pad := 16
+        var scale := 3
+        var threshold := 0
+        var i := 0
+        while i < args.size():
+            var tok := args[i]
+            if tok == '--crop' and i + 1 < args.size():
+                mode = 'crop'
+                in_path = args[i + 1]
+                i += 2
+            elif tok == '--from-diff' and i + 2 < args.size():
+                mode = 'from_diff'
+                path_a = args[i + 1]
+                path_b = args[i + 2]
+                i += 3
+            elif tok == '--x' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                x = int(args[i + 1])
+                i += 2
+            elif tok == '--y' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                y = int(args[i + 1])
+                i += 2
+            elif tok == '--w' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                w = int(args[i + 1])
+                i += 2
+            elif tok == '--h' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                h = int(args[i + 1])
+                i += 2
+            elif tok == '--pad' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                pad = int(args[i + 1])
+                i += 2
+            elif tok == '--scale' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                scale = int(args[i + 1])
+                i += 2
+            elif tok == '--threshold' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                threshold = int(args[i + 1])
+                i += 2
+            elif tok == '--out' and i + 1 < args.size():
+                out_path = args[i + 1]
+                i += 2
+            else:
+                i += 1
+        var res := _zoom_from_diff(path_a, path_b, pad, scale, threshold, out_path) if mode == 'from_diff' else _zoom_crop(in_path, x, y, w, h, scale, out_path)
+        if res.has('error'):
+            print(MARKER + JSON.stringify({'error': str(res['error'])}))
+            _exit_code = 1
+        else:
+            print(MARKER + JSON.stringify({'value': res, 'text': _format_zoom(res)}))
+            _exit_code = 0
+        quit(_exit_code)
+
+    func _process(_delta: float) -> bool:
+        quit(_exit_code)
+        return true
+
+    func _zoom_crop(in_path: String, x: int, y: int, w: int, h: int, scale: int, out_path: String) -> Dictionary:
+        if in_path.is_empty():
+            return {'error': '`zoom` needs an input PNG path'}
+        if out_path.is_empty():
+            return {'error': '`zoom` needs `--out OUT.png`'}
+        if w < 1 or h < 1:
+            return {'error': '`zoom` crop width and height must be positive'}
+        if scale < 1 or scale > 8:
+            return {'error': '`zoom --scale` must be between 1 and 8'}
+        if not FileAccess.file_exists(in_path):
+            return {'error': 'cannot read %s: file not found' % in_path}
+        var img := Image.load_from_file(in_path)
+        if img == null or img.is_empty():
+            return {'error': 'cannot decode PNG %s' % in_path}
+        if img.get_format() != Image.FORMAT_RGBA8:
+            img.convert(Image.FORMAT_RGBA8)
+        var src_w := img.get_width()
+        var src_h := img.get_height()
+        var x0 := clampi(x, 0, maxi(0, src_w - 1))
+        var y0 := clampi(y, 0, maxi(0, src_h - 1))
+        var x1 := clampi(x + w, x0 + 1, src_w)
+        var y1 := clampi(y + h, y0 + 1, src_h)
+        var cw := x1 - x0
+        var ch := y1 - y0
+        var clamped := x0 != x or y0 != y or cw != w or ch != h
+        var cropped := img.get_region(Rect2i(x0, y0, cw, ch))
+        var out_w := cw * scale
+        var out_h := ch * scale
+        if scale > 1:
+            cropped.resize(out_w, out_h, Image.INTERPOLATE_NEAREST)
+        var err := cropped.save_png(out_path)
+        if err != OK:
+            return {'error': 'cannot write %s: %s' % [out_path, error_string(err)]}
+        return {'mode': 'crop', 'in': in_path, 'out': out_path, 'source_size': [src_w, src_h], 'requested': {'x': x, 'y': y, 'width': w, 'height': h}, 'crop': {'x': x0, 'y': y0, 'width': cw, 'height': ch}, 'clamped': clamped, 'scale': scale, 'width': out_w, 'height': out_h}
+
+    func _zoom_from_diff(path_a: String, path_b: String, pad: int, scale: int, threshold: int, out_path: String) -> Dictionary:
+        if path_a.is_empty() or path_b.is_empty():
+            return {'error': '`zoom --from-diff` needs two PNG paths: A.png B.png'}
+        if out_path.is_empty():
+            return {'error': '`zoom --from-diff` needs `--out OUT.png`'}
+        if not FileAccess.file_exists(path_a):
+            return {'error': 'cannot read %s: file not found' % path_a}
+        if not FileAccess.file_exists(path_b):
+            return {'error': 'cannot read %s: file not found' % path_b}
+        var img_a := Image.load_from_file(path_a)
+        if img_a == null or img_a.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_a}
+        var img_b := Image.load_from_file(path_b)
+        if img_b == null or img_b.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_b}
+        if img_a.get_format() != Image.FORMAT_RGBA8:
+            img_a.convert(Image.FORMAT_RGBA8)
+        if img_b.get_format() != Image.FORMAT_RGBA8:
+            img_b.convert(Image.FORMAT_RGBA8)
+        var wa := img_a.get_width()
+        var ha := img_a.get_height()
+        var wb := img_b.get_width()
+        var hb := img_b.get_height()
+        var w := maxi(wa, wb)
+        var h := maxi(ha, hb)
+        var total := w * h
+        var size_mismatch := wa != wb or ha != hb
+        var bytes_a := img_a.get_data()
+        var bytes_b := img_b.get_data()
+        if not size_mismatch and bytes_a == bytes_b:
+            return {'mode': 'from_diff', 'same': true, 'a': path_a, 'b': path_b, 'size_a': [wa, ha], 'size_b': [wb, hb], 'changed_pixels': 0, 'changed_percent': 0.0, 'bbox': null, 'pad': pad, 'scale': scale, 'written': false}
+        var changed := 0
+        var min_x := w
+        var min_y := h
+        var max_x := -1
+        var max_y := -1
+        for py in range(h):
+            var in_a_y := py < ha
+            var in_b_y := py < hb
+            var row_a := py * wa
+            var row_b := py * wb
+            for px in range(w):
+                var in_a := in_a_y and px < wa
+                var in_b := in_b_y and px < wb
+                var is_diff := false
+                if in_a and in_b:
+                    var ia := (row_a + px) * 4
+                    var ib := (row_b + px) * 4
+                    var ar := bytes_a[ia]
+                    var ag := bytes_a[ia + 1]
+                    var ab := bytes_a[ia + 2]
+                    var aa := bytes_a[ia + 3]
+                    var br := bytes_b[ib]
+                    var bg := bytes_b[ib + 1]
+                    var bb := bytes_b[ib + 2]
+                    var ba := bytes_b[ib + 3]
+                    if ar != br or ag != bg or ab != bb or aa != ba:
+                        if maxi(maxi(absi(ar - br), absi(ag - bg)), maxi(absi(ab - bb), absi(aa - ba))) > threshold:
+                            is_diff = true
+                else:
+                    is_diff = true
+                if is_diff:
+                    changed += 1
+                    if px < min_x: min_x = px
+                    if px > max_x: max_x = px
+                    if py < min_y: min_y = py
+                    if py > max_y: max_y = py
+        if changed == 0 and not size_mismatch:
+            return {'mode': 'from_diff', 'same': true, 'a': path_a, 'b': path_b, 'size_a': [wa, ha], 'size_b': [wb, hb], 'changed_pixels': 0, 'changed_percent': 0.0, 'bbox': null, 'pad': pad, 'scale': scale, 'written': false}
+        var bb := {'x': min_x, 'y': min_y, 'width': max_x - min_x + 1, 'height': max_y - min_y + 1}
+        var x0 := clampi(min_x - pad, 0, maxi(0, w - 1))
+        var y0 := clampi(min_y - pad, 0, maxi(0, h - 1))
+        var x1 := clampi(max_x + 1 + pad, x0 + 1, w)
+        var y1 := clampi(max_y + 1 + pad, y0 + 1, h)
+        var cw := x1 - x0
+        var ch := y1 - y0
+        var tile_w := cw * scale
+        var tile_h := ch * scale
+        var crop_a := _safe_region(img_a, x0, y0, cw, ch)
+        var crop_b := _safe_region(img_b, x0, y0, cw, ch)
+        if scale > 1:
+            crop_a.resize(tile_w, tile_h, Image.INTERPOLATE_NEAREST)
+            crop_b.resize(tile_w, tile_h, Image.INTERPOLATE_NEAREST)
+        var cell_w := tile_w + 2
+        var cell_h := TILE_HEADER_H + tile_h + 2
+        var sheet_w := TILE_PADDING + 2 * cell_w + TILE_PADDING + TILE_PADDING
+        var sheet_h := TILE_PADDING + cell_h + TILE_PADDING
+        var sheet := Image.create_empty(sheet_w, sheet_h, false, Image.FORMAT_RGBA8)
+        sheet.fill(Color(0.094, 0.102, 0.122, 1.0))
+        var border_col := Color(0.24, 0.27, 0.33, 1.0)
+        var header_col := Color(0.06, 0.07, 0.09, 1.0)
+        var text_col := Color(0.95, 0.96, 0.98, 1.0)
+        var tiles := [['BEFORE', crop_a], ['AFTER', crop_b]]
+        for idx in range(2):
+            var tx := TILE_PADDING + idx * (cell_w + TILE_PADDING)
+            var ty := TILE_PADDING
+            sheet.fill_rect(Rect2i(tx, ty, cell_w, cell_h), border_col)
+            sheet.fill_rect(Rect2i(tx + 1, ty + 1, tile_w, TILE_HEADER_H), header_col)
+            sheet.blit_rect(tiles[idx][1], Rect2i(0, 0, tile_w, tile_h), Vector2i(tx + 1, ty + 1 + TILE_HEADER_H))
+            _draw_text(sheet, tx + 7, ty + 5, tiles[idx][0], text_col, 2)
+        var save_err := sheet.save_png(out_path)
+        if save_err != OK:
+            return {'error': 'cannot write %s: %s' % [out_path, error_string(save_err)]}
+        var pct := snappedf((float(changed) / float(total)) * 100.0, 0.0001) if total > 0 else 0.0
+        return {'mode': 'from_diff', 'same': false, 'a': path_a, 'b': path_b, 'out': out_path, 'written': true, 'layout': 'side_by_side', 'size_a': [wa, ha], 'size_b': [wb, hb], 'changed_pixels': changed, 'changed_percent': pct, 'bbox': bb, 'crop': {'x': x0, 'y': y0, 'width': cw, 'height': ch}, 'pad': pad, 'scale': scale, 'tile_width': tile_w, 'tile_height': tile_h, 'width': sheet_w, 'height': sheet_h}
+
+    func _safe_region(img: Image, x0: int, y0: int, cw: int, ch: int) -> Image:
+        if x0 >= 0 and y0 >= 0 and x0 + cw <= img.get_width() and y0 + ch <= img.get_height():
+            return img.get_region(Rect2i(x0, y0, cw, ch))
+        var out := Image.create_empty(cw, ch, false, Image.FORMAT_RGBA8)
+        out.fill(Color(0.08, 0.08, 0.1, 1.0))
+        var ix0 := clampi(x0, 0, img.get_width())
+        var iy0 := clampi(y0, 0, img.get_height())
+        var ix1 := clampi(x0 + cw, 0, img.get_width())
+        var iy1 := clampi(y0 + ch, 0, img.get_height())
+        if ix1 > ix0 and iy1 > iy0:
+            out.blit_rect(img, Rect2i(ix0, iy0, ix1 - ix0, iy1 - iy0), Vector2i(ix0 - x0, iy0 - y0))
+        return out
+
+    func _draw_text(img: Image, x: int, y: int, text: String, color: Color, sc: int) -> void:
+        var cursor_x := x
+        var max_w := img.get_width()
+        var max_h := img.get_height()
+        for idx in range(text.length()):
+            var rows: Array = FONT_5X7.get(text.substr(idx, 1), FONT_5X7[' '])
+            for r in range(7):
+                var bits: int = rows[r]
+                for c in range(5):
+                    if (bits & (1 << (4 - c))) != 0:
+                        var px := cursor_x + c * sc
+                        var py := y + r * sc
+                        if px >= 0 and py >= 0 and px + sc <= max_w and py + sc <= max_h:
+                            img.fill_rect(Rect2i(px, py, sc, sc), color)
+            cursor_x += 6 * sc
+
+    func _format_zoom(res: Dictionary) -> String:
+        if str(res.get('mode', '')) == 'from_diff':
+            if bool(res.get('same', false)):
+                var sz: Array = res.get('size_a', [0, 0])
+                return 'identical (%dx%d, 0 changed pixels; no zoom written)' % [int(sz[0]), int(sz[1])]
+            var c: Dictionary = res['crop']
+            return '%s, %dx%d (before/after %dx%d+%d+%d @ %dx; %d changed px)' % [str(res['out']), int(res['width']), int(res['height']), int(c['width']), int(c['height']), int(c['x']), int(c['y']), int(res['scale']), int(res['changed_pixels'])]
+        var crop: Dictionary = res['crop']
+        var clamp_note := ' (clamped)' if bool(res.get('clamped', false)) else ''
+        return '%s, %dx%d (%dx%d+%d+%d @ %dx%s)' % [str(res['out']), int(res['width']), int(res['height']), int(crop['width']), int(crop['height']), int(crop['x']), int(crop['y']), int(res['scale']), clamp_note]
+    """
+
+/// Executes `gdblood play zoom` via live play session (fast path) or standalone headless Godot.
+pub fn run_zoom_command(here: str, gdblood: str, is_json: bool, args: Vec<str>) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Net
+    std.sys.Process
+    std.sys.Random
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    let cwd = resolved(".")?
+    let parsed = parse_zoom_args(args, cwd)?
+    let command_text = if args.is_empty() { "zoom" } else { "zoom ${std.text.join(args, " ")}" }
+    // Fast path: reuse an active play session in this project when one is already running.
+    if find_running_endpoint(here) is .Some(endpoint) {
+        let extra = zoom_request_extra_json(parsed)
+        let payload = "{\"words\":[\"zoom\"],\"token\":${std.json.encode<str>(endpoint.token)}$extra}\n"
+        if (try send_to(endpoint, payload, ANSWER_TIMEOUT_MS)).ok() is .Some(received) && received != "" {
+            if ((try parse_standalone_diff_reply(command_text, received)).ok() ?? .None) is .Some(answer) {
+                show_answer(is_json, answer)?
+                return if answer.error != "" { 1 } else { 0 }
+            }
+        }
+    }
+    // Standalone headless Godot path (zero ImageMagick; works from an isolated release binary anywhere).
+    let godot = program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+    let repo_script = if gdblood != "" { std.path.join(std.path.join(gdblood, GODOT_TOOLS), "play_zoom.gd") } else { "" }
+    let temp_script = ""
+    let script = if repo_script != "" && exists(repo_script) {
+        repo_script
+    } else {
+        let candidate = std.path.join(session_base_dir(), "gdblood-zoom-${random_hex(6)?}.gd")
+        write_file(candidate, "$STANDALONE_ZOOM_SCRIPT\n")?
+        temp_script = candidate.clone()
+        candidate
+    }
+    defer {
+        if temp_script != "" {
+            let _ = try std.sys.Fs.remove(temp_script)
+        }
+    }
+    if !exists(script) {
+        fail Stopped { reason: "zoom helper script is missing: $script" }
+    }
+    let cmd = quiet_godot(here, godot, zoom_godot_args(script, parsed), [])
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output, .. } => output
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let stdout = output.stdout
+    let marker = "GDBLOOD_ZOOM_JSON:"
+    let json_line = ""
+    for line in stdout.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with(marker) {
+            json_line = trimmed[marker.len()..trimmed.len()].clone()
+            break
+        }
+    }
+    if json_line == "" {
+        let stderr = output.stderr.trim()
+        fail Stopped { reason: "zoom did not produce a result. Godot output:\n${if stderr != "" { stderr } else { stdout.trim() }}" }
+    }
+    let answer = build_zoom_answer(command_text, json_line) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "zoom produced unreadable JSON: $json_line" }
+    }
+    show_answer(is_json, answer)?
+    if answer.error != "" { 1 } else { 0 }
+}
