@@ -30,6 +30,7 @@ priv const USAGE: str = """
                                       Godot that the code no longer uses stay, unless you add `--clean`.
                                       `--godot 4.8` opts the workspace into Godot 4.8 bindings (`// @godot 4.8`)
                                       and updates `.gdextension` `compatibility_minimum`
+      doctor [--json]                 check Blood, compiler, Godot, project imports, and cross-compile SDKs
       version                         print gdblood version, Blood version, and host target (same as --version, -V)
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line. `--release` makes it as fast
@@ -55,6 +56,7 @@ pub fn usage_of(command: str) -> str {
         "game" => return GAME_USAGE.clone()
         "rename" => return RENAME_USAGE.clone()
         "upgrade" => return UPGRADE_USAGE.clone()
+        "doctor" => return DOCTOR_USAGE.clone()
         _ => {}
     }
     let lines: Vec<str> = []
@@ -221,7 +223,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "upgrade" || command == "_play-session" }
+priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "doctor" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "upgrade" || command == "_play-session" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -351,6 +353,7 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
         "game" => run_game_command(here, arguments.gdblood, arguments.passed_on)?
         "library" => answer_about_library(arguments.passed_on)?
         "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
+        "doctor" => run_doctor(arguments.gdblood, here, arguments.passed_on)?
         "rename" => run_rename(arguments.gdblood, here, arguments.passed_on)?
         "upgrade" => run_upgrade(arguments.gdblood, here, arguments.passed_on)?
         "generate" => {
