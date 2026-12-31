@@ -33,6 +33,7 @@ var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
 var dvr: RefCounted
+var turn: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -62,6 +63,8 @@ func keep_error(error: Dictionary) -> void:
 		error.frame = frame
 		errors.append(error)
 	lock.unlock()
+	if turn:
+		turn.record_error(error)
 
 
 func _initialize() -> void:
@@ -88,6 +91,8 @@ func _initialize() -> void:
 	audit.play = self
 	dvr = load(get_script().resource_path.get_base_dir().path_join("play_dvr.gd")).new()
 	dvr.play = self
+	turn = load(get_script().resource_path.get_base_dir().path_join("play_turn.gd")).new()
+	turn.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -266,8 +271,10 @@ func start_command(ask: Dictionary) -> void:
 	is_busy = true
 	var dvr_before := frame
 	proofs.begin(ask)
+	turn.begin_turn(ask)
 	await run(ask)
 	dvr.after_command(ask, dvr_before)
+	turn.end_turn(ask)
 	proofs.tell()
 	player.release_all()
 	# Also after a command that failed: a button that goes up may build something, and only a player decides that.
@@ -291,9 +298,9 @@ func run(ask: Dictionary) -> void:
 		"stop":
 			reply.stops = true
 			reply.text = player.let_go(player.kept.keys())
-		"step":
+		"step", "frames":
 			if rest and (not rest.is_valid_int() or int(rest) < 1):
-				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
+				reply.error = "`%s` takes a number of frames, and `%s` is none" % [words[0], rest]
 				return
 			await player.changes.pass_time(int(rest) if rest else 1)
 		"keep":
@@ -349,7 +356,7 @@ func run(ask: Dictionary) -> void:
 			await player.release(rest)
 		"drag":
 			await player.drag(rest, count)
-		"wheel":
+		"wheel", "scroll":
 			await player.wheel(rest)
 		"action":
 			await player.act(rest, count if count else 2)

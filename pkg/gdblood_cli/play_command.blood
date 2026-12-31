@@ -47,11 +47,12 @@ pub const PLAY_USAGE: str = """
       "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
                                     and says why the button did not fire, or that a player could not press it
       "click 320,200"               the mouse at a place of the picture, on a node, or on anything by its words. A node of
-                                    the 3D world is clicked where it is in sight, and the answer says if it is not
+                                    the 3D world is clicked where it is in sight, and the answer says if it is not.
+                                    Add `--index N` when multiple controls match; add `--quiet` to omit the turn delta
       "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5"
       "hold 700,450"                the mouse button stays down there over the next commands: `hover`, `look`, `key Escape`,
                                     until "release". Also "hold Crate right shift", "hold W", "hold Ctrl+W", and "release W"
-      "wheel Rows down 3"           three turns: up, down, left or right
+      "wheel Rows down 3"           three turns: up, down, left or right (alias: `scroll`)
       "hover Start"                 the mouse moves there and stays. Says the tooltip
       "key Space" "key Ctrl+S"      "type hello" writes into the field that was clicked last
       "action jump"                 an action of the project's input map
@@ -60,7 +61,7 @@ pub const PLAY_USAGE: str = """
                                     ctrl, alt or meta is held meanwhile: "drag 700,400 900,400 right" turns many cameras
       "set Player.position = Vector2(10, 20)"
     Let time pass
-      "step 60"                     60 frames, which are one second of the game
+      "step 60"                     60 frames, which are one second of the game (alias: `frames`)
       "wait $$Player.score >= 3 [--frames 600]"       until it is true. Fails after so many frames
 
     After each input you read what `changed` during it: words first, then buttons, panels and the scene, and the 3D world as
@@ -98,7 +99,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -169,6 +170,16 @@ pub struct PlayAnswer {
     pub problems: Vec<Problem> = []
     /// Why the command failed.
     @std.Json(omit_empty) pub error: str = ""
+    /// Machine-readable diagnostic kind (`blocked`, `ambiguous`).
+    @std.Json(omit_empty) pub error_kind: str = ""
+    /// Structured target descriptor when an input command is blocked.
+    @std.Json(omit_empty, raw: true) pub target: str = ""
+    /// Structured occluding blocker descriptor when an input command is blocked.
+    @std.Json(omit_empty, raw: true) pub blocker: str = ""
+    /// Indexed candidate list when a target name matches multiple controls.
+    @std.Json(omit_empty, raw: true) pub candidates: str = ""
+    /// Automatic per-turn delta (visible_modals, state_changes, new_errors, new_traces) unless `--quiet`.
+    @std.Json(omit_empty, raw: true) pub turn: str = ""
     @std.Json(omit_empty) pub ended: Option<bool> = .None
     /// Whom `start` waited for.
     @std.Json(omit_empty) pub waits: Vec<Wait> = []
@@ -184,6 +195,7 @@ pub struct Player {
     knowledge: GameKnowledge
     gdblood: str
     is_json: bool
+    is_quiet: bool = false
     session: PlaySession
     /// Where it writes. A game of `play run` has a folder of its own, and leaves the one alone that somebody plays.
     place: str
@@ -200,7 +212,12 @@ priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), "${p.
 pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let left: Vec<str> = []
     let is_json = false
-    for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
+    let is_quiet = false
+    for word in words {
+        if word == "--json" { is_json = true }
+        else if word == "--quiet" { is_quiet = true }
+        else { left.push(word.clone()) }
+    }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
@@ -247,6 +264,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 
     let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
     let player = open_player(workspace, plain, here, gdblood, is_json, session, PLAYED, generated_dir)?
+    player.is_quiet = is_quiet
     if verb == "stop" {
         let lock = player.lock()?
         defer lock.release()
@@ -397,9 +415,29 @@ pub fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) needs { st
 /// Commands may be written without quotes if there is only one: `play press Start`.
 priv fn split_commands(words: Vec<str>) -> Vec<str> {
     if format_dvr_command(words) is .Some(command) { return [command] }
+    if format_indexed_input_command(words) is .Some(command) { return [command] }
     let rest_is_commands = true
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
     if words[0].contains(" ") || rest_is_commands { words.clone() } else { [std.text.join(words, " ")] }
+}
+
+/// Preserves quoted target names when invoking `gdblood play click "Buy one" --index 1`.
+pub fn format_indexed_input_command(words: Vec<str>) -> Option<str> {
+    if words.len() < 3 { return .None }
+    let verb = words[0].clone()
+    if verb != "click" && verb != "press" && verb != "hover" { return .None }
+    if !words.contains("--index") { return .None }
+    let parts: Vec<str> = [verb]
+    for i in 1..words.len() {
+        let tok = words[i].clone()
+        if tok != "" && !tok.contains(" ") && !tok.contains("\t") && !tok.contains("\"") && !tok.contains("'") {
+            parts.push(tok)
+        } else {
+            let escaped = tok.replace("\\", "\\\\").replace("\"", "\\\"")
+            parts.push("\"$escaped\"")
+        }
+    }
+    .Some(std.text.join(parts, " "))
 }
 
 pub fn check_command(command: str) fails { Stopped } {
@@ -409,7 +447,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -1047,10 +1085,16 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let trimmed_cmd = command.trim().clone()
     let raw_verb = trimmed_cmd.split(" ")[0].clone()
     let extra_json = ""
-    let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" {
-        (trimmed_cmd.clone(), 0u64)
+    let (without_quiet, cmd_quiet) = if raw_verb == "type" || raw_verb == "say" {
+        (trimmed_cmd.clone(), false)
     } else {
-        split_frames(command)?
+        split_quiet_flag(trimmed_cmd)
+    }
+    let is_quiet = p.is_quiet || cmd_quiet
+    let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" {
+        (without_quiet.clone(), 0u64)
+    } else {
+        split_frames(without_quiet)?
     }
     let reason = ""
     if text.trim().starts_with("wait ") {
@@ -1076,11 +1120,11 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         let parsed = parse_diff_shot_args(split_quoted(rest_str), resolved(".")?)?
         words = ["diff-shot"]
         extra_json = ",\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"out\":${std.json.encode<str>(parsed.out)},\"threshold\":${parsed.threshold},\"expect_same\":${parsed.expect_same}"
-    } else if verb != "step" && verb != "status" && text.trim() != verb {
+    } else if verb != "step" && verb != "frames" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]
     }
-    let passing = if verb == "step" && words.len() > 1 { number_in(words[1]) ?? 1 } else if verb == "wait" && frames == 0 { 600 } else { frames }
+    let passing = if (verb == "step" || verb == "frames") && words.len() > 1 { number_in(words[1]) ?? 1 } else if verb == "wait" && frames == 0 { 600 } else { frames }
     let seconds = passing / p.session.max_fps
     // A large game may need longer for a frame than --max-fps leaves it.
     let measured = passing * p.session.frame_us / 1000000
@@ -1092,7 +1136,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let proves = proving is .Some(_)
     let asked = proving ?? Proving { input_line: 0 }
     let endpoint = read_play_endpoint(p.session.folder)?
-    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames$extra_json,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames,\"quiet\":$is_quiet$extra_json,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -1105,7 +1149,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         Stopped { reason } => fail Stopped { reason }
     }
     if reason != "" { if answer.error == "" { answer.text = reason.clone() } else { answer.error = "not yet: $reason. ${answer.error}" } }
-    let passed = if verb == "step" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
+    let passed = if verb == "step" || verb == "frames" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
     if passed >= MEASURED_FRAMES { p.measure((std.sys.Clock.now() - began) / 1000 / passed)? }
     answer
 }
@@ -1130,6 +1174,45 @@ priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {
     ("${command[0..at]}${after[number.len()..after.len()]}", frames)
 }
 
+/// Takes `--quiet` out of a single command string when present outside quotes.
+pub fn split_quiet_flag(command: str) -> (str, bool) {
+    let quote: u8 = 0
+    let escaped = false
+    let i: u64 = 0
+    let n = command.len()
+    while i < n {
+        let ch = command.byte(i)
+        if escaped {
+            escaped = false
+            i += 1
+            continue
+        }
+        if quote != 0 {
+            if ch == '\\' && quote == '"' { escaped = true }
+            else if ch == quote { quote = 0 }
+            i += 1
+            continue
+        }
+        if ch == '"' || ch == '\'' {
+            quote = ch
+            i += 1
+            continue
+        }
+        if i + 7 <= n && command[i..i + 7] == "--quiet" {
+            let before_ok = i == 0 || command.byte(i - 1) == ' '
+            let after_ok = i + 7 == n || command.byte(i + 7) == ' '
+            if before_ok && after_ok {
+                let left = command[0..i].trim()
+                let right = command[i + 7..n].trim()
+                let joined = if left == "" { right.clone() } else if right == "" { left.clone() } else { "$left $right" }
+                return (joined, true)
+            }
+        }
+        i += 1
+    }
+    (command.clone(), false)
+}
+
 priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer needs { std.sys.Fs } fails { std.json.Bad, Stopped } {
     let bytes = std.bytes.of_str(text)
     let c = std.json.Cursor.new(bytes.view_of())
@@ -1142,10 +1225,15 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         build: c.str_or("build", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
+        error_kind: c.str_or("error_kind", "")?
         is_unchanged: if c.get_field("nothing")? is .None { .None } else { .Some(true) }
         ended: if c.get_field("ended")? is .None { .None } else { .Some(true) }
     }
     if c.get_field("value")? is .Some(value) { answer.value = std.text.from_utf8_lossy(value.raw()?) }
+    if c.get_field("target")? is .Some(target) { answer.target = std.text.from_utf8_lossy(target.raw()?) }
+    if c.get_field("blocker")? is .Some(blocker) { answer.blocker = std.text.from_utf8_lossy(blocker.raw()?) }
+    if c.get_field("candidates")? is .Some(candidates) { answer.candidates = std.text.from_utf8_lossy(candidates.raw()?) }
+    if c.get_field("turn")? is .Some(turn) { answer.turn = std.text.from_utf8_lossy(turn.raw()?) }
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }
@@ -1205,8 +1293,84 @@ priv fn show_answer(is_json: bool, answer: PlayAnswer) needs { std.sys.Stdio } f
     if first > 0 { out.push("  printed: .. $first lines before these, for `play log`\n") }
     for i in first..count { out.push("  printed: ${answer.printed[i]}\n") }
     for problem in answer.problems { out.push("  ${problem.show().replace("\n", "\n  ")}\n") }
+    if answer.turn != "" { out.push(format_turn_summary(answer.turn)) }
     if answer.hint != "" { out.push("  ${answer.hint}\n") }
     if answer.ended is .Some(_) { out.push("the game ended\n") }
-    if answer.error != "" { out.push("FAILED: ${answer.error}\n") }
+    if answer.error != "" {
+        out.push("FAILED: ${answer.error}\n")
+        if answer.blocker != "" { out.push(format_blocker_summary(answer.blocker)) }
+        if answer.candidates != "" { out.push(format_candidates_summary(answer.candidates)) }
+    }
     std.sys.Stdio.write_out(out)?
+}
+
+pub fn format_turn_summary(turn_json: str) -> str {
+    let bytes = std.bytes.of_str(turn_json)
+    let c = std.json.Cursor.new(bytes.view_of())
+    (try format_turn_cursor(c)).ok() ?? ""
+}
+
+priv fn format_turn_cursor(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let out = ""
+    let modals = whole(c, "visible_modals")? ?? 0
+    if modals > 0 { out.push("  modals: $modals\n") }
+    if c.get_field("state_changes")? is .Some(changes) {
+        let list = changes
+        while list.next_elem()? is .Some(item) {
+            out.push("  state: ${item.as_str()?}\n")
+        }
+    }
+    if c.get_field("new_traces")? is .Some(traces) {
+        let list = traces
+        while list.next_elem()? is .Some(item) {
+            let seq = whole(item, "seq")? ?? 0
+            let tag = item.str_or("tag", "")?
+            let actor = if item.get_field("actor")? is .Some(a) { a.as_i64()? } else { 0i64 }
+            let decision = item.str_or("decision", "")?
+            let msg = item.str_or("msg", "")?
+            if decision != "" {
+                out.push("  trace: [#$seq] tag=$tag actor=$actor decision=$decision: $msg\n")
+            } else {
+                out.push("  trace: [#$seq] tag=$tag actor=$actor: $msg\n")
+            }
+        }
+    }
+    out
+}
+
+pub fn format_blocker_summary(blocker_json: str) -> str {
+    let bytes = std.bytes.of_str(blocker_json)
+    let c = std.json.Cursor.new(bytes.view_of())
+    (try format_blocker_cursor(c)).ok() ?? ""
+}
+
+priv fn format_blocker_cursor(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let path = c.str_or("path", "")?
+    let kind = c.str_or("type", "")?
+    let handle = c.str_or("handle", "")?
+    if path == "" && kind == "" { return "" }
+    let prefix = if handle != "" { "$handle " } else { "" }
+    "  blocker: $prefix$path ($kind)\n"
+}
+
+pub fn format_candidates_summary(candidates_json: str) -> str {
+    let bytes = std.bytes.of_str(candidates_json)
+    let c = std.json.Cursor.new(bytes.view_of())
+    (try format_candidates_cursor(c)).ok() ?? ""
+}
+
+priv fn format_candidates_cursor(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let out = ""
+    let list = c
+    while list.next_elem()? is .Some(item) {
+        let idx = whole(item, "index")? ?? 0
+        let handle = item.str_or("handle", "")?
+        let path = item.str_or("path", "")?
+        let kind = item.str_or("type", "")?
+        let text = item.str_or("text", "")?
+        let prefix = if handle != "" { "$handle " } else { "" }
+        let label = if text != "" { " \"$text\"" } else { "" }
+        out.push("  candidate [$idx]: $prefix$path ($kind)$label\n")
+    }
+    out
 }

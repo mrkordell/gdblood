@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Tests self-contained Turn Deltas and honest input diagnostics (`blocker`, `candidates`/`--index`,
+multi-point occluded probing, `SubViewport` routing, and `--quiet`) in live Godot.
+
+Usage: play_turn_test.py GAME_FOLDER
+
+GAME_FOLDER is the game `ball` that `check_command_test.py --only-make` made.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+GAME = Path(sys.argv[1]).resolve()
+
+TURN_LAB_BLOOD = """namespace ball
+
+@derive(gdblood.Class)
+pub struct TurnLab.State {
+    pub node: gdblood.Control
+    pub clicks: i64 = 0
+    pub first_buys: i64 = 0
+    pub second_buys: i64 = 0
+    pub partial_hits: i64 = 0
+    pub container_vp_hits: i64 = 0
+    pub standalone_vp_hits: i64 = 0
+}
+
+/// @method
+pub fn TurnLab.on_trace_click(me: TurnLab) needs { gdblood.Godot } {
+    let next = me.clicks() + 1
+    me.set_clicks(next)
+    gdblood.trace("ui", 11, "clicked trace")
+    gdblood.trace_decision("ui", 11, "open_modal", "clicks=$next")
+}
+
+/// @method
+pub fn TurnLab.on_buy_first(me: TurnLab) needs { gdblood.Godot } {
+    me.set_first_buys(me.first_buys() + 1)
+}
+
+/// @method
+pub fn TurnLab.on_buy_second(me: TurnLab) needs { gdblood.Godot } {
+    me.set_second_buys(me.second_buys() + 1)
+}
+
+/// @method
+pub fn TurnLab.on_partial_hit(me: TurnLab) needs { gdblood.Godot } {
+    me.set_partial_hits(me.partial_hits() + 1)
+}
+
+/// @method
+pub fn TurnLab.on_container_vp_hit(me: TurnLab) needs { gdblood.Godot } {
+    me.set_container_vp_hits(me.container_vp_hits() + 1)
+}
+
+/// @method
+pub fn TurnLab.on_standalone_vp_hit(me: TurnLab) needs { gdblood.Godot } {
+    me.set_standalone_vp_hits(me.standalone_vp_hits() + 1)
+}
+"""
+
+TURN_LAB_GD = """extends Node
+
+@onready var lab: Node = $"../TurnLab"
+@onready var modal: ConfirmationDialog = $"../TestModal"
+
+func _ready() -> void:
+	$"../BuyFirst".pressed.connect(func(): lab.on_buy_first())
+	$"../BuySecond".pressed.connect(func(): lab.on_buy_second())
+	$"../PartialBtn".pressed.connect(func(): lab.on_partial_hit())
+	$"../TraceBtn".pressed.connect(func():
+		lab.on_trace_click()
+		modal.popup_centered(Vector2i(260, 120))
+	)
+	$"../ErrorBtn".pressed.connect(func():
+		push_error("synthetic turn error")
+	)
+	$"../VpContainer/InnerVp/ContainerVpBtn".pressed.connect(func(): lab.on_container_vp_hit())
+	$"../StandaloneVp/StandaloneVpBtn".pressed.connect(func(): lab.on_standalone_vp_hit())
+"""
+
+TURN_LAB_SCENE = """[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://turn_lab_wiring.gd" id="1"]
+
+[node name="TurnStage" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="TurnLab" type="TurnLab" parent="."]
+
+[node name="Wiring" type="Node" parent="."]
+script = ExtResource("1")
+
+[node name="BlockedBtn" type="Button" parent="."]
+offset_left = 40.0
+offset_top = 40.0
+offset_right = 180.0
+offset_bottom = 80.0
+text = "Blocked"
+
+[node name="ModalBackdrop" type="ColorRect" parent="."]
+offset_left = 30.0
+offset_top = 30.0
+offset_right = 190.0
+offset_bottom = 90.0
+mouse_filter = 0
+color = Color(0.2, 0.2, 0.2, 0.8)
+
+[node name="BuyFirst" type="Button" parent="."]
+offset_left = 220.0
+offset_top = 40.0
+offset_right = 320.0
+offset_bottom = 80.0
+text = "Buy"
+
+[node name="BuySecond" type="Button" parent="."]
+offset_left = 340.0
+offset_top = 40.0
+offset_right = 440.0
+offset_bottom = 80.0
+text = "Buy"
+
+[node name="PartialBtn" type="Button" parent="."]
+offset_left = 40.0
+offset_top = 120.0
+offset_right = 200.0
+offset_bottom = 180.0
+text = "Partial"
+
+[node name="CenterPatch" type="ColorRect" parent="."]
+offset_left = 80.0
+offset_top = 115.0
+offset_right = 160.0
+offset_bottom = 185.0
+mouse_filter = 0
+color = Color(0.8, 0.2, 0.2, 0.8)
+
+[node name="TraceBtn" type="Button" parent="."]
+offset_left = 240.0
+offset_top = 120.0
+offset_right = 380.0
+offset_bottom = 160.0
+text = "Trigger Trace"
+
+[node name="ErrorBtn" type="Button" parent="."]
+offset_left = 400.0
+offset_top = 120.0
+offset_right = 540.0
+offset_bottom = 160.0
+text = "Trigger Error"
+
+[node name="TestModal" type="ConfirmationDialog" parent="."]
+title = "Confirm Action"
+visible = false
+
+[node name="ScrollBox" type="ScrollContainer" parent="."]
+offset_left = 40.0
+offset_top = 220.0
+offset_right = 220.0
+offset_bottom = 320.0
+
+[node name="Rows" type="VBoxContainer" parent="ScrollBox"]
+custom_minimum_size = Vector2(160, 400)
+
+[node name="Row1" type="Label" parent="ScrollBox/Rows"]
+text = "Row 1"
+
+[node name="VpContainer" type="SubViewportContainer" parent="."]
+offset_left = 260.0
+offset_top = 220.0
+offset_right = 460.0
+offset_bottom = 340.0
+stretch = true
+
+[node name="InnerVp" type="SubViewport" parent="VpContainer"]
+handle_input_locally = false
+size = Vector2i(200, 120)
+
+[node name="ContainerVpBtn" type="Button" parent="VpContainer/InnerVp"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 160.0
+offset_bottom = 70.0
+text = "Container VP"
+
+[node name="StandaloneVp" type="SubViewport" parent="."]
+size = Vector2i(200, 120)
+
+[node name="StandaloneVpBtn" type="Button" parent="StandaloneVp"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 160.0
+offset_bottom = 70.0
+text = "Standalone VP"
+"""
+
+
+def run_play(*words: str, as_json: bool = True) -> tuple[int, list[dict] | str, str]:
+    cmd = [str(GAME / "gdblood/gdblood"), "play"]
+    if as_json:
+        cmd.append("--json")
+    if words and words[0] == "start":
+        words = ("start", "--headless", "--max-fps", os.environ.get("MAX_FPS", "10"), *words[1:])
+    cmd.extend(words)
+    proc = subprocess.run(cmd, cwd=GAME, capture_output=True, text=True, timeout=1500)
+    if as_json:
+        parsed = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        return proc.returncode, parsed, proc.stderr
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def expect(cond: bool, msg: str, got: object) -> None:
+    if not cond:
+        run_play("stop")
+        sys.exit(f"scripts/play_turn_test.py:{sys._getframe(1).f_lineno}: {msg}\n{got}")
+
+
+def main() -> int:
+    blood_file = GAME / "ball/turn_lab.blood"
+    gd_file = GAME / "godot/turn_lab_wiring.gd"
+    scene_file = GAME / "godot/turn_lab.tscn"
+    blood_file.write_text(TURN_LAB_BLOOD)
+    gd_file.write_text(TURN_LAB_GD)
+    scene_file.write_text(TURN_LAB_SCENE)
+    try:
+        # Start the TurnLab scene.
+        rc, answers, err = run_play("start", "--scene", "res://turn_lab.tscn")
+        expect(rc == 0 and answers and not answers[0].get("error"), "failed to start turn_lab.tscn", (rc, answers, err))
+
+        # 1. Blocked click & hover return structured `blocker` + `target` diagnostics.
+        rc, answers, _ = run_play("click", "Blocked")
+        ans = answers[0]
+        expect(rc == 1 and ans.get("error_kind") == "blocked"
+               and ans.get("value", {}).get("error") == "blocked"
+               and ans.get("target", {}).get("name") == "BlockedBtn"
+               and ans.get("blocker", {}).get("name") == "ModalBackdrop"
+               and ans.get("blocker", {}).get("type") == "ColorRect"
+               and ans.get("blocker", {}).get("path") == "ModalBackdrop"
+               and isinstance(ans.get("blocker", {}).get("handle"), str)
+               and len(ans.get("blocker", {}).get("rect", [])) == 4,
+               "blocked click did not return rich structured blocker diagnostic", (rc, ans))
+
+        rc_h, answers_h, _ = run_play("hover", "Blocked")
+        expect(rc_h == 1 and answers_h[0].get("error_kind") == "blocked"
+               and answers_h[0].get("blocker", {}).get("name") == "ModalBackdrop",
+               "blocked hover did not return structured blocker diagnostic", (rc_h, answers_h))
+
+        rc_txt, human_out, _ = run_play("click", "Blocked", as_json=False)
+        expect(rc_txt == 1 and "blocker: ModalBackdrop (ColorRect)" in human_out,
+               "human blocked click output missing blocker summary", (rc_txt, human_out))
+
+        # 2. Ambiguous click returns indexed `candidates` AND `--index 1` selects the second button.
+        rc, answers, _ = run_play("click", "Buy")
+        ans = answers[0]
+        cands = ans.get("candidates", [])
+        expect(rc == 1 and ans.get("error_kind") == "ambiguous"
+               and ans.get("value", {}).get("error") == "ambiguous"
+               and len(cands) == 2
+               and [c["index"] for c in cands] == [0, 1]
+               and [c["name"] for c in cands] == ["BuyFirst", "BuySecond"]
+               and all(set(c.keys()) >= {"index", "handle", "path", "type", "name", "text", "disabled", "rect"} for c in cands),
+               "ambiguous click did not return indexed candidates", (rc, ans))
+
+        rc, answers, _ = run_play("click", "Buy", "--index", "1")
+        ans = answers[0]
+        expect(rc == 0 and not ans.get("error")
+               and "TurnLab.second_buys: 0 -> 1" in ans.get("turn", {}).get("state_changes", []),
+               "`click Buy --index 1` did not click BuySecond with Turn Delta", (rc, ans))
+
+        rc_oob, answers_oob, _ = run_play("click", "Buy", "--index", "5")
+        expect(rc_oob == 1 and answers_oob[0].get("error_kind") == "ambiguous"
+               and len(answers_oob[0].get("candidates", [])) == 2,
+               "out-of-range --index did not report candidates", (rc_oob, answers_oob))
+
+        # 3. Multi-point probing clicks a button whose center is occluded by CenterPatch.
+        rc, answers, _ = run_play("click", "Partial")
+        ans = answers[0]
+        expect(rc == 0 and not ans.get("error")
+               and "TurnLab.partial_hits: 0 -> 1" in ans.get("turn", {}).get("state_changes", []),
+               "multi-point probing failed to click partially-occluded button", (rc, ans))
+
+        # 4. SubViewport click routing (both SubViewportContainer and standalone SubViewport).
+        rc, answers, _ = run_play("click", "Container VP")
+        expect(rc == 0 and "TurnLab.container_vp_hits: 0 -> 1" in answers[0].get("turn", {}).get("state_changes", []),
+               "SubViewportContainer button click failed", (rc, answers))
+
+        rc, answers, _ = run_play("click", "Standalone VP")
+        expect(rc == 0 and "TurnLab.standalone_vp_hits: 0 -> 1" in answers[0].get("turn", {}).get("state_changes", []),
+               "standalone SubViewport button click failed", (rc, answers))
+
+        # 5. Automatic Turn Delta: state_changes + new_traces + visible_modals in ONE click!
+        rc, answers, _ = run_play("click", "Trigger Trace")
+        ans = answers[0]
+        turn = ans.get("turn", {})
+        traces = turn.get("new_traces", [])
+        expect(rc == 0 and turn.get("action") == "click"
+               and turn.get("visible_modals") == 1
+               and "TurnLab.clicks: 0 -> 1" in turn.get("state_changes", [])
+               and any(t.get("tag") == "ui" and t.get("actor") == 11 and t.get("msg") == "clicked trace" for t in traces)
+               and any(t.get("tag") == "ui" and t.get("decision") == "open_modal" and t.get("msg") == "clicks=1" for t in traces),
+               "automatic Turn Delta missing state_changes, new_traces, or visible_modals", (rc, ans))
+
+        # Dismiss the modal with Escape and verify visible_modals drops back to 0.
+        rc, answers, _ = run_play("key", "Escape")
+        expect(rc == 0 and answers[0].get("turn", {}).get("visible_modals") == 0,
+               "modal did not close or visible_modals did not return to 0", (rc, answers))
+
+        # Human output prints turn delta cleanly (state + trace + modals).
+        rc_txt, human_out, _ = run_play("click", "Trigger Trace", as_json=False)
+        expect(rc_txt == 0 and "modals: 1" in human_out
+               and "state: TurnLab.clicks: 1 -> 2" in human_out
+               and "trace:" in human_out and "decision=open_modal" in human_out,
+               "human output missing compact turn delta lines", (rc_txt, human_out))
+        run_play("key", "Escape")
+
+        # Runtime error captured into turn.new_errors.
+        rc, answers, _ = run_play("click", "Trigger Error")
+        new_errs = answers[0].get("turn", {}).get("new_errors", [])
+        expect(rc == 0 and any("synthetic turn error" in e.get("message", "") for e in new_errs),
+               "Turn Delta did not capture new runtime error", (rc, answers))
+
+        # 6. `frames` and `scroll` aliases + `--quiet` omits Turn Delta.
+        rc, answers, _ = run_play("frames", "2")
+        expect(rc == 0 and answers[0].get("turn", {}).get("action") == "frames",
+               "`frames 2` did not return Turn Delta", (rc, answers))
+
+        rc, answers, _ = run_play("scroll", "ScrollBox down 2")
+        expect(rc == 0 and answers[0].get("turn", {}).get("action") == "scroll",
+               "`scroll` alias did not return Turn Delta", (rc, answers))
+
+        rc, answers, _ = run_play("--quiet", "click", "Partial")
+        expect(rc == 0 and "turn" not in answers[0],
+               "global `--quiet` did not omit Turn Delta", (rc, answers))
+
+        rc, answers, _ = run_play("click Partial --quiet")
+        expect(rc == 0 and "turn" not in answers[0],
+               "per-command `--quiet` did not omit Turn Delta", (rc, answers))
+    finally:
+        run_play("stop")
+        for path in (blood_file, gd_file, scene_file, GAME / "godot/turn_lab_wiring.gd.uid"):
+            path.unlink(missing_ok=True)
+    print("ok: `gdblood play` turn deltas and input diagnostics")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
