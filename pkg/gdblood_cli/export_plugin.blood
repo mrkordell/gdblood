@@ -190,6 +190,19 @@ pub fn needs_blood_host_update(gdblood: str, root: str, project_folder: str) -> 
 /// when a game declares `/// @script` classes. Installs a prebuilt host binary if bundled, or compiles directly
 /// with C11 (zero shell scripts required across Linux, Windows, and macOS).
 pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let target = BuildTarget.host()?
+    ensure_blood_host_for(gdblood, root, project_folder, target, CrossToolchain { target })?
+}
+
+/// Cross-target variant of `ensure_blood_host`: installs a bundled prebuilt `libblood_host.<os>.<arch>.<ext>`
+/// or cross-compiles it directly using `cross`'s C compiler and target flags.
+pub fn ensure_blood_host_for(
+    gdblood: str,
+    root: str,
+    project_folder: str,
+    target: BuildTarget,
+    cross: CrossToolchain,
+) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let project = std.path.join(root, project_folder)
     let folder = std.path.join(project, PLUGIN_FOLDER)
     if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
@@ -202,9 +215,9 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 
-    let system = this_system()
-    let arch = this_processor()?
-    let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
+    let system = target.system()
+    let arch = target.processor()
+    let ext = target.lib_ext()
     let lib_path = std.path.join(folder, "bin/libblood_host.$system.$arch.$ext")
 
     if prebuilt_blood_host(gdblood, system, arch, ext) is .Some(prebuilt) {
@@ -233,32 +246,38 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     }
     if !needs_build { return }
 
-    if !has_compiler() {
+    if !cross.is_cross && !has_compiler() {
         fail Stopped { reason: "cannot build the Blood script host: Apple's Command Line Tools are not installed (`xcode-select --install`)" }
     }
-    let mingw_clang: Option<str> = if system == "windows" {
-        if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(mingw) {
-            let base = with_slashes(mingw)
-            if std.sys.which("$base/bin/x86_64-w64-mingw32-clang.exe", .AllowScripts) is .Some(p) {
-                .Some(p)
-            } else {
-                std.sys.which("$base/bin/clang.exe", .AllowScripts)
-            }
+    let cc = if cross.is_cross && cross.host_cc != "" {
+        cross.host_cc.clone()
+    } else {
+        let mingw_clang: Option<str> = if system == "windows" {
+            if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(mingw) {
+                let base = with_slashes(mingw)
+                if std.sys.which("$base/bin/x86_64-w64-mingw32-clang.exe", .AllowScripts) is .Some(p) {
+                    .Some(p)
+                } else {
+                    std.sys.which("$base/bin/clang.exe", .AllowScripts)
+                }
+            } else { .None }
         } else { .None }
-    } else { .None }
-    let macos_clang: Option<str> = if system == "macos" && exists("/usr/bin/clang") { .Some("/usr/bin/clang") } else { .None }
-    let cc = std.sys.Env.var("BLOOD_CC")
-        ?? mingw_clang
-        ?? own_clang()
-        ?? macos_clang
-        ?? std.sys.which("clang", .AllowScripts)
-        ?? std.sys.which("cc", .AllowScripts)
-        ?? fail Stopped { reason: "cannot build the Blood script host: no C compiler found (set BLOOD_CC or install clang)" }
+        let macos_clang: Option<str> = if system == "macos" && exists("/usr/bin/clang") { .Some("/usr/bin/clang") } else { .None }
+        std.sys.Env.var("BLOOD_CC")
+            ?? mingw_clang
+            ?? own_clang()
+            ?? macos_clang
+            ?? std.sys.which("clang", .AllowScripts)
+            ?? std.sys.which("cc", .AllowScripts)
+            ?? fail Stopped { reason: "cannot build the Blood script host: no C compiler found (set BLOOD_CC or install clang)" }
+    }
 
     let tmp_path = "$lib_path.tmp"
     let headers = std.path.join(gdblood, "pkg/gdblood_sys/godot_headers")
     let sys_dir = std.path.join(gdblood, "pkg/gdblood_sys")
-    let args: Vec<str> = ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
+    let args: Vec<str> = []
+    for flag in cross.host_cc_flags { args.push(flag.clone()) }
+    for flag in ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"] { args.push(flag.clone()) }
     if system == "macos" {
         args.push("-dynamiclib")
         args.push("-fPIC")
@@ -279,6 +298,11 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     if system != "windows" { args.push("-lpthread") }
 
     let cmd = command_in(root, cc, args)
+    if cross.is_cross {
+        let base_env: Vec<str> = []
+        for (name, value) in std.sys.Env.vars() { base_env.push("$name=$value") }
+        cmd.env = .Some(cross.apply_env(base_env))
+    }
     let _ = std.sys.Process.run(cmd) catch {
         std.sys.Nonzero { output, .. } => {
             let _ = try std.sys.Fs.remove(tmp_path)

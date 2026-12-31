@@ -146,13 +146,21 @@ glibc. If the system refuses, and on Windows and macOS, they have the priority o
 ## Windows
 
 Blood compiles for Windows on Linux, but links with the libraries of Visual Studio and the Windows SDK, which come under
-Microsoft's license terms. `scripts/windows_from_linux_clang.sh` links with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
-instead. Unpack its `ucrt` release for Linux, then, in the folder of your game and after `gdblood generate`:
+Microsoft's license terms. `gdblood build --target windows-x86_64` (alias `windows-x64`) links with
+[llvm-mingw](https://github.com/mstorsjo/llvm-mingw) directly in pure Blood — no Bash wrapper script needed — and writes
+the matching `.dll` and `.made-from` hash files for every `windows.*` entry in your `.gdextension` file:
 
 ```sh
-GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw BLOOD_CC="$PWD/gdblood/scripts/windows_from_linux_clang.sh" \
-  blood build my_game --emit cdylib --target windows-x64 -o godot/bin/my_game.dll
+# Unpack the Linux `ucrt` release of llvm-mingw, then in your game folder:
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64
+
+# Release only, or write to a custom path before adding windows.* to .gdextension:
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64 --release
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x64 --to godot/bin/my_game.dll
 ```
+
+You can also build every target listed in `.gdextension` in one command with `gdblood build --target all` (or invoke
+`scripts/windows_from_linux_clang.sh` directly when calling `blood build` by hand).
 
 By its list of imports the library needs only what Windows 10 and 11 come with, but it has not run on one that has nothing
 else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
@@ -175,17 +183,18 @@ What is different there:
 
 ## macOS
 
-Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2, whose archive has the headers of
-macOS and `libSystem.tbd`, and install Clang and lld:
+Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2 (only its macOS headers and
+`libSystem.tbd` are used — nothing of Zig is executed), install Clang and `lld` (`ld64.lld`), and run `gdblood build --target`:
 
-```bash
-gdblood/gdblood generate
-GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh \
-  blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
+```sh
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood build --target macos-arm64
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood build --target macos-x86_64 --release
 ```
 
-`--dev --opt=1` instead of `--release` gives a debug build. `lipo -create` on a Mac joined `macos-arm64` and `macos-x64` into
-a universal library that Godot loaded.
+Pass `--debug` for a debug build, `--to FILE` to write a single `.dylib` without editing `.gdextension`, or `--target all`
+to build every platform listed in `.gdextension` (each library gets its matching `.made-from` file automatically). `lipo -create`
+on a Mac can also join `macos-arm64` and `macos-x86_64` into a universal library. (`scripts/macos_from_linux.sh` remains available
+if you invoke `blood build` directly.)
 
 On a Mac (`arm64`), `gdblood build`, Play in the editor, and the export plugin build natively with only Apple's Command Line
 Tools — no Homebrew, Xcode, or Bash required. They expect the `gdblood` binary and Blood in `~/Library/Caches/gdblood/tools`
