@@ -193,8 +193,16 @@ pub fn path_of(library: NamedLibrary, project: str, file: str) -> str {
 }
 
 /// `file` is the `.gdextension` file that names them and `project` the folder of `project.godot`, both from
-/// the workspace's folder.
-pub fn choose_libraries(libraries: Vec<NamedLibrary>, system: str, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
+/// the workspace's folder. When `allow_exports_only` is true (cross-target builds), a target that only
+/// lists release/template entries is accepted even without a debug/editor entry.
+pub fn choose_libraries(
+    libraries: Vec<NamedLibrary>,
+    system: str,
+    processor: str,
+    project: str,
+    file: str,
+    allow_exports_only: bool = false,
+) -> ChosenLibraries fails { Stopped } {
     let chosen = ChosenLibraries {}
     let exported: Vec<str> = []
     for library in libraries {
@@ -207,8 +215,11 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, system: str, processor: st
         let is_exported = library.key.contains("release") || library.key.contains("template")
         if is_exported { add_new(mut exported, path) } else { add_new(mut chosen.for_editor, path) }
     }
-    if chosen.for_editor.is_empty() {
+    if chosen.for_editor.is_empty() && (!allow_exports_only || exported.is_empty()) {
         let found = if chosen.left_alone.is_empty() { "" } else { " (${std.text.join(chosen.left_alone, "; ")})" }
+        if allow_exports_only {
+            fail Stopped { reason: "$file names no library for $system-$processor$found. Add a line such as `$system.debug.$processor = \"res://bin/${example_name(system)}\"` or `$system.release.$processor = \"res://bin/${example_name(system)}\"`, or pass `--to FILE`" }
+        }
         fail Stopped { reason: "$file names no library for the editor$found. It needs a line such as `$system.debug.$processor = \"res://bin/${example_name(system)}\"`" }
     }
     for path in exported {

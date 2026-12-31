@@ -39,10 +39,12 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
         .Debugger => [PlannedBuild { kind: .Debugger, paths: editor }]
         .Editor if libraries.shared is .None => [PlannedBuild { kind: .Debug, paths: editor }]
         .Editor => [PlannedBuild { kind: .Release, paths: editor }]
-        .Every if !exports.is_empty() && libraries.shared is .None => [
-            PlannedBuild { kind: .Debug, paths: editor }
-            PlannedBuild { kind: .Release, paths: exports }
-        ]
+        .Every if !exports.is_empty() && libraries.shared is .None => {
+            let out: Vec<PlannedBuild> = []
+            if !editor.is_empty() { out.push(PlannedBuild { kind: .Debug, paths: editor }) }
+            out.push(PlannedBuild { kind: .Release, paths: exports })
+            out
+        }
         .Place { kind, path } => [PlannedBuild { kind, paths: [path.clone()] }]
         _ => {
             for path in exports { editor.push(path.clone()) }
@@ -64,6 +66,8 @@ pub struct WantedGame {
     pub is_watched: bool = false
     /// Whether somebody else says what a build that works warns of.
     pub is_reported: bool = false
+    /// Target platform to compile for (`.None` means the host platform).
+    pub target: Option<BuildTarget> = .None
 }
 
 /// The reason why a build ended because the source changed meanwhile.
@@ -81,6 +85,14 @@ pub struct BuiltGame {
     pub is_new: bool
     /// The number of the file with the library that Godot loads outside an exported game. 0 if somebody has replaced it.
     pub file: u64
+    /// Target platform that was built.
+    pub target: BuildTarget = .LinuxX86_64
+    /// Whether this was a cross-target build (target != host).
+    pub is_cross: bool = false
+    /// Cross-toolchain fingerprint for shared cache (empty for native host builds).
+    pub cross_stamp: str = ""
+    /// Whether this cross build dropped outer `BLOOD_CPU` due to cross-architecture targeting.
+    pub drops_blood_cpu: bool = false
 }
 
 /// The program named by an environment variable, or `fallback` from the `PATH`.
@@ -142,6 +154,15 @@ pub fn Game.find_libraries(game: Game) -> ChosenLibraries needs { std.sys.Env } 
     choose_libraries(game.libraries, this_system(), this_processor()?, game.project_folder, file)?
 }
 
+/// Which libraries of the game are configured for `target` in its `.gdextension` file.
+pub fn Game.find_libraries_for(game: Game, root: str, target: BuildTarget, is_cross: bool) -> ChosenLibraries needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if !is_cross { return game.find_libraries()? }
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let text = read_file(std.path.join(root, file))?
+    let libs = read_libraries(text, target.system()) catch { Stopped { reason } => fail Stopped { reason: "$file:$reason" } }
+    choose_libraries(libs, target.system(), target.processor(), game.project_folder, file, true)?
+}
+
 /// Writes the generated files, builds the library and puts it wherever the `.gdextension` file says.
 ///
 /// The library changes in one step and only when the build worked, so a game or an editor that has
@@ -186,9 +207,9 @@ priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env
 priv fn BuiltGame.share(built: BuiltGame, source: str, mut stamp: ToolStamp) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let missing: Vec<(str, str)> = []
     for build in built.builds {
-        let path = shared_library(source, built.game.package, build.kind_name(), blood_program()?, mut stamp)? ?? continue
+        let path = shared_library(source, built.game.package, build.kind_name(), blood_program()?, mut stamp, built.cross_stamp, built.drops_blood_cpu)? ?? continue
         // The notes say that this file is the one from this source.
-        if !exists("$path.sha256") && build.is_up_to_date(built.root, source)? { missing.push((std.path.join(built.root, build.paths[0]), path)) }
+        if !exists("$path.sha256") && build.is_up_to_date(built.root, source, built.is_cross)? { missing.push((std.path.join(built.root, build.paths[0]), path)) }
     }
     if missing.is_empty() || !is_committed(built.root) { return }
     for (library, path) in missing { share_library(library, path)? }
@@ -211,19 +232,36 @@ priv struct CompiledGame {
     compiled: Vec<Option<str>>
     /// The pages of the editor's help.
     class_docs: str
+    target: BuildTarget
+    is_cross: bool
+    cross_stamp: str
+    drops_blood_cpu: bool
 }
 
 priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: ToolStamp, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let target = wanted.target ?? BuildTarget.host()?
+    let cross = prepare_cross_toolchain(target, root)?
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(wanted.name, wanted.here)?
-    let libraries = game.find_libraries()?
+    let libraries = if cross.is_cross && wanted.builds is .Place { .. } {
+        ChosenLibraries {}
+    } else {
+        game.find_libraries_for(root, target, cross.is_cross)?
+    }
     let blood = blood_program()?
     let unread = ""
     let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
     let has_scripts = plan.files.any({ f => f.package == game.package && f.file_name == "library_entry.blood" && f.text.contains("ext.script_class<") })
-    if has_scripts { ensure_blood_host(wanted.gdblood, root, game.project_folder)? }
+    if has_scripts { ensure_blood_host_for(wanted.gdblood, root, game.project_folder, target, cross)? }
 
     let builds = libraries.plan(wanted.builds)
+    for build in builds {
+        if build.paths.is_empty() {
+            let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+            let kind = build.kind_name()
+            fail Stopped { reason: "$file names no $kind library for ${target.name()}. Add a `${target.system()}.$kind.${target.processor()}` line, pass `--release`, or pass `--to FILE`" }
+        }
+    }
     if libraries.shared is .Some(_) && (wanted.builds is .Every || wanted.builds is .Editor) {
         let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
         tell("gdblood: making a release build because $file names one library for debug and release. Pass --debug, enable the export plugin, or give each its own library for faster debug builds")
@@ -233,24 +271,36 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
     let compiled: Vec<Option<str>> = []
     for build in builds {
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-        let folder = if wanted.builds is .Place { .. } { "to" } else { build.kind_name() }
-        let output = std.path.join(own_folder(root, ".gdblood/$folder")?, file_name(build.paths[0]))
-        if build.is_up_to_date(root, source)? {
+        let sub = if wanted.builds is .Place { .. } { "to" } else { build.kind_name() }
+        let folder = if cross.is_cross { ".gdblood/cross/${target.name()}/$sub" } else { ".gdblood/$sub" }
+        let output = std.path.join(own_folder(root, folder)?, file_name(build.paths[0]))
+        if build.is_up_to_date(root, source, cross.is_cross)? {
             compiled.push(.None)
             continue
         }
         // Not to `output`, which Blood compares with what it wrote.
         let taken = "$output.shared"
-        let shared = shared_library(source, game.package, build.kind_name(), blood, mut stamp)?
+        let shared = shared_library(source, game.package, build.kind_name(), blood, mut stamp, cross.cache_stamp, cross.drops_blood_cpu)?
         let is_taken = if shared is .Some(path) { take_shared(path, taken) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) } } else { false }
         if is_taken { tell("gdblood: this source is built already, in another folder on this computer") }
-        if is_taken && build.kind is .Release { say_if_slower(mut said)? }
-        compiled.push(.Some(if is_taken { taken } else { compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut stamp, mut said)? }))
+        if is_taken && !cross.is_cross && build.kind is .Release { say_if_slower(mut said)? }
+        compiled.push(.Some(if is_taken { taken } else { compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, target, cross, mut stamp, mut said)? }))
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
     for i in 0..plan.class_docs.len() { if workspace.games[i].package == game.package { class_docs = plan.class_docs[i].clone() } }
-    CompiledGame { game, godot_api: workspace.godot_api.clone(), libraries, builds, compiled, class_docs }
+    CompiledGame {
+        game
+        godot_api: workspace.godot_api.clone()
+        libraries
+        builds
+        compiled
+        class_docs
+        target
+        is_cross: cross.is_cross
+        cross_stamp: cross.cache_stamp.clone()
+        drops_blood_cpu: cross.drops_blood_cpu
+    }
 }
 
 /// Builds from the source with the hash `source`. Returns the path of the library.
@@ -263,19 +313,27 @@ priv fn compile_library(
     build_kind: BuildKind,
     library: str,
     source: str,
+    target: BuildTarget,
+    cross: CrossToolchain,
     mut stamp: ToolStamp,
     mut said: Vec<str>,
 ) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
     let is_debug = !(build_kind is .Release)
+    let is_host_linux = std.os.linux() && !cross.is_cross && target.is_linux()
     try {
         std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
-        let arguments: Vec<str> = ["--slot", BUILD_SLOT, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
+        let slot = if cross.is_cross { "$BUILD_SLOT-${target.name()}" } else { BUILD_SLOT.clone() }
+        let arguments: Vec<str> = ["--slot", slot, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
+        if cross.is_cross {
+            arguments.push("--target")
+            arguments.push(target.blood_target())
+        }
         if is_debug { arguments.push("--dev") }
         // C stays without optimization, by which it knows that this is a debug build.
         if build_kind is .Debug { arguments.push("--opt=1") }
-        // Blood writes no lines for the other systems.
-        let has_lines = std.os.linux() && (is_debug || can_read_lines()?)
+        // Blood writes no lines for the other systems or cross targets.
+        let has_lines = is_host_linux && (is_debug || can_read_lines()?)
         if has_lines { arguments.push("--symbols") }
         // Another version of Blood starts over too.
         let version = stamp.blood_version(blood)?
@@ -286,7 +344,19 @@ priv fn compile_library(
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
         let compiler = if has_lines { ClangChoice.find(build_kind, root)? } else { ClangChoice {} }
-        if has_lines { command.env = .Some(compiler.environment.clone()) }
+        if cross.is_cross {
+            let base_env: Vec<str> = match command.env {
+                .Some(existing) => existing.clone()
+                .None => {
+                    let all: Vec<str> = []
+                    for (name, value) in std.sys.Env.vars() { all.push("$name=$value") }
+                    all
+                }
+            }
+            command.env = .Some(cross.apply_env(base_env))
+        } else if has_lines {
+            command.env = .Some(compiler.environment.clone())
+        }
         let watched = Watched { what: "blood build", folder: own_folder(root, ".gdblood")?, has_limit: false }
         let waits: Vec<Wait> = []
         let output = run_long(command, watched, mut waits)?
@@ -305,12 +375,12 @@ priv fn compile_library(
         }
         std.sys.Fs.write_atomic(built_with, std.bytes.of_str(version).view_of())?
         clean_objects()
-        if build_kind is .Release && compiler.should_have_lto() {
+        if is_host_linux && build_kind is .Release && compiler.should_have_lto() {
             let marked = std.sys.Process.run_status(gdblood_script("author_lines_table.sh", ["has-lto", library.clone()])?)?
             if !(marked.status is .Code { code: 0 }) { said.push(why_slower(compiler.linker)) }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    if !std.os.linux() { return library.clone() }
+    if !is_host_linux { return library.clone() }
     let functions = ""
     for i in 0..plan.places.len() { if workspace.games[i].package == game.package { functions = plan.places[i].clone() } }
     if is_debug { add_functions(library, functions)? } else { add_lines_table(workspace, game, library, source, functions)? }
@@ -454,14 +524,26 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
                     claim_library(library, library_hash)?
                     replace_library(library, bytes.view_of())?
                 }
-                note_library(library, compiled.builds[i].kind_name(), source, library_hash)?
+                note_library(library, compiled.builds[i].kind_name(), source, library_hash, compiled.is_cross)?
             }
         }
         if !is_for_export { compiled.forget_outdated(root, source)? }
         // The number first: if the file is replaced after that, the number is none that anybody can run.
         let file = file_number(std.path.join(root, compiled.builds[0].paths[0]))
-        if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
-        BuiltGame { game, root: root.clone(), godot_api: compiled.godot_api.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
+        if !compiled.builds[0].is_up_to_date(root, source, compiled.is_cross)? { file = 0 }
+        BuiltGame {
+            game
+            root: root.clone()
+            godot_api: compiled.godot_api.clone()
+            libraries: compiled.libraries.clone()
+            builds: compiled.builds.clone()
+            is_new
+            file
+            target: compiled.target
+            is_cross: compiled.is_cross
+            cross_stamp: compiled.cross_stamp.clone()
+            drops_blood_cpu: compiled.drops_blood_cpu
+        }
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
@@ -492,7 +574,7 @@ priv fn CompiledGame.forget_outdated(compiled: CompiledGame, root: str, source: 
     for path in compiled.libraries.for_exports {
         let library = std.path.join(root, path)
         if compiled.builds.any({ build => build.paths.contains(path) }) || !exists(library) { continue }
-        forget_library(library, source)?
+        forget_library(library, source, compiled.is_cross)?
         if !exists(library) { tell("gdblood: deleted $path, which was made from older source. An export makes a new one") }
     }
 }
@@ -522,8 +604,8 @@ priv fn gdblood_script(name: str, arguments: Vec<str>) -> std.sys.Command needs 
 
 priv fn PlannedBuild.kind_name(build: PlannedBuild) -> str { match build.kind { .Debug => "debug", .Debugger => "debugger", .Release => "release" } }
 
-priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    for path in build.paths { if !(check_library(std.path.join(root, path), build.kind_name(), source)? is .UpToDate) { return false } }
+priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str, is_cross: bool = false) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    for path in build.paths { if !(check_library(std.path.join(root, path), build.kind_name(), source, is_cross)? is .UpToDate) { return false } }
     true
 }
 
@@ -544,19 +626,64 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
         for path in build.paths { written.push("$path$suffix") }
     }
     let libraries = std.text.join(written, " and ")
-    let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
+    let target_note = if built.is_cross { " [${built.target.name()}]" } else { "" }
+    let what = if built.is_new { "built $libraries$target_note" } else { "up to date: $libraries$target_note" }
     tell("gdblood: $what in $milliseconds ms")
     let has_debug = false
     let has_release = false
     for build in built.builds { if build.kind is .Release { has_release = true } else { has_debug = true } }
-    if std.os.linux() && has_release && !can_read_lines()? {
+    let is_host_linux = std.os.linux() && !built.is_cross && built.target.is_linux()
+    if is_host_linux && has_release && !can_read_lines()? {
         tell("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
     }
-    if std.os.linux() && has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
+    if is_host_linux && has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
         tell("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
     }
     for line in built.libraries.left_alone { tell("gdblood: $line") }
     built
+}
+
+/// Builds every supported platform target configured in the game's `.gdextension` file.
+/// Validates all target toolchains up front before starting any build so missing cross SDKs fail fast.
+pub fn build_all_targets(
+    gdblood: str,
+    here: str,
+    name: str,
+    explicit_wanted: Option<WantedBuilds>,
+    _exports_build: bool,
+) needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { Stopped } {
+    let root = find_workspace(here)?
+    let workspace = GameWorkspace.open(root)?
+    let game = workspace.choose_game(name, here)?
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let text = read_file(std.path.join(root, file))?
+    let targets = targets_in_extension(text, game.project_folder, file, .Some(BuildTarget.host()?))?
+    if targets.is_empty() {
+        fail Stopped { reason: "$file names no supported targets under `[libraries]`. Add entries for linux-x86_64, windows-x86_64, macos-arm64, or macos-x86_64." }
+    }
+    for target in targets {
+        let _ = prepare_cross_toolchain(target, root)?
+    }
+    let names: Vec<str> = []
+    for target in targets { names.push(target.name()) }
+    tell("gdblood: building ${targets.len()} ${if targets.len() == 1 { "target" } else { "targets" }}: ${std.text.join(names, ", ")}")
+    let builds = explicit_wanted.clone() ?? WantedBuilds.Every
+    for target in targets {
+        let wanted = WantedGame {
+            gdblood: gdblood.clone()
+            here: here.clone()
+            name: game.package.clone()
+            builds: builds.clone()
+            target: .Some(target)
+        }
+        let _ = build_and_say(wanted)?
+    }
 }
 
 /// Makes Godot's list of extensions what its own scan would make it. Up to 4.8 Godot crashes after a headless import that

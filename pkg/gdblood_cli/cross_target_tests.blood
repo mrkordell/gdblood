@@ -1,0 +1,342 @@
+namespace gdblood_cli
+
+test "parse_target_request accepts canonical names, aliases, and all" {
+    assert parse_target_request("linux-x86_64")? == .Single { target: .LinuxX86_64 }
+    assert parse_target_request("linux-x64")? == .Single { target: .LinuxX86_64 }
+    assert parse_target_request("linux-arm64")? == .Single { target: .LinuxArm64 }
+    assert parse_target_request("linux-aarch64")? == .Single { target: .LinuxArm64 }
+    assert parse_target_request("windows-x86_64")? == .Single { target: .WindowsX86_64 }
+    assert parse_target_request("windows-x64")? == .Single { target: .WindowsX86_64 }
+    assert parse_target_request("WINDOWS-X64")? == .Single { target: .WindowsX86_64 }
+    assert parse_target_request("macos-arm64")? == .Single { target: .MacosArm64 }
+    assert parse_target_request("macos-aarch64")? == .Single { target: .MacosArm64 }
+    assert parse_target_request("macos-x86_64")? == .Single { target: .MacosX86_64 }
+    assert parse_target_request("macos-x64")? == .Single { target: .MacosX86_64 }
+    assert parse_target_request("all")? == .All
+    assert parse_target_request(" ALL ")? == .All
+
+    let bad = try parse_target_request("plan9-mips")
+    assert bad is .Err(stopped) && stopped.reason.contains("unknown target") && stopped.reason.contains("windows-x86_64") && stopped.reason.contains("macos-arm64")
+}
+
+test "BuildTarget maps to Blood --target triples and Godot platform tags" {
+    assert BuildTarget.LinuxX86_64.blood_target() == "linux-x64"
+    assert BuildTarget.LinuxX86_64.system() == "linux" && BuildTarget.LinuxX86_64.processor() == "x86_64" && BuildTarget.LinuxX86_64.lib_ext() == "so"
+    assert BuildTarget.LinuxArm64.blood_target() == "linux-arm64"
+    assert BuildTarget.WindowsX86_64.blood_target() == "windows-x64"
+    assert BuildTarget.WindowsX86_64.system() == "windows" && BuildTarget.WindowsX86_64.processor() == "x86_64" && BuildTarget.WindowsX86_64.lib_ext() == "dll"
+    assert BuildTarget.MacosArm64.blood_target() == "macos-arm64"
+    assert BuildTarget.MacosArm64.system() == "macos" && BuildTarget.MacosArm64.processor() == "arm64" && BuildTarget.MacosArm64.lib_ext() == "dylib"
+    assert BuildTarget.MacosX86_64.blood_target() == "macos-x64"
+    assert BuildTarget.MacosX86_64.system() == "macos" && BuildTarget.MacosX86_64.processor() == "x86_64" && BuildTarget.MacosX86_64.lib_ext() == "dylib"
+}
+
+test "read_arguments parses --target and rejects invalid combinations" {
+    let win = read_arguments(["build", "--target", "windows-x64", "--release"])?
+    assert win.command == "build" && win.target == .Some(.Single { target: .WindowsX86_64 }) && win.wanted is .Some(.Release)
+
+    let eq = read_arguments(["build", "my_game", "--target=macos-arm64", "--to", "out/lib.dylib"])?
+    assert eq.name == "my_game" && eq.target == .Some(.Single { target: .MacosArm64 }) && eq.output == "out/lib.dylib"
+
+    let all = read_arguments(["build", "--target", "all"])?
+    assert all.target == .Some(.All)
+
+    assert (try read_arguments(["build", "--target"])).is_err()
+    assert (try read_arguments(["build", "--target", "bogus"])).is_err()
+    assert (try read_arguments(["run", "--target", "windows-x86_64"])).is_err()
+    assert (try read_arguments(["build", "--target", "all", "--to", "out.dll"])).is_err()
+    assert (try read_arguments(["build", "--target", "windows-x86_64", "--if-needed"])).is_err()
+}
+
+test "targets_in_extension discovers multi-platform targets without clobbering untagged entries" {
+    let explicit = """
+        [libraries]
+        linux.debug.x86_64 = "res://bin/libgame.debug.so"
+        linux.release.x86_64 = "res://bin/libgame.so"
+        windows.release.x86_64 = "res://bin/game.dll"
+        macos.release.arm64 = "res://bin/libgame.arm64.dylib"
+        macos.release.x86_64 = "res://bin/libgame.x64.dylib"
+        """
+    let found = targets_in_extension(explicit, "godot", "godot/game.gdextension")?
+    assert found == [BuildTarget.LinuxX86_64, BuildTarget.WindowsX86_64, BuildTarget.MacosArm64, BuildTarget.MacosX86_64]
+
+    // Untagged macOS entry should only build once (macos-arm64) rather than overwriting with macos-x86_64.
+    let untagged = """
+        [libraries]
+        linux.debug = "res://bin/libgame.so"
+        macos.release = "res://bin/libgame.dylib"
+        """
+    let found_untagged = targets_in_extension(untagged, "godot", "godot/game.gdextension")?
+    assert found_untagged == [BuildTarget.LinuxX86_64, BuildTarget.MacosArm64]
+
+    // Preferred host architecture wins for untagged entries (for example Linux arm64 or Intel Mac hosts).
+    let found_arm_host = targets_in_extension(untagged, "godot", "godot/game.gdextension", .Some(.LinuxArm64))?
+    assert found_arm_host == [BuildTarget.LinuxArm64, BuildTarget.MacosArm64]
+    let found_intel_mac = targets_in_extension(untagged, "godot", "godot/game.gdextension", .Some(.MacosX86_64))?
+    assert found_intel_mac == [BuildTarget.MacosX86_64, BuildTarget.LinuxX86_64]
+
+    // Release-only cross target plans cleanly with .Every without producing an empty Debug plan.
+    let win_libs = choose_libraries(read_libraries(explicit, "windows")?, "windows", "x86_64", "godot", "godot/game.gdextension", true)?
+    assert win_libs.for_editor.is_empty() && win_libs.for_exports == ["godot/bin/game.dll"]
+    let plan = win_libs.plan(.Every)
+    assert plan.len() == 1 && plan[0].kind is .Release && plan[0].paths == ["godot/bin/game.dll"]
+}
+
+test "translate_windows_clang_args matches windows_from_linux_clang.sh and gdblood_clang.c contracts" {
+    // Compiling Blood's .ll IR passes through unchanged.
+    let ll_args: Vec<str> = ["-c", "--target=x86_64-pc-windows-msvc", "-O2", "mod.ll", "-o", "mod.o"]
+    assert translate_windows_clang_args(ll_args) == ll_args
+
+    // Version / search-dir probes pass through unchanged.
+    let probe: Vec<str> = ["--version"]
+    assert translate_windows_clang_args(probe) == probe
+
+    // C compilation replaces MSVC target and strips MS runtime flags.
+    let c_args: Vec<str> = ["-c", "--target=x86_64-pc-windows-msvc", "-fms-runtime-lib=dll", "-mno-incremental-linker-compatible", "bridge.c", "-o", "bridge.o"]
+    assert translate_windows_clang_args(c_args) == ["--target=x86_64-w64-windows-gnu", "-c", "bridge.c", "-o", "bridge.o"]
+
+    // Linking translates MSVC linker flags, drops VS libs, and appends __chkstk/_fltused aliases.
+    let link_args: Vec<str> = [
+        "--target=x86_64-pc-windows-msvc"
+        "-shared"
+        "mod.o"
+        "-lmsvcrt"
+        "-lucrt"
+        "-lvcruntime"
+        "-llegacy_stdio_definitions"
+        "-Wl,/Brepro"
+        "-Wl,/OPT:REF"
+        "-Wl,/OPT:SAFEICF"
+        "-Wl,/DEBUG"
+        "-Wl,/pdbaltpath:foo.pdb"
+        "-Wl,/MANIFEST:NO"
+        "-Wl,/INCREMENTAL:NO"
+        "-Wl,/NODEFAULTLIB:libcmt"
+        "-Wl,/OPT:ICF"
+        "-Xlinker"
+        "/IMPLIB:out/game.lib"
+        "-Xlinker"
+        "/PDB:out/game.pdb"
+        "-Wl,/DEBUG:NONE"
+        "-o"
+        "out/game.dll"
+    ]
+    let got = translate_windows_clang_args(link_args)
+    assert got == [
+        "--target=x86_64-w64-windows-gnu"
+        "-shared"
+        "mod.o"
+        "-Wl,--no-insert-timestamp"
+        "-Wl,--gc-sections"
+        "-Wl,--icf=safe"
+        "-Xlinker"
+        "--out-implib=out/game.lib"
+        "-Xlinker"
+        "--pdb=out/game.pdb"
+        "-Wl,--strip-debug"
+        "-o"
+        "out/game.dll"
+        "-Xlinker"
+        "-Xlink=/alternatename:__chkstk=___chkstk_ms"
+        "-Xlinker"
+        "-Xlink=/alternatename:_fltused=___chkstk_ms"
+    ]
+}
+
+test "translate_macos_clang_args and translate_macos_ld_args match macos_from_linux.sh contracts" {
+    assert normalize_macos_version("") == "15.0"
+    assert normalize_macos_version("15") == "15.0"
+    assert normalize_macos_version("14.4") == "14.4"
+
+    let cc = translate_macos_clang_args("/sdk/macos", ["-O2", "-c", "a.c"])
+    assert cc == ["-isysroot", "/sdk/macos", "-O2", "-c", "a.c"]
+
+    let ld = translate_macos_ld_args("/sdk/macos", [
+        "-dylib"
+        "-arch"
+        "arm64"
+        "-macosx_version_min"
+        "15.0"
+        "-F/System/Library/Frameworks"
+        "-F/Library/Frameworks"
+        "-syslibroot"
+        "/old/sdk"
+        "-o"
+        "libgame.dylib"
+        "a.o"
+    ])
+    assert ld == [
+        "-syslibroot"
+        "/sdk/macos"
+        "-adhoc_codesign"
+        "-dylib"
+        "-arch"
+        "arm64"
+        "-platform_version"
+        "macos"
+        "15.0"
+        "15.0"
+        "-o"
+        "libgame.dylib"
+        "a.o"
+    ]
+}
+
+test "cross_wrapper_kind and newest_versioned_tool identify wrappers and linkers" {
+    assert cross_wrapper_kind("gdblood") == .None
+    assert cross_wrapper_kind("gdblood-windows-clang") == .WindowsClang
+    assert cross_wrapper_kind("gdblood-windows-clang.exe") == .WindowsClang
+    assert cross_wrapper_kind("gdblood-macos-clang") == .MacosClang
+    assert cross_wrapper_kind("arm64-apple-macosx15.0-ld") == .MacosLd
+    assert cross_wrapper_kind("x86_64-apple-macosx14.4-ld") == .MacosLd
+    assert cross_wrapper_kind("x86_64-linux-gnu-ld") == .None
+
+    assert newest_versioned_tool(["ld64.lld-18", "ld64.lld-20", "ld64.lld-19", "ld64.lld-bad"], "ld64.lld-") == .Some("ld64.lld-20")
+    assert newest_versioned_tool(["clang", "lld"], "ld64.lld-") is .None
+}
+
+test "CrossToolchain.apply_env replaces BLOOD_CC, drops BLOOD_DB, drops BLOOD_CPU on cross-arch, and prefixes PATH" {
+    let tc_arm = CrossToolchain {
+        target: .MacosArm64
+        is_cross: true
+        drops_blood_cpu: true
+        path_prefix: "/cache/macos/bin"
+        env_overrides: [("BLOOD_CC", "/cache/macos/bin/gdblood-macos-clang"), ("GDBLOOD_MACOS_SDK", "/cache/macos/sdk")]
+    }
+    let out = tc_arm.apply_env(["PATH=/usr/bin", "BLOOD_DB=/old/db", "BLOOD_CC=/usr/bin/clang", "BLOOD_CPU=x86-64-v2", "HOME=/home/user"])
+    assert out.contains("PATH=/cache/macos/bin:/usr/bin")
+    assert out.contains("BLOOD_CC=/cache/macos/bin/gdblood-macos-clang")
+    assert out.contains("GDBLOOD_MACOS_SDK=/cache/macos/sdk")
+    assert out.contains("HOME=/home/user")
+    assert !out.any({ e => e.starts_with("BLOOD_DB=") })
+    assert !out.any({ e => e.starts_with("BLOOD_CPU=") })
+    assert !out.contains("BLOOD_CC=/usr/bin/clang")
+
+    // Same-architecture cross builds (x86_64 -> windows-x86_64) preserve BLOOD_CPU.
+    let tc_win = CrossToolchain {
+        target: .WindowsX86_64
+        is_cross: true
+        drops_blood_cpu: false
+        env_overrides: [("BLOOD_CC", "/cache/win/bin/gdblood-windows-clang")]
+    }
+    let out_win = tc_win.apply_env(["BLOOD_CPU=x86-64-v2", "BLOOD_CC=/usr/bin/clang"])
+    assert out_win.contains("BLOOD_CPU=x86-64-v2")
+    assert out_win.contains("BLOOD_CC=/cache/win/bin/gdblood-windows-clang")
+}
+
+test "prepare_cross_toolchain gives actionable setup hints when SDKs are missing and stages symlinks when present" {
+    if !std.os.linux() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-cross-test-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let cache = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(cache)?
+
+        // 1. Missing GDBLOOD_LLVM_MINGW fails with actionable hint.
+        let win_missing = provide { std.sys.Env.With([("GDBLOOD_LLVM_MINGW", ""), ("GDBLOOD_TOOLS", root.clone()), ("GDBLOOD_CACHE_DIR", cache.clone())]) } {
+            try prepare_cross_toolchain(.WindowsX86_64, root)
+        }
+        assert win_missing is .Err(stopped) && stopped.reason.contains("GDBLOOD_LLVM_MINGW") && stopped.reason.contains("llvm-mingw")
+
+        // 2. Bad GDBLOOD_LLVM_MINGW path names missing bin/clang.
+        let win_bad = provide { std.sys.Env.With([("GDBLOOD_LLVM_MINGW", root.clone()), ("GDBLOOD_CACHE_DIR", cache.clone())]) } {
+            try prepare_cross_toolchain(.WindowsX86_64, root)
+        }
+        assert win_bad is .Err(stopped) && stopped.reason.contains("bin/clang")
+
+        // 3. Missing GDBLOOD_ZIG fails with actionable hint.
+        let mac_missing = provide { std.sys.Env.With([("GDBLOOD_ZIG", ""), ("GDBLOOD_TOOLS", root.clone()), ("GDBLOOD_CACHE_DIR", cache.clone())]) } {
+            try prepare_cross_toolchain(.MacosArm64, root)
+        }
+        assert mac_missing is .Err(stopped) && stopped.reason.contains("GDBLOOD_ZIG") && stopped.reason.contains("Zig")
+
+        // 4. Valid mock llvm-mingw directory creates pure-Blood symlink wrapper + win.cfg.
+        let fake_mingw = std.path.join(root, "llvm-mingw")
+        std.sys.Fs.make_dir_all("$fake_mingw/bin")?
+        std.sys.Fs.write_atomic("$fake_mingw/bin/clang", std.bytes.of_str("#!/bin/sh\necho fake-clang\n").view_of())?
+        let win_ok = provide { std.sys.Env.With([("GDBLOOD_LLVM_MINGW", fake_mingw.clone()), ("GDBLOOD_CACHE_DIR", cache.clone())]) } {
+            prepare_cross_toolchain(.WindowsX86_64, root)?
+        }
+        assert win_ok.is_cross && win_ok.host_cc == "$fake_mingw/bin/clang"
+        let win_cc = ""
+        for (k, v) in win_ok.env_overrides { if k == "BLOOD_CC" { win_cc = v.clone() } }
+        assert win_cc.ends_with("/bin/gdblood-windows-clang") && exists(win_cc)
+
+        // 5. Valid mock Zig SDK directory + clang + ld64.lld creates SDK symlinks, macos.cfg, and -ld symlinks.
+        if find_ld64_lld() is .Some(_) && std.sys.which("clang", .AllowScripts) is .Some(_) {
+            let fake_zig = std.path.join(root, "zig-sdk")
+            std.sys.Fs.make_dir_all("$fake_zig/lib/libc/darwin")?
+            std.sys.Fs.make_dir_all("$fake_zig/lib/libc/include/any-macos-any")?
+            std.sys.Fs.write_atomic("$fake_zig/lib/libc/darwin/libSystem.tbd", std.bytes.of_str("--- !tapi-tbd\n").view_of())?
+            let mac_ok = provide { std.sys.Env.With([("GDBLOOD_ZIG", fake_zig.clone()), ("GDBLOOD_CACHE_DIR", cache.clone()), ("MACOSX_DEPLOYMENT_TARGET", "15")]) } {
+                prepare_cross_toolchain(.MacosArm64, root)?
+            }
+            assert mac_ok.is_cross && mac_ok.path_prefix != ""
+            assert exists("${mac_ok.path_prefix}/gdblood-macos-clang")
+            assert exists("${mac_ok.path_prefix}/arm64-apple-macosx15.0-ld")
+            assert exists("${mac_ok.path_prefix}/x86_64-apple-macosx15.0-ld")
+            let mac_sdk = ""
+            let mac_ld = ""
+            for (k, v) in mac_ok.env_overrides {
+                if k == "GDBLOOD_MACOS_SDK" { mac_sdk = v.clone() }
+                if k == "GDBLOOD_MACOS_LD64" { mac_ld = v.clone() }
+            }
+            assert exists("$mac_sdk/usr/lib/libSystem.tbd") && exists("$mac_sdk/usr/include")
+            // Regression: GDBLOOD_MACOS_LD64 must preserve its ld64.lld* symlink name rather than
+            // dereferencing to generic `lld`, and invoking `--version` must succeed as the Mach-O driver.
+            assert file_name(mac_ld).starts_with("ld64.lld")
+            let cfg_text = read_file(std.path.join(cross_parent(mac_ok.path_prefix), "macos.cfg"))?
+            assert cfg_text.contains("linker=$mac_ld\n")
+            let ld_ver = std.sys.Process.run_status(command_in(".", mac_ld, ["--version"]))?
+            assert ld_ver.status is .Code { code: 0 } && !ld_ver.stderr.contains("generic driver")
+        }
+    }
+}
+
+test "cross-target .made-from and shared cache ignore outer host BLOOD_CC" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-cross-madefrom-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let lib = std.path.join(root, "game.dll")
+        let content = std.bytes.of_str("fake-dll-bytes")
+        let lib_hash = sha256_of(content.view_of())
+        let source = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        // Simulate a host Linux Steam build environment with outer BLOOD_CC set.
+        let host_env: Vec<(str, str)> = [
+            ("BLOOD_CC", "/tmp/steam_linux_clang.sh")
+            ("GDBLOOD_LINUX_SYSROOT", "/tmp/steam-sysroot")
+            ("GDBLOOD_CACHE_DIR", std.path.join(root, "cache"))
+        ]
+        provide { std.sys.Env.With(host_env) } {
+            claim_library(lib, lib_hash)?
+            std.sys.Fs.write_atomic(lib, content.view_of())?
+            note_library(lib, "release", source, lib_hash, true)?
+            let notes = read_file("$lib.made-from")?
+            assert notes.contains("\ncompiler \n") && !notes.contains("steam_linux_clang.sh")
+            assert check_library(lib, "release", source, true)? is .UpToDate
+        }
+        // Without outer BLOOD_CC (playtester or Godot export), check_library also reports UpToDate.
+        provide { std.sys.Env.With([("BLOOD_CC", "")]) } {
+            assert check_library(lib, "release", source, false)? is .UpToDate
+        }
+        // Shared library cache key for a cross build is unaffected by outer BLOOD_CC / GDBLOOD_LINUX_SYSROOT.
+        let blood = blood_program()?
+        let s1 = ToolStamp {}
+        let k1 = provide { std.sys.Env.With(host_env) } {
+            shared_library(source, "game", "release", blood, mut s1, "windows-llvm-mingw:20", false)?
+        }
+        let s2 = ToolStamp {}
+        let k2 = provide { std.sys.Env.With([("BLOOD_CC", ""), ("GDBLOOD_LINUX_SYSROOT", ""), ("GDBLOOD_CACHE_DIR", std.path.join(root, "cache"))]) } {
+            shared_library(source, "game", "release", blood, mut s2, "windows-llvm-mingw:20", false)?
+        }
+        assert k1.is_some() && k1 == k2
+    }
+}
+
+test "usage_of build mentions --target" {
+    let help = usage_of("build")
+    assert help.contains("--target") && help.contains("windows-x86_64") && help.contains("macos-arm64")
+}

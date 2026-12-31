@@ -7,9 +7,39 @@ with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.ym
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.28`) and cross-compiled release examples | Automatic download of `gdblood.exe`, Blood, and `llvm-mingw`; a window and an exported game are not tried |
-| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | Automatic download of `gdblood` and Blood; an exported app, signing, and notarization |
+| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.28`) and cross-compiled release examples | A native window and an exported game are not yet tested in CI |
+| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | An exported app, signing, and notarization |
 | macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
+
+## One-step toolchain installer
+
+The installers fetch and SHA-256-verify the latest release archive from GitHub Releases together with the pinned Blood
+`0.0.28` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a
+`--version` smoke test. Both scripts are idempotent and safe to re-run.
+
+**Windows 10/11 (PowerShell, x64 — zero Bash, zero Visual Studio):**
+
+```powershell
+irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+```
+
+- Installs `gdblood.exe`, `gdblood-clang.exe`, Blood `0.0.28` (with restored `std-store` proof timestamps), and
+  `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` (or `-ToolsDir` / `GDBLOOD_TOOLS`).
+- Adds the tools and Blood directories to User `PATH` without duplicates (pass `-NoPath` or `GDBLOOD_NO_PATH=1` to skip).
+- Pin a release with `.\scripts\install.ps1 -Version v0.2.0` (or `$env:GDBLOOD_VERSION = 'v0.2.0'`).
+
+**macOS (`arm64`) and Linux (`x86_64`) (POSIX `sh`):**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+```
+
+- Installs `gdblood` and Blood `0.0.28` into `~/.local/share/gdblood/tools` (or `--tools-dir` / `GDBLOOD_TOOLS`), and
+  symlinks `~/.local/bin/gdblood` and `~/.local/bin/blood` (or `--bin-dir`; pass `--no-symlinks` to skip).
+- On macOS, links `~/Library/Caches/gdblood/tools` to the tools directory so Godot's editor plugin finds `gdblood` with
+  no extra environment variables, and checks for Apple's Command Line Tools (`xcode-select --install`).
+- On Linux, checks for Clang 16+ and mentions `lld` when absent.
+- Pin a release with `| sh -s -- --version v0.2.0` (or `GDBLOOD_VERSION=v0.2.0`).
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -146,13 +176,21 @@ glibc. If the system refuses, and on Windows and macOS, they have the priority o
 ## Windows
 
 Blood compiles for Windows on Linux, but links with the libraries of Visual Studio and the Windows SDK, which come under
-Microsoft's license terms. `scripts/windows_from_linux_clang.sh` links with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
-instead. Unpack its `ucrt` release for Linux, then, in the folder of your game and after `gdblood generate`:
+Microsoft's license terms. `gdblood build --target windows-x86_64` (alias `windows-x64`) links with
+[llvm-mingw](https://github.com/mstorsjo/llvm-mingw) directly in pure Blood — no Bash wrapper script needed — and writes
+the matching `.dll` and `.made-from` hash files for every `windows.*` entry in your `.gdextension` file:
 
 ```sh
-GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw BLOOD_CC="$PWD/gdblood/scripts/windows_from_linux_clang.sh" \
-  blood build my_game --emit cdylib --target windows-x64 -o godot/bin/my_game.dll
+# Unpack the Linux `ucrt` release of llvm-mingw, then in your game folder:
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64
+
+# Release only, or write to a custom path before adding windows.* to .gdextension:
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64 --release
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x64 --to godot/bin/my_game.dll
 ```
+
+You can also build every target listed in `.gdextension` in one command with `gdblood build --target all` (or invoke
+`scripts/windows_from_linux_clang.sh` directly when calling `blood build` by hand).
 
 By its list of imports the library needs only what Windows 10 and 11 come with, but it has not run on one that has nothing
 else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
@@ -161,8 +199,13 @@ gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt
 `scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
 `.github/workflows/windows.yml` runs them on Windows Server. `gdblood build`, Play in the editor and the export plugin make libraries for the
 system that they run on. On Windows they need the program `gdblood.exe`, Blood, `gdblood-clang.exe` and `llvm-mingw` in one folder,
-`%LOCALAPPDATA%\gdblood\tools` or that in GDBLOOD_TOOLS. Nothing fetches these yet; `scripts/windows_native/` does it for a test, and
-`.github/workflows/windows-play.yml` presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
+`%LOCALAPPDATA%\gdblood\tools` or that in `GDBLOOD_TOOLS`. Install all four in one step with PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+```
+
+`scripts/windows_native/` exercises the same layout in CI and `.github/workflows/windows-play.yml` presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
 [Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 
 What is different there:
@@ -175,21 +218,29 @@ What is different there:
 
 ## macOS
 
-Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2, whose archive has the headers of
-macOS and `libSystem.tbd`, and install Clang and lld:
+Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2 (only its macOS headers and
+`libSystem.tbd` are used — nothing of Zig is executed), install Clang and `lld` (`ld64.lld`), and run `gdblood build --target`:
 
-```bash
-gdblood/gdblood generate
-GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh \
-  blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
+```sh
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood build --target macos-arm64
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood build --target macos-x86_64 --release
 ```
 
-`--dev --opt=1` instead of `--release` gives a debug build. `lipo -create` on a Mac joined `macos-arm64` and `macos-x64` into
-a universal library that Godot loaded.
+Pass `--debug` for a debug build, `--to FILE` to write a single `.dylib` without editing `.gdextension`, or `--target all`
+to build every platform listed in `.gdextension` (each library gets its matching `.made-from` file automatically). `lipo -create`
+on a Mac can also join `macos-arm64` and `macos-x86_64` into a universal library. (`scripts/macos_from_linux.sh` remains available
+if you invoke `blood build` directly.)
 
 On a Mac (`arm64`), `gdblood build`, Play in the editor, and the export plugin build natively with only Apple's Command Line
-Tools — no Homebrew, Xcode, or Bash required. They expect the `gdblood` binary and Blood in `~/Library/Caches/gdblood/tools`
-(or `GDBLOOD_TOOLS`); nothing downloads them automatically yet. When Apple's Command Line Tools are missing, Play offers an
+Tools — no Homebrew, Xcode, or Bash required. Install `gdblood` and Blood `0.0.28` in one step:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+```
+
+The installer places `gdblood` and Blood in `~/.local/share/gdblood/tools`, symlinks `~/.local/bin/gdblood` and
+`~/.local/bin/blood`, and links `~/Library/Caches/gdblood/tools` (the editor plugin's default search path, overridable
+with `GDBLOOD_TOOLS`). When Apple's Command Line Tools are missing, Play offers an
 **Install them** link that starts `xcode-select --install`, waits until the tools appear, and builds automatically. Pressing Esc
 cancels a running build and terminates its compiler process group. `.github/workflows/mac-play.yml` and `scripts/macos_native/`
 verify Play in the editor (both headless and in a Metal window, as a non-admin user with only Apple's Command Line Tools).
@@ -221,9 +272,11 @@ file:
 | `gdblood-addon-v<version>.zip` | Pure GDScript editor plugin (`addons/gdblood/`), licenses, and `VERSION`, with no compiled binaries (for dropping into a Godot project or the Godot Asset Library) |
 | `SHA256SUMS.txt` | SHA-256 checksums for all four archives |
 
-These archives do not bundle Blood `0.0.28`, `llvm-mingw`, or Apple's Command Line Tools; compiling a game still needs Blood and
-the platform's C toolchain as described in the sections above. macOS binaries are ad-hoc signed, not notarized; if downloaded
-with a browser, remove quarantine with `xattr -dr com.apple.quarantine` before running them.
+These archives do not bundle Blood `0.0.28`, `llvm-mingw`, or Apple's Command Line Tools; use the
+[one-step toolchain installer](#one-step-toolchain-installer) (`scripts/install.ps1` on Windows, `scripts/install.sh` on
+macOS/Linux) to fetch and verify both gdblood and its pinned dependencies automatically. macOS binaries are ad-hoc
+signed, not notarized; if downloaded with a browser, remove quarantine with `xattr -dr com.apple.quarantine` before
+running them.
 
 Verify a downloaded archive against `SHA256SUMS.txt`:
 

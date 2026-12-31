@@ -1,0 +1,749 @@
+namespace gdblood_cli
+
+// Pure-Blood cross-compilation support for `gdblood build --target <TARGET>`.
+//
+// Zero Bash or shell scripts at runtime: `gdblood` itself acts as a multi-call binary via symlinks
+// (`gdblood-windows-clang`, `gdblood-macos-clang`, `<arch>-apple-macosx<ver>-ld`) created in a
+// stable cache directory, matching the exact compiler/linker contracts of
+// `scripts/windows_from_linux_clang.sh`, `scripts/windows_native/gdblood_clang.c`, and
+// `scripts/macos_from_linux.sh`.
+
+/// A platform target that `gdblood build --target` can build libraries for.
+@derive(Copy, std.Eq)
+pub enum BuildTarget {
+    LinuxX86_64
+    LinuxArm64
+    WindowsX86_64
+    MacosArm64
+    MacosX86_64
+}
+
+/// Canonical discovery order for `--target all`: primary desktop arch first per OS so an untagged
+/// entry like `macos.release = "res://bin/lib.dylib"` maps once to `macos-arm64` instead of being
+/// overwritten by `macos-x86_64`.
+pub const ALL_BUILD_TARGETS: Vec<BuildTarget> = [
+    BuildTarget.LinuxX86_64
+    BuildTarget.WindowsX86_64
+    BuildTarget.MacosArm64
+    BuildTarget.MacosX86_64
+    BuildTarget.LinuxArm64
+]
+
+/// Parsed `--target` CLI request.
+@derive(Copy, std.Eq)
+pub enum TargetRequest {
+    Single { target: BuildTarget }
+    All
+}
+
+/// Parses a `--target` value (accepting canonical names and common aliases).
+pub fn parse_target_request(raw: str) -> TargetRequest fails { Stopped } {
+    let key = std.text.ascii_lower_str(raw.trim())
+    match key {
+        "all" => .All
+        "linux-x86_64" | "linux-x64" => .Single { target: .LinuxX86_64 }
+        "linux-arm64" | "linux-aarch64" => .Single { target: .LinuxArm64 }
+        "windows-x86_64" | "windows-x64" => .Single { target: .WindowsX86_64 }
+        "macos-arm64" | "macos-aarch64" => .Single { target: .MacosArm64 }
+        "macos-x86_64" | "macos-x64" => .Single { target: .MacosX86_64 }
+        _ => fail Stopped {
+            reason: "unknown target `$raw`. Supported targets: linux-x86_64, linux-arm64, windows-x86_64 (or windows-x64), macos-arm64, macos-x86_64 (or macos-x64), all"
+        }
+    }
+}
+
+/// The target that this machine builds for natively.
+pub fn BuildTarget.host() -> BuildTarget needs { std.sys.Env } fails { Stopped } {
+    let system = this_system()
+    let processor = this_processor()?
+    if system == "windows" { return .WindowsX86_64 }
+    if system == "macos" {
+        return if processor == "arm64" { .MacosArm64 } else { .MacosX86_64 }
+    }
+    if processor == "arm64" { .LinuxArm64 } else { .LinuxX86_64 }
+}
+
+pub fn BuildTarget.name(target: BuildTarget) -> str {
+    match target {
+        .LinuxX86_64 => "linux-x86_64"
+        .LinuxArm64 => "linux-arm64"
+        .WindowsX86_64 => "windows-x86_64"
+        .MacosArm64 => "macos-arm64"
+        .MacosX86_64 => "macos-x86_64"
+    }
+}
+
+pub fn BuildTarget.system(target: BuildTarget) -> str {
+    match target {
+        .LinuxX86_64 | .LinuxArm64 => "linux"
+        .WindowsX86_64 => "windows"
+        .MacosArm64 | .MacosX86_64 => "macos"
+    }
+}
+
+pub fn BuildTarget.processor(target: BuildTarget) -> str {
+    match target {
+        .LinuxX86_64 | .WindowsX86_64 | .MacosX86_64 => "x86_64"
+        .LinuxArm64 | .MacosArm64 => "arm64"
+    }
+}
+
+/// Exact `--target` spelling accepted by `blood build`.
+pub fn BuildTarget.blood_target(target: BuildTarget) -> str {
+    match target {
+        .LinuxX86_64 => "linux-x64"
+        .LinuxArm64 => "linux-arm64"
+        .WindowsX86_64 => "windows-x64"
+        .MacosArm64 => "macos-arm64"
+        .MacosX86_64 => "macos-x64"
+    }
+}
+
+pub fn BuildTarget.lib_ext(target: BuildTarget) -> str {
+    match target {
+        .LinuxX86_64 | .LinuxArm64 => "so"
+        .WindowsX86_64 => "dll"
+        .MacosArm64 | .MacosX86_64 => "dylib"
+    }
+}
+
+pub fn BuildTarget.is_linux(target: BuildTarget) -> bool { target is .LinuxX86_64 || target is .LinuxArm64 }
+pub fn BuildTarget.is_windows(target: BuildTarget) -> bool { target is .WindowsX86_64 }
+pub fn BuildTarget.is_macos(target: BuildTarget) -> bool { target is .MacosArm64 || target is .MacosX86_64 }
+
+pub fn BuildTarget.is_host(target: BuildTarget) -> bool needs { std.sys.Env } fails { Stopped } {
+    target == BuildTarget.host()?
+}
+
+/// Discovers every supported target that has at least one distinct library path in a `.gdextension`
+/// file. Evaluates `preferred_host` first (when provided) so an untagged entry like
+/// `linux.debug = "res://bin/lib.so"` on a `linux-arm64` host binds to the host target instead of
+/// falling back to an unsupported cross-target; skips secondary architectures whose only paths are
+/// already claimed by a higher-priority target.
+pub fn targets_in_extension(
+    text: str,
+    project: str,
+    file: str,
+    preferred_host: Option<BuildTarget> = .None,
+) -> Vec<BuildTarget> fails { Stopped } {
+    let order: Vec<BuildTarget> = []
+    if preferred_host is .Some(host) { order.push(host) }
+    for target in ALL_BUILD_TARGETS {
+        if !order.contains(target) { order.push(target) }
+    }
+    let found: Vec<BuildTarget> = []
+    let claimed: Set<str> = Set.new()
+    for target in order {
+        let libs = read_libraries(text, target.system())?
+        let chosen = (try choose_libraries(libs, target.system(), target.processor(), project, file, true)).ok() ?? continue
+        let has_unclaimed = false
+        for path in chosen.for_editor { if !claimed.contains(path) { has_unclaimed = true } }
+        for path in chosen.for_exports { if !claimed.contains(path) { has_unclaimed = true } }
+        if !has_unclaimed { continue }
+        for path in chosen.for_editor { claimed.insert(path.clone()) }
+        for path in chosen.for_exports { claimed.insert(path.clone()) }
+        found.push(target)
+    }
+    found
+}
+
+/// Resolved toolchain environment for building a target (empty overrides for native host builds).
+pub struct CrossToolchain {
+    pub target: BuildTarget
+    pub is_cross: bool = false
+    /// Whether outer `BLOOD_CPU` must be dropped because the target uses a different CPU architecture.
+    pub drops_blood_cpu: bool = false
+    pub env_overrides: Vec<(str, str)> = []
+    pub path_prefix: str = ""
+    /// Distinguishes cross-target toolchains inside the shared library cache.
+    pub cache_stamp: str = ""
+    /// C compiler and target flags for building `libblood_host` when a game uses `@script`.
+    pub host_cc: str = ""
+    pub host_cc_flags: Vec<str> = []
+}
+
+/// Applies cross-toolchain overrides onto an existing `KEY=VALUE` process environment.
+pub fn CrossToolchain.apply_env(tc: CrossToolchain, base: Vec<str>) -> Vec<str> {
+    if !tc.is_cross { return base.clone() }
+    let out: Vec<str> = []
+    let saw_path = false
+    for entry in base {
+        let eq = entry.find("=") catch { NotFound { .. } => continue }
+        let key = entry[0..eq].clone()
+        if key == "BLOOD_DB" || key == "BLOOD_CC" || (tc.drops_blood_cpu && key == "BLOOD_CPU") { continue }
+        if key == "PATH" && tc.path_prefix != "" {
+            let val = entry[eq + 1..entry.len()].clone()
+            let sep = if std.os.windows() { ";" } else { ":" }
+            out.push("PATH=${tc.path_prefix}$sep$val")
+            saw_path = true
+            continue
+        }
+        let overridden = false
+        for (ok, _) in tc.env_overrides {
+            if ok == key { overridden = true }
+        }
+        if !overridden { out.push(entry.clone()) }
+    }
+    if tc.path_prefix != "" && !saw_path { out.push("PATH=${tc.path_prefix}") }
+    for (k, v) in tc.env_overrides { out.push("$k=$v") }
+    out
+}
+
+/// Cache directory for cross-compilation symlinks and sysroots (always available, even when
+/// `GDBLOOD_SHARED=0` disables finished-library sharing).
+pub fn cross_tools_cache_dir(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if std.sys.Env.var("GDBLOOD_CACHE_DIR") is .Some(dir) {
+        let chosen = if std.os.windows() { with_slashes(dir) } else { dir }
+        if is_absolute(chosen) { return "$chosen/cross" }
+    }
+    let usual = if std.os.windows() { with_slashes(std.sys.Env.var("LOCALAPPDATA") ?? "") } else { "${std.sys.Env.var("HOME") ?? ""}/.cache" }
+    let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? usual
+    if is_absolute(caches) { return "$caches/gdblood/cross" }
+    own_folder(root, ".gdblood/cross-tools")?
+}
+
+/// Normalizes `MACOSX_DEPLOYMENT_TARGET` to match Clang's `<major>.<minor>` target suffix (default `15.0`).
+pub fn normalize_macos_version(raw: str) -> str {
+    let trimmed = raw.trim().clone()
+    let base = if trimmed == "" { "15.0" } else { trimmed }
+    if base.contains(".") { base } else { "$base.0" }
+}
+
+/// Selects the highest numeric `<prefix><N>` binary name from a list of directory entries.
+pub fn newest_versioned_tool(names: Vec<str>, prefix: str) -> Option<str> {
+    let best_name = ""
+    let best_ver: u64 = 0
+    let found = false
+    for name in names {
+        if !name.starts_with(prefix) { continue }
+        let tail = name[prefix.len()..name.len()].clone()
+        let ver = std.num.parse_u64(tail) ?? continue
+        if !found || ver > best_ver {
+            best_name = name.clone()
+            best_ver = ver
+            found = true
+        }
+    }
+    if found { .Some(best_name) } else { .None }
+}
+
+/// Finds `ld64.lld` (or the newest `ld64.lld-<N>`) on `PATH`.
+pub fn find_ld64_lld() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.which("ld64.lld", .AllowScripts) is .Some(found) { return .Some(with_slashes(found)) }
+    let path_env = std.sys.Env.var("PATH") ?? return .None
+    let best_path = ""
+    let best_ver: u64 = 0
+    let found = false
+    let sep = if std.os.windows() { ";" } else { ":" }
+    for dir in path_env.split(sep) {
+        if dir == "" { continue }
+        let entries = (try std.sys.Fs.list(dir)).ok() ?? continue
+        let names: Vec<str> = []
+        for entry in entries { names.push(entry.name.clone()) }
+        if newest_versioned_tool(names, "ld64.lld-") is .Some(name) {
+            let ver = std.num.parse_u64(name["ld64.lld-".len()..name.len()].clone()) ?? continue
+            let full = std.path.join(dir, name)
+            if (!found || ver > best_ver) && std.sys.which(full, .AllowScripts) is .Some(exec_path) {
+                best_path = with_slashes(exec_path)
+                best_ver = ver
+                found = true
+            }
+        }
+    }
+    if found { .Some(best_path) } else { .None }
+}
+
+priv fn self_executable_path() -> str needs { std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let raw = std.sys.Process.self_path() catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    (try resolved(raw)).ok() ?? with_slashes(raw)
+}
+
+priv fn tool_version_line(program: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let out = (try std.sys.Process.run_status(command_in(".", program, ["--version"]))).ok() ?? return program.clone()
+    let first = out.stdout.split("\n")[0].trim().clone()
+    if first == "" { program.clone() } else { first }
+}
+
+/// Validates and prepares the toolchain for `target`, creating pure-Blood multi-call wrapper symlinks
+/// and SDK sysroot links when cross-compiling from Linux.
+pub fn prepare_cross_toolchain(target: BuildTarget, root: str) -> CrossToolchain needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+} fails { Stopped } {
+    if target.is_host()? { return CrossToolchain { target } }
+    let host = BuildTarget.host()?
+    let drops_blood_cpu = target.processor() != host.processor()
+
+    // macOS host cross-compiling to Intel macOS (`macos-x86_64`) uses Apple's universal SDK natively.
+    if std.os.macos() && target.is_macos() {
+        if !has_compiler() {
+            fail Stopped { reason: "building for ${target.name()} takes Apple's Command Line Tools, which are not on this Mac. `xcode-select --install` installs them" }
+        }
+        let ver = normalize_macos_version(std.sys.Env.var("MACOSX_DEPLOYMENT_TARGET") ?? "")
+        let cc = if exists("/usr/bin/clang") { "/usr/bin/clang" } else { "clang" }
+        return CrossToolchain {
+            target
+            is_cross: true
+            drops_blood_cpu
+            cache_stamp: "macos-native-cross:${target.name()}:$ver:${tool_version_line(cc)}"
+            host_cc: cc.clone()
+            host_cc_flags: ["--target=${target.processor()}-apple-macosx$ver"]
+        }
+    }
+
+    if std.os.linux() && target is .WindowsX86_64 {
+        return prepare_windows_from_linux(target, root, drops_blood_cpu)?
+    }
+
+    if std.os.linux() && target.is_macos() {
+        return prepare_macos_from_linux(target, root, drops_blood_cpu)?
+    }
+
+    fail Stopped {
+        reason: "cross-compiling from ${host.name()} to ${target.name()} is not supported yet. Supported cross-builds: Linux -> windows-x86_64 (with llvm-mingw), Linux -> macos-arm64 / macos-x86_64 (with Zig macOS headers + clang + lld), macOS -> macos-x86_64 (with Apple Command Line Tools)."
+    }
+}
+
+priv const WRAPPER_SCHEMA: str = "gdblood-cross-v2"
+
+priv fn prepare_windows_from_linux(target: BuildTarget, root: str, drops_blood_cpu: bool) -> CrossToolchain needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+} fails { Stopped } {
+    let mingw = find_llvm_mingw()?
+    let mingw_clang = "$mingw/bin/clang"
+    let self_bin = self_executable_path()?
+    let cache_base = cross_tools_cache_dir(root)?
+    let hash_input = "$WRAPPER_SCHEMA\nwin\n$self_bin\n$mingw\n"
+    let key = sha256_of(std.bytes.of_str(hash_input).view_of())[0..16].clone()
+    let finished = "$cache_base/win-$key"
+    let wrapper = "$finished/bin/gdblood-windows-clang"
+
+    if !exists(wrapper) || !exists("$finished/win.cfg") {
+        let (pid, seq) = std.sys.Fs.temp_seed("win")
+        let work = "$cache_base/win-$key.tmp-$pid-$seq"
+        try {
+            std.sys.Fs.make_dir_all("$work/bin")?
+            std.sys.Fs.write_atomic("$work/win.cfg", std.bytes.of_str("mingw=$mingw\n").view_of())?
+            std.sys.Fs.symlink(self_bin, "$work/bin/gdblood-windows-clang")?
+            if (try std.sys.Fs.rename(work, finished)).is_err() {
+                let _ = try std.sys.Fs.remove_tree(work)
+                if !exists(wrapper) || !exists("$finished/win.cfg") {
+                    fail Stopped { reason: "could not prepare Windows cross-compilation wrapper in $finished" }
+                }
+            }
+        } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+    }
+
+    let clang_ver = tool_version_line(mingw_clang)
+    CrossToolchain {
+        target
+        is_cross: true
+        drops_blood_cpu
+        env_overrides: [
+            ("BLOOD_CC", wrapper)
+            ("GDBLOOD_LLVM_MINGW", mingw.clone())
+            ("BLOOD_WIN_DIRECT_LLD", "0")
+        ]
+        cache_stamp: "windows-llvm-mingw:$clang_ver"
+        host_cc: mingw_clang
+        host_cc_flags: ["--target=x86_64-w64-windows-gnu"]
+    }
+}
+
+priv fn find_llvm_mingw() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(raw) {
+        let trimmed = raw.trim().clone()
+        if trimmed != "" {
+            let dir = (try resolved(trimmed)).ok() ?? with_slashes(trimmed)
+            if exists("$dir/bin/clang") { return dir }
+            fail Stopped {
+                reason: "GDBLOOD_LLVM_MINGW=$trimmed does not contain `bin/clang`. Point GDBLOOD_LLVM_MINGW at the unpacked `ucrt` release folder of llvm-mingw (https://github.com/mstorsjo/llvm-mingw/releases)."
+            }
+        }
+    }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        let candidate = "${with_slashes(tools)}/llvm-mingw"
+        if exists("$candidate/bin/clang") {
+            return (try resolved(candidate)).ok() ?? candidate
+        }
+    }
+    fail Stopped {
+        reason: "cross-compiling for windows-x86_64 on Linux requires an unpacked `ucrt` release of llvm-mingw (https://github.com/mstorsjo/llvm-mingw/releases). Unpack it and set GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw."
+    }
+}
+
+priv fn prepare_macos_from_linux(target: BuildTarget, root: str, drops_blood_cpu: bool) -> CrossToolchain needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+} fails { Stopped } {
+    let zig = find_zig_macos_sdk(target)?
+    // Preserve symlink paths for ld64.lld and clang: on Debian/Ubuntu/Fedora LLVM packages,
+    // `ld64.lld` is a symlink to the multi-call `lld` binary, and dereferencing it destroys
+    // `argv[0]` driver selection ("lld is a generic driver").
+    let linker_path = with_slashes(find_ld64_lld() ?? fail Stopped {
+        reason: "cross-compiling for ${target.name()} on Linux requires `ld64.lld` from lld. Install lld (for example `sudo apt install lld`) and try again."
+    })
+    let clang_choice = nonempty_env("GDBLOOD_CLANG") ?? "clang"
+    let clang_found = std.sys.which(clang_choice, .AllowScripts) ?? fail Stopped {
+        reason: "cross-compiling for ${target.name()} on Linux requires Clang (`$clang_choice` was not found). Install clang (for example `sudo apt install clang`) or set GDBLOOD_CLANG."
+    }
+    let clang_path = with_slashes(clang_found)
+    let version = normalize_macos_version(std.sys.Env.var("MACOSX_DEPLOYMENT_TARGET") ?? "")
+    let self_bin = self_executable_path()?
+    let cache_base = cross_tools_cache_dir(root)?
+    let hash_input = "$WRAPPER_SCHEMA\nmacos\n$self_bin\n$zig\n$linker_path\n$clang_path\n$version\n"
+    let key = sha256_of(std.bytes.of_str(hash_input).view_of())[0..16].clone()
+    let finished = "$cache_base/macos-$key"
+    let wrapper_clang = "$finished/bin/gdblood-macos-clang"
+    let arm_ld = "$finished/bin/arm64-apple-macosx$version-ld"
+    let x64_ld = "$finished/bin/x86_64-apple-macosx$version-ld"
+    let sdk = "$finished/sdk"
+
+    if !exists(wrapper_clang) || !exists(arm_ld) || !exists(x64_ld) || !exists("$finished/macos.cfg") {
+        let (pid, seq) = std.sys.Fs.temp_seed("macos")
+        let work = "$cache_base/macos-$key.tmp-$pid-$seq"
+        try {
+            std.sys.Fs.make_dir_all("$work/bin")?
+            std.sys.Fs.make_dir_all("$work/sdk/usr/lib")?
+            std.sys.Fs.symlink("$zig/lib/libc/include/any-macos-any", "$work/sdk/usr/include")?
+            std.sys.Fs.symlink("$zig/lib/libc/darwin/libSystem.tbd", "$work/sdk/usr/lib/libSystem.tbd")?
+            let cfg = "clang=$clang_path\nlinker=$linker_path\nsdk=$sdk\n"
+            std.sys.Fs.write_atomic("$work/macos.cfg", std.bytes.of_str(cfg).view_of())?
+            std.sys.Fs.symlink(self_bin, "$work/bin/gdblood-macos-clang")?
+            std.sys.Fs.symlink(self_bin, "$work/bin/arm64-apple-macosx$version-ld")?
+            std.sys.Fs.symlink(self_bin, "$work/bin/x86_64-apple-macosx$version-ld")?
+            if (try std.sys.Fs.rename(work, finished)).is_err() {
+                let _ = try std.sys.Fs.remove_tree(work)
+                if !exists(wrapper_clang) || !exists(arm_ld) || !exists(x64_ld) || !exists("$finished/macos.cfg") {
+                    fail Stopped { reason: "could not prepare macOS cross-compilation wrapper in $finished" }
+                }
+            }
+        } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+    }
+
+    let clang_ver = tool_version_line(clang_path)
+    let linker_ver = tool_version_line(linker_path)
+    CrossToolchain {
+        target
+        is_cross: true
+        drops_blood_cpu
+        path_prefix: "$finished/bin"
+        env_overrides: [
+            ("BLOOD_CC", wrapper_clang.clone())
+            ("GDBLOOD_MACOS_SDK", sdk)
+            ("GDBLOOD_MACOS_CLANG", clang_path)
+            ("GDBLOOD_MACOS_LD64", linker_path)
+            ("MACOSX_DEPLOYMENT_TARGET", version.clone())
+        ]
+        cache_stamp: "macos-zig:${target.name()}:$version:$clang_ver:$linker_ver"
+        host_cc: wrapper_clang
+        host_cc_flags: ["--target=${target.processor()}-apple-macosx$version"]
+    }
+}
+
+priv fn find_zig_macos_sdk(target: BuildTarget) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if std.sys.Env.var("GDBLOOD_ZIG") is .Some(raw) {
+        let trimmed = raw.trim().clone()
+        if trimmed != "" {
+            let dir = (try resolved(trimmed)).ok() ?? with_slashes(trimmed)
+            if has_zig_macos_files(dir) { return dir }
+            fail Stopped {
+                reason: "GDBLOOD_ZIG=$trimmed is missing `lib/libc/darwin/libSystem.tbd` or `lib/libc/include/any-macos-any`. Point GDBLOOD_ZIG at an unpacked Zig 0.15.2 archive (https://ziglang.org/download/ — nothing of Zig is executed)."
+            }
+        }
+    }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        let candidate = "${with_slashes(tools)}/zig"
+        if has_zig_macos_files(candidate) {
+            return (try resolved(candidate)).ok() ?? candidate
+        }
+    }
+    fail Stopped {
+        reason: "cross-compiling for ${target.name()} on Linux requires macOS headers and `libSystem.tbd` from an unpacked Zig 0.15.2 archive (https://ziglang.org/download/ — nothing of Zig is executed). Unpack it and set GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2."
+    }
+}
+
+priv fn has_zig_macos_files(dir: str) -> bool needs { std.sys.Fs } {
+    exists("$dir/lib/libc/darwin/libSystem.tbd") && exists("$dir/lib/libc/include/any-macos-any")
+}
+
+// ============================================================================
+// Pure-Blood multi-call compiler & linker wrappers (zero Bash)
+// ============================================================================
+
+@derive(Copy, std.Eq)
+pub enum CrossWrapperKind {
+    None
+    WindowsClang
+    MacosClang
+    MacosLd
+}
+
+/// Identifies whether `gdblood` was invoked via one of its internal cross-compilation symlinks.
+pub fn cross_wrapper_kind(basename: str) -> CrossWrapperKind {
+    if basename == "gdblood-windows-clang" || basename == "gdblood-windows-clang.exe" {
+        return .WindowsClang
+    }
+    if basename == "gdblood-macos-clang" {
+        return .MacosClang
+    }
+    if basename.ends_with("-ld") && basename.contains("-apple-macosx") {
+        return .MacosLd
+    }
+    .None
+}
+
+/// Translates Blood's MSVC-style Clang/link flags into `llvm-mingw` UCRT flags.
+/// Exact contract parity with `scripts/windows_from_linux_clang.sh` and
+/// `scripts/windows_native/gdblood_clang.c`:
+/// - Compiling `.ll` files or non-compile/non-link probes (`--version`, etc.) passes through unchanged.
+/// - C compiles and links switch to `--target=x86_64-w64-windows-gnu`, drop Visual Studio runtime
+///   libs/flags, map `/Brepro`, `/OPT:REF`, `/OPT:SAFEICF`, `/DEBUG:NONE`, `/IMPLIB:`, `/PDB:`,
+///   and add MinGW `__chkstk`/`_fltused` aliases when linking.
+pub fn translate_windows_clang_args(args: Vec<str>) -> Vec<str> {
+    let compiles = false
+    let has_o_or_shared = false
+    let has_ll = false
+    for arg in args {
+        if arg == "-c" || arg == "-E" || arg == "-S" { compiles = true }
+        if arg == "-shared" || arg == "-o" { has_o_or_shared = true }
+        if arg.ends_with(".ll") { has_ll = true }
+    }
+    let links = !compiles && has_o_or_shared
+    let is_ours = if compiles { !has_ll } else { links }
+    if !is_ours { return args.clone() }
+
+    let out: Vec<str> = ["--target=x86_64-w64-windows-gnu"]
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if arg.starts_with("--target=")
+            || arg.starts_with("-fms-runtime-lib=")
+            || arg == "-mno-incremental-linker-compatible"
+            || arg == "-llegacy_stdio_definitions"
+            || arg == "-lmsvcrt"
+            || arg == "-lucrt"
+            || arg == "-lvcruntime" {
+            continue
+        }
+        if arg.starts_with("-Wl,/") {
+            push_windows_linker_opt(mut out, arg[4..arg.len()].clone(), true)
+            continue
+        }
+        if arg == "-Xlinker" && i < args.len() && args[i].starts_with("/") {
+            let opt = args[i].clone()
+            i += 1
+            push_windows_linker_opt(mut out, opt, false)
+            continue
+        }
+        out.push(arg)
+    }
+    if links {
+        out.push("-Xlinker")
+        out.push("-Xlink=/alternatename:__chkstk=___chkstk_ms")
+        out.push("-Xlinker")
+        out.push("-Xlink=/alternatename:_fltused=___chkstk_ms")
+    }
+    out
+}
+
+priv fn push_windows_linker_opt(mut out: Vec<str>, opt: str, from_wl: bool) {
+    if opt == "/DEBUG"
+        || opt == "/MANIFEST:NO"
+        || opt == "/INCREMENTAL:NO"
+        || opt.starts_with("/pdbaltpath:")
+        || opt.starts_with("/NODEFAULTLIB:") {
+        return
+    }
+    if opt == "/Brepro" {
+        if from_wl { out.push("-Wl,--no-insert-timestamp") } else {
+            out.push("-Xlinker")
+            out.push("--no-insert-timestamp")
+        }
+        return
+    }
+    if opt == "/OPT:REF" {
+        if from_wl { out.push("-Wl,--gc-sections") } else {
+            out.push("-Xlinker")
+            out.push("--gc-sections")
+        }
+        return
+    }
+    if opt == "/OPT:SAFEICF" {
+        if from_wl { out.push("-Wl,--icf=safe") } else {
+            out.push("-Xlinker")
+            out.push("--icf=safe")
+        }
+        return
+    }
+    if opt == "/DEBUG:NONE" {
+        if from_wl { out.push("-Wl,--strip-debug") } else {
+            out.push("-Xlinker")
+            out.push("--strip-debug")
+        }
+        return
+    }
+    if opt.starts_with("/OPT:") { return }
+    if opt.starts_with("/IMPLIB:") {
+        out.push("-Xlinker")
+        out.push("--out-implib=${opt["/IMPLIB:".len()..opt.len()].clone()}")
+        return
+    }
+    if opt.starts_with("/PDB:") {
+        out.push("-Xlinker")
+        out.push("--pdb=${opt["/PDB:".len()..opt.len()].clone()}")
+        return
+    }
+    out.push("-Xlinker")
+    out.push("-Xlink=$opt")
+}
+
+/// Translates Clang flags for macOS cross-compilation on Linux (prepends `-isysroot <sdk>`).
+pub fn translate_macos_clang_args(sdk: str, args: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = ["-isysroot", sdk.clone()]
+    for arg in args { out.push(arg.clone()) }
+    out
+}
+
+/// Translates Clang's Apple-linker flags for `ld64.lld` on Linux.
+/// Exact contract parity with `scripts/macos_from_linux.sh`:
+/// - Prepends `-syslibroot <sdk> -adhoc_codesign`
+/// - Converts `-macosx_version_min <V>` / `-macos_version_min <V>` to `-platform_version macos <V> <V>`
+/// - Drops `-F/System/Library/Frameworks`, `-F/Library/Frameworks`, and incoming `-syslibroot <DIR>`.
+pub fn translate_macos_ld_args(sdk: str, args: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = ["-syslibroot", sdk.clone(), "-adhoc_codesign"]
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        if (arg == "-macosx_version_min" || arg == "-macos_version_min") && i + 1 < args.len() {
+            let ver = args[i + 1].clone()
+            out.push("-platform_version")
+            out.push("macos")
+            out.push(ver.clone())
+            out.push(ver)
+            i += 2
+            continue
+        }
+        if arg == "-F/System/Library/Frameworks" || arg == "-F/Library/Frameworks" {
+            i += 1
+            continue
+        }
+        if arg == "-syslibroot" && i + 1 < args.len() {
+            i += 2
+            continue
+        }
+        out.push(arg)
+        i += 1
+    }
+    out
+}
+
+/// Reads `key=value` from a tiny wrapper config file beside `bin/`.
+priv fn read_cfg_field(cfg_path: str, key: str) -> Option<str> needs { std.sys.Fs } {
+    let text = (try std.sys.Fs.read_text(cfg_path)).ok() ?? return .None
+    let prefix = "$key="
+    for line in text.split("\n") {
+        let trimmed = line.trim().clone()
+        if trimmed.starts_with(prefix) {
+            return .Some(trimmed[prefix.len()..trimmed.len()].clone())
+        }
+    }
+    .None
+}
+
+priv fn cross_parent(path: str) -> str { std.path.parent(path) catch { NotFound { .. } => "." } }
+
+priv fn wrapper_cfg_path(argv0: str, file: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let full = if argv0.contains("/") {
+        argv0.clone()
+    } else {
+        with_slashes(std.sys.which(argv0, .AllowScripts) ?? argv0)
+    }
+    let bin_dir = cross_parent(full)
+    let root_dir = cross_parent(bin_dir)
+    std.path.join(root_dir, file)
+}
+
+priv fn exec_passthrough(program: str, args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, path } => {
+        std.sys.Stdio.eprintln("gdblood: ${stop_on_io(std.sys.IoError { kind, path }).reason}")
+        return 1
+    } }
+    match out.status {
+        .Code { code } => code
+        .Signal { number } => {
+            let sum: i64 = 128 + number.to_i64()
+            if sum > 0 && sum < 256 { sum.to_u8() } else { 1 }
+        }
+        _ => 1
+    }
+}
+
+priv fn nonempty_env(name: str) -> Option<str> needs { std.sys.Env } {
+    let val = std.sys.Env.var(name) ?? return .None
+    if val.trim() == "" { .None } else { .Some(val) }
+}
+
+/// If `gdblood` was invoked through one of its internal cross-compilation symlinks
+/// (`gdblood-windows-clang`, `gdblood-macos-clang`, or `<arch>-apple-macosx<ver>-ld`),
+/// runs the translated compiler/linker directly and returns `.Some(exit_code)`.
+pub fn maybe_run_cross_wrapper() -> Option<u8> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let raw = std.os.argv0_bytes() ?? return .None
+    let argv0 = with_slashes(std.text.from_utf8_lossy(raw.view_of()))
+    let kind = cross_wrapper_kind(file_name(argv0))
+    if kind is .None { return .None }
+    let args = std.os.args()
+    match kind {
+        .WindowsClang => {
+            let mingw = nonempty_env("GDBLOOD_LLVM_MINGW")
+                ?? read_cfg_field(wrapper_cfg_path(argv0, "win.cfg"), "mingw")
+                ?? {
+                    std.sys.Stdio.eprintln("gdblood-windows-clang: set GDBLOOD_LLVM_MINGW to an unpacked llvm-mingw (the ucrt one)")
+                    return .Some(1)
+                }
+            let suffix = if std.os.windows() { "/bin/clang.exe" } else { "/bin/clang" }
+            let clang = "${with_slashes(mingw)}$suffix"
+            let translated = translate_windows_clang_args(args)
+            .Some(exec_passthrough(clang, translated))
+        }
+        .MacosClang => {
+            let cfg = wrapper_cfg_path(argv0, "macos.cfg")
+            let clang = nonempty_env("GDBLOOD_MACOS_CLANG")
+                ?? read_cfg_field(cfg, "clang")
+                ?? "clang"
+            let sdk = nonempty_env("GDBLOOD_MACOS_SDK")
+                ?? read_cfg_field(cfg, "sdk")
+                ?? {
+                    std.sys.Stdio.eprintln("gdblood-macos-clang: missing GDBLOOD_MACOS_SDK")
+                    return .Some(1)
+                }
+            .Some(exec_passthrough(clang, translate_macos_clang_args(sdk, args)))
+        }
+        .MacosLd => {
+            let cfg = wrapper_cfg_path(argv0, "macos.cfg")
+            let linker = nonempty_env("GDBLOOD_MACOS_LD64")
+                ?? read_cfg_field(cfg, "linker")
+                ?? {
+                    std.sys.Stdio.eprintln("gdblood-macos-ld: missing GDBLOOD_MACOS_LD64")
+                    return .Some(1)
+                }
+            let sdk = nonempty_env("GDBLOOD_MACOS_SDK")
+                ?? read_cfg_field(cfg, "sdk")
+                ?? {
+                    std.sys.Stdio.eprintln("gdblood-macos-ld: missing GDBLOOD_MACOS_SDK")
+                    return .Some(1)
+                }
+            .Some(exec_passthrough(linker, translate_macos_ld_args(sdk, args)))
+        }
+        .None => .None
+    }
+}
