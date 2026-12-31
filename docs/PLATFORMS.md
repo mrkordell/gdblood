@@ -132,6 +132,8 @@ that looks finished.
   the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
   variables. To go back to a plain one, delete it and its `.made-from`.
 - **For another platform than this one**, the library has to be there with its `.made-from`, or the export fails.
+- **To keep the editor plugin scripts out of exported `.pck` archives**, set `exclude_filter="addons/gdblood/*"` in your
+  export preset (exported games only need the compiled extension library, not the editor plugin scripts).
 - **Godot started from a desktop icon** may not have Blood on its PATH. gdblood then takes the Blood it used last.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
   library named in the message is the cause, whichever extension it belongs to.
@@ -189,6 +191,8 @@ the matching `.dll` and `.made-from` hash files for every `windows.*` entry in y
 
 ```sh
 # Unpack the Linux `ucrt` release of llvm-mingw, then in your game folder:
+# Tested release: llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz
+# SHA-256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
 GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64
 
 # Release only, or write to a custom path before adding windows.* to .gdextension:
@@ -196,23 +200,27 @@ GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x86_64 --r
 GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw gdblood build --target windows-x64 --to godot/bin/my_game.dll
 ```
 
-You can also build every target listed in `.gdextension` in one command with `gdblood build --target all` (or invoke
-`scripts/windows_from_linux_clang.sh` directly when calling `blood build` by hand).
+You can also build every target listed in `.gdextension` in one command with `gdblood build --target all`. `gdblood build --target`
+is self-contained — a game's vendored `gdblood/` copy does not need any repository-only helper scripts (in a full gdblood
+checkout, `scripts/windows_from_linux_clang.sh` also exists for calling `blood build` by hand).
 
 By its list of imports the library needs only what Windows 10 and 11 come with, but it has not run on one that has nothing
 else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
 gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
 
-`scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
-`.github/workflows/windows.yml` runs them on Windows Server. `gdblood build`, Play in the editor and the export plugin make libraries for the
-system that they run on. On Windows they need the program `gdblood.exe`, Blood, `gdblood-clang.exe` and `llvm-mingw` in one folder,
-`%LOCALAPPDATA%\gdblood\tools` or that in `GDBLOOD_TOOLS`. Install all four in one step with PowerShell:
+In the gdblood repository itself, `scripts/windows_check/` builds two of the examples and a small program that loads libraries
+without Godot, and `.github/workflows/windows.yml` runs them on Windows Server. `gdblood build`, Play in the editor and the
+export plugin make libraries for the system that they run on. On Windows they need `gdblood.exe`, Blood, `gdblood-clang.exe`
+and `llvm-mingw` (`llvm-mingw-20261215-ucrt-x86_64.zip`, SHA-256
+`3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797`) in one folder, `%LOCALAPPDATA%\gdblood\tools` or that in
+`GDBLOOD_TOOLS`. Install all four in one step with PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
 ```
 
-`scripts/windows_native/` exercises the same layout in CI and `.github/workflows/windows-play.yml` presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
+In the gdblood repository, `scripts/windows_native/` exercises the same layout in CI and `.github/workflows/windows-play.yml`
+presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
 [Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 
 What is different there:
@@ -235,8 +243,9 @@ GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood build --target macos-x86_64
 
 Pass `--debug` for a debug build, `--to FILE` to write a single `.dylib` without editing `.gdextension`, or `--target all`
 to build every platform listed in `.gdextension` (each library gets its matching `.made-from` file automatically). `lipo -create`
-on a Mac can also join `macos-arm64` and `macos-x86_64` into a universal library. (`scripts/macos_from_linux.sh` remains available
-if you invoke `blood build` directly.)
+on a Mac can also join `macos-arm64` and `macos-x86_64` into a universal library. `gdblood build --target` is self-contained
+and needs none of the gdblood repository's standalone scripts (a full gdblood checkout also has `scripts/macos_from_linux.sh`
+for invoking `blood build` directly).
 
 On a Mac (`arm64`), `gdblood build`, Play in the editor, and the export plugin build natively with only Apple's Command Line
 Tools — no Homebrew, Xcode, or Bash required. Install `gdblood` and Blood `0.0.29` in one step:
@@ -249,8 +258,13 @@ The installer places `gdblood` and Blood in `~/.local/share/gdblood/tools`, syml
 `~/.local/bin/blood`, and links `~/Library/Caches/gdblood/tools` (the editor plugin's default search path, overridable
 with `GDBLOOD_TOOLS`). When Apple's Command Line Tools are missing, Play offers an
 **Install them** link that starts `xcode-select --install`, waits until the tools appear, and builds automatically. Pressing Esc
-cancels a running build and terminates its compiler process group. `.github/workflows/mac-play.yml` and `scripts/macos_native/`
-verify Play in the editor (both headless and in a Metal window, as a non-admin user with only Apple's Command Line Tools).
+cancels a running build and terminates its compiler process group. In the gdblood repository, `.github/workflows/mac-play.yml`
+and `scripts/macos_native/` verify Play in the editor (both headless and in a Metal window, as a non-admin user with only Apple's
+Command Line Tools).
+
+- **Exporting for Apple Silicon needs ETC2/ASTC enabled in `project.godot`:** set
+  `textures/vram_compression/import_etc2_astc=true` under `[rendering]` (Godot's macOS export checks this even if your
+  project has no compressed textures).
 
 - **It needs macOS 15**, the only one where it has run. `MACOSX_DEPLOYMENT_TARGET=14.4` is the lowest that Blood takes, because
   its threads use functions that came with 14.4. It ignores a lower number without a word and takes 15.

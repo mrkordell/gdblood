@@ -14,7 +14,8 @@ priv const USAGE: str = """
                                       To tune numbers without a restart, put them in a `.tres` file
       watch [GAME] --build-only       build after every change, and start nothing
       check [GAME] [--json] [--quick] find what is wrong: code, tests, scenes and a short run
-      test  [GAME] [-- BLOOD ARGS]    check all of the extension's code, and the scenes it names nodes of,
+      test  [GAME] [-k NAME] [-- BLOOD ARGS]
+                                      check all of the extension's code, and the scenes it names nodes of,
                                       and run its tests
       play  start | COMMAND ..        use the game with nobody at the screen: "press Start", "get Player"
       game  [run | compare ..]        run a rule of the game by itself, without Godot, or compare it with a commit
@@ -128,6 +129,7 @@ priv struct Arguments {
 
 priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     let read = Arguments {}
+    let test_filters: Vec<str> = []
     let i: u64 = 0
     while i < words.len() {
         let word = words[i].clone()
@@ -196,6 +198,21 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             read.wanted = .Some(.Debugger)
         } else if word == "--exports" {
             read.wanted = .Some(.Every)
+        } else if word == "-k" || word == "--filter" {
+            if i >= words.len() { fail Stopped { reason: "$word needs a test name or pattern" } }
+            test_filters.push("-k")
+            test_filters.push(words[i].clone())
+            i += 1
+        } else if word.starts_with("-k=") {
+            let pat = word["-k=".len()..word.len()].clone()
+            if pat == "" { fail Stopped { reason: "-k needs a test name or pattern" } }
+            test_filters.push("-k")
+            test_filters.push(pat)
+        } else if word.starts_with("--filter=") {
+            let pat = word["--filter=".len()..word.len()].clone()
+            if pat == "" { fail Stopped { reason: "--filter needs a test name or pattern" } }
+            test_filters.push("-k")
+            test_filters.push(pat)
         } else if word == "--help" || word == "-h" {
             read.is_question = true
         } else if word == "--version" || word == "-V" {
@@ -209,6 +226,11 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         } else {
             fail Stopped { reason: "unexpected $word\n$USAGE" }
         }
+    }
+    if !test_filters.is_empty() {
+        if read.command != "test" { fail Stopped { reason: "only `test` takes -k / --filter" } }
+        for arg in read.passed_on { test_filters.push(arg.clone()) }
+        read.passed_on = move test_filters
     }
     let takes_more = read.command == "run" || read.command == "watch" || read.command == "test"
     if !read.passed_on.is_empty() && !takes_more && !reads_own_options(read.command) { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }

@@ -340,3 +340,40 @@ test "usage_of build mentions --target" {
     let help = usage_of("build")
     assert help.contains("--target") && help.contains("windows-x86_64") && help.contains("macos-arm64")
 }
+
+test "cross --release writes only release export libraries and uses release filename for macOS install_name" {
+    let ext = """
+        [libraries]
+        windows.debug.x86_64 = "res://bin/game.debug.dll"
+        windows.release.x86_64 = "res://bin/game.dll"
+        macos.debug = "res://bin/libgame.debug.dylib"
+        macos.release = "res://bin/libgame.dylib"
+        """
+    // Cross Windows --release writes ONLY game.dll and does not overwrite game.debug.dll.
+    let win_libs = choose_libraries(read_libraries(ext, "windows")?, "windows", "x86_64", "godot", "godot/game.gdextension", true)?
+    let win_rel = win_libs.plan(.Release, true)
+    assert win_rel.len() == 1 && win_rel[0].kind is .Release && win_rel[0].paths == ["godot/bin/game.dll"]
+    assert win_rel[0].output_file_name(win_libs) == "game.dll"
+
+    // Cross macOS --release writes ONLY libgame.dylib and passes libgame.dylib as `-o` (so `@rpath/libgame.dylib`).
+    let mac_libs = choose_libraries(read_libraries(ext, "macos")?, "macos", "arm64", "godot", "godot/game.gdextension", true)?
+    let mac_rel = mac_libs.plan(.Release, true)
+    assert mac_rel.len() == 1 && mac_rel[0].kind is .Release && mac_rel[0].paths == ["godot/bin/libgame.dylib"]
+    assert mac_rel[0].output_file_name(mac_libs) == "libgame.dylib"
+
+    // Native macOS --release writes both paths, yet still chooses the release filename `libgame.dylib` for `-o` / `@rpath/`.
+    let mac_native_rel = mac_libs.plan(.Release, false)
+    assert mac_native_rel.len() == 1 && mac_native_rel[0].paths == ["godot/bin/libgame.debug.dylib", "godot/bin/libgame.dylib"]
+    assert mac_native_rel[0].output_file_name(mac_libs) == "libgame.dylib"
+
+    // Debug builds keep the debug filename.
+    let mac_dbg = mac_libs.plan(.Debug, false)
+    assert mac_dbg.len() == 1 && mac_dbg[0].output_file_name(mac_libs) == "libgame.debug.dylib"
+
+    // Shared single-path cross entry still builds on --release.
+    let shared_ext = "[libraries]\nmacos = \"res://bin/libgame.dylib\"\n"
+    let shared_libs = choose_libraries(read_libraries(shared_ext, "macos")?, "macos", "arm64", "godot", "godot/game.gdextension", true)?
+    let shared_rel = shared_libs.plan(.Release, true)
+    assert shared_rel.len() == 1 && shared_rel[0].kind is .Release && shared_rel[0].paths == ["godot/bin/libgame.dylib"]
+    assert shared_rel[0].output_file_name(shared_libs) == "libgame.dylib"
+}

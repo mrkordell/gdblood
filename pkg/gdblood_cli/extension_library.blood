@@ -31,7 +31,7 @@ pub struct PlannedBuild {
     pub paths: Vec<str>
 }
 
-pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) -> Vec<PlannedBuild> {
+pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds, is_cross: bool = false) -> Vec<PlannedBuild> {
     let editor = libraries.for_editor.clone()
     let exports = libraries.for_exports.clone()
     match wanted {
@@ -46,11 +46,24 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
             out
         }
         .Place { kind, path } => [PlannedBuild { kind, paths: [path.clone()] }]
+        .Release if is_cross && !exports.is_empty() => [PlannedBuild { kind: .Release, paths: exports }]
         _ => {
             for path in exports { editor.push(path.clone()) }
             [PlannedBuild { kind: .Release, paths: editor }]
         }
     }
+}
+
+/// The library file name passed to Blood's `-o` (which macOS uses for `@rpath/<name>`).
+/// Release builds prefer the release export file name so macOS `.dylib`s record
+/// `@rpath/lib<name>.dylib` instead of `@rpath/lib<name>.debug.dylib`.
+pub fn PlannedBuild.output_file_name(build: PlannedBuild, libraries: ChosenLibraries) -> str {
+    if build.kind is .Release {
+        for path in libraries.for_exports {
+            if build.paths.contains(path) { return file_name(path) }
+        }
+    }
+    file_name(build.paths[0])
 }
 
 /// Which game to build, how, and with which gdblood.
@@ -254,7 +267,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
     let has_scripts = plan.files.any({ f => f.package == game.package && f.file_name == "library_entry.blood" && f.text.contains("ext.script_class<") })
     if has_scripts { ensure_blood_host_for(wanted.gdblood, root, game.project_folder, target, cross)? }
 
-    let builds = libraries.plan(wanted.builds)
+    let builds = libraries.plan(wanted.builds, cross.is_cross)
     for build in builds {
         if build.paths.is_empty() {
             let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
@@ -273,7 +286,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
         let sub = if wanted.builds is .Place { .. } { "to" } else { build.kind_name() }
         let folder = if cross.is_cross { ".gdblood/cross/${target.name()}/$sub" } else { ".gdblood/$sub" }
-        let output = std.path.join(own_folder(root, folder)?, file_name(build.paths[0]))
+        let output = std.path.join(own_folder(root, folder)?, build.output_file_name(libraries))
         if build.is_up_to_date(root, source, cross.is_cross)? {
             compiled.push(.None)
             continue

@@ -1249,22 +1249,200 @@ class LibraryBuilder:
 			_write_converted_by("")
 			_forget_converted()
 
+	# Mach-O magic numbers and load-command constants for signature-tolerant export verification.
+	const MACHO_MAGIC_64 := 0xFEEDFACF
+	const MACHO_MAGIC_32 := 0xFEEDFACE
+	const MACHO_FAT_MAGIC := 0xCAFEBABE
+	const MACHO_FAT_MAGIC_64 := 0xCAFEBABF
+	const LC_SEGMENT := 0x01
+	const LC_SEGMENT_64 := 0x19
+	const LC_CODE_SIGNATURE := 0x1D
+
 	# Returns the file of this export that has something else in place of `library`: the exported library, or the zip.
 	func _find_wrong_library(library: String) -> String:
-		var is_zip := _export_path.ends_with("zip")
-		var exported := _export_path if is_zip else _export_path.get_base_dir().path_join(library.get_file())
+		return find_wrong_library_at(library, _export_path, _began)
+
+	## Checks whether the exported file or zip at `export_path` (written at or after `began`)
+	## contains a library differing from `library` (allowing macOS `codesign` Mach-O changes).
+	static func find_wrong_library_at(library: String, export_path: String, began: int) -> String:
+		var is_zip := export_path.ends_with("zip")
+		var exported := export_path if is_zip else export_path.get_base_dir().path_join(library.get_file())
 		# One from an earlier export is no part of this one.
-		if not FileAccess.file_exists(exported) or FileAccess.get_modified_time(exported) < _began:
+		if not FileAccess.file_exists(exported) or FileAccess.get_modified_time(exported) < began:
 			return ""
 		if not is_zip:
-			return "" if FileAccess.get_sha256(exported) == FileAccess.get_sha256(library) else exported
+			if FileAccess.get_sha256(exported) == FileAccess.get_sha256(library):
+				return ""
+			return "" if libraries_match(FileAccess.get_file_as_bytes(library), FileAccess.get_file_as_bytes(exported)) else exported
 		var zip := ZIPReader.new()
 		if zip.open(exported) != OK:
 			return exported
+		var expected := FileAccess.get_file_as_bytes(library)
 		for file in zip.get_files():
-			if file.get_file() == library.get_file() and zip.read_file(file) != FileAccess.get_file_as_bytes(library):
+			if file.get_file() == library.get_file() and not libraries_match(expected, zip.read_file(file)):
 				return exported
 		return ""
+
+	## Returns true when `actual` matches `expected`, tolerating macOS `codesign` mutations to Mach-O
+	## `LC_CODE_SIGNATURE` and `__LINKEDIT` size fields while rejecting any change to code, data,
+	## symbols, or non-signature load commands.
+	static func libraries_match(expected: PackedByteArray, actual: PackedByteArray) -> bool:
+		if expected == actual:
+			return true
+		var expected_hash := _macho_unsigned_hash(expected)
+		if expected_hash.is_empty():
+			return false
+		var actual_hash := _macho_unsigned_hash(actual)
+		return not actual_hash.is_empty() and expected_hash == actual_hash
+
+	static func _read_u32_be(bytes: PackedByteArray, offset: int) -> int:
+		return (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]
+
+	static func _read_u64_be(bytes: PackedByteArray, offset: int) -> int:
+		return (_read_u32_be(bytes, offset) << 32) | _read_u32_be(bytes, offset + 4)
+
+	static func _read_cstr16(bytes: PackedByteArray, offset: int) -> String:
+		var end := offset
+		var limit := offset + 16
+		while end < limit and bytes[end] != 0:
+			end += 1
+		return bytes.slice(offset, end).get_string_from_ascii()
+
+	static func _u64_bytes(value: int) -> PackedByteArray:
+		var b := PackedByteArray()
+		b.resize(8)
+		b.encode_u64(0, value)
+		return b
+
+	static func _macho_unsigned_hash(bytes: PackedByteArray) -> PackedByteArray:
+		if bytes.size() >= 8:
+			var be_magic := _read_u32_be(bytes, 0)
+			if be_magic == MACHO_FAT_MAGIC or be_magic == MACHO_FAT_MAGIC_64:
+				var is_fat64 := be_magic == MACHO_FAT_MAGIC_64
+				var nfat := _read_u32_be(bytes, 4)
+				if nfat < 1 or nfat > 16:
+					return PackedByteArray()
+				var entry_size := 32 if is_fat64 else 20
+				var header_end := 8 + nfat * entry_size
+				if header_end > bytes.size():
+					return PackedByteArray()
+				var ctx := HashingContext.new()
+				ctx.start(HashingContext.HASH_SHA256)
+				ctx.update("macho_fat\n".to_utf8_buffer())
+				ctx.update(_u64_bytes(nfat))
+				for i in nfat:
+					var off := 8 + i * entry_size
+					var cputype := _read_u32_be(bytes, off)
+					var cpusubtype := _read_u32_be(bytes, off + 4)
+					var slice_off := _read_u64_be(bytes, off + 8) if is_fat64 else _read_u32_be(bytes, off + 8)
+					var slice_size := _read_u64_be(bytes, off + 16) if is_fat64 else _read_u32_be(bytes, off + 12)
+					var align := _read_u32_be(bytes, off + 24) if is_fat64 else _read_u32_be(bytes, off + 16)
+					if slice_off < header_end or slice_size <= 0 or slice_off + slice_size > bytes.size():
+						return PackedByteArray()
+					var slice_hash := _macho_single_unsigned_hash(bytes.slice(slice_off, slice_off + slice_size))
+					if slice_hash.is_empty():
+						return PackedByteArray()
+					ctx.update(_u64_bytes(cputype))
+					ctx.update(_u64_bytes(cpusubtype))
+					ctx.update(_u64_bytes(align))
+					ctx.update(slice_hash)
+				return ctx.finish()
+		return _macho_single_unsigned_hash(bytes)
+
+	static func _macho_single_unsigned_hash(bytes: PackedByteArray) -> PackedByteArray:
+		if bytes.size() < 28:
+			return PackedByteArray()
+		var magic := bytes.decode_u32(0)
+		var is_64 := false
+		var hdr_size := 28
+		var seg_cmd := LC_SEGMENT
+		var seg_min_size := 56
+		if magic == MACHO_MAGIC_64:
+			is_64 = true
+			hdr_size = 32
+			seg_cmd = LC_SEGMENT_64
+			seg_min_size = 72
+		elif magic != MACHO_MAGIC_32:
+			return PackedByteArray()
+		if bytes.size() < hdr_size:
+			return PackedByteArray()
+		var ncmds := bytes.decode_u32(16)
+		var sizeofcmds := bytes.decode_u32(20)
+		var cmds_end := hdr_size + sizeofcmds
+		if ncmds > 4096 or cmds_end > bytes.size():
+			return PackedByteArray()
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA256)
+		ctx.update(("macho64\n" if is_64 else "macho32\n").to_utf8_buffer())
+		var hdr := bytes.slice(0, hdr_size)
+		hdr.encode_u32(16, 0)
+		hdr.encode_u32(20, 0)
+		ctx.update(hdr)
+		var pos := hdr_size
+		var kept_cmds := 0
+		var linkedit_fileoff := -1
+		var linkedit_filesize := -1
+		var sig_dataoff := -1
+		var sig_datasize := -1
+		for _i in ncmds:
+			if pos + 8 > cmds_end:
+				return PackedByteArray()
+			var cmd := bytes.decode_u32(pos)
+			var cmdsize := bytes.decode_u32(pos + 4)
+			if cmdsize < 8 or pos + cmdsize > cmds_end:
+				return PackedByteArray()
+			if cmd == LC_CODE_SIGNATURE:
+				if cmdsize != 16 or sig_dataoff >= 0:
+					return PackedByteArray()
+				sig_dataoff = bytes.decode_u32(pos + 8)
+				sig_datasize = bytes.decode_u32(pos + 12)
+			elif cmd == seg_cmd and cmdsize >= seg_min_size and _read_cstr16(bytes, pos + 8) == "__LINKEDIT":
+				var cmd_bytes := bytes.slice(pos, pos + cmdsize)
+				if is_64:
+					linkedit_fileoff = bytes.decode_u64(pos + 40)
+					linkedit_filesize = bytes.decode_u64(pos + 48)
+					cmd_bytes.encode_u64(32, 0)
+					cmd_bytes.encode_u64(48, 0)
+				else:
+					linkedit_fileoff = bytes.decode_u32(pos + 32)
+					linkedit_filesize = bytes.decode_u32(pos + 36)
+					cmd_bytes.encode_u32(28, 0)
+					cmd_bytes.encode_u32(36, 0)
+				ctx.update(cmd_bytes)
+				kept_cmds += 1
+			else:
+				ctx.update(bytes.slice(pos, pos + cmdsize))
+				kept_cmds += 1
+			pos += cmdsize
+		if pos != cmds_end:
+			return PackedByteArray()
+		ctx.update(_u64_bytes(kept_cmds))
+		var sig_end := bytes.size()
+		if sig_dataoff >= 0:
+			var sig_tail := sig_dataoff + sig_datasize
+			if sig_dataoff < cmds_end or sig_tail > bytes.size():
+				return PackedByteArray()
+			if linkedit_fileoff >= 0 and (sig_dataoff < linkedit_fileoff or sig_tail > linkedit_fileoff + linkedit_filesize):
+				return PackedByteArray()
+			if bytes.size() - sig_tail > 15:
+				return PackedByteArray()
+			for idx in range(sig_tail, bytes.size()):
+				if bytes[idx] != 0:
+					return PackedByteArray()
+			sig_end = sig_dataoff
+		var body_start := cmds_end
+		while body_start < sig_end and bytes[body_start] == 0:
+			body_start += 1
+		var body_end := sig_end
+		if linkedit_fileoff >= 0:
+			var trim_floor := maxi(body_start, linkedit_fileoff)
+			while body_end > trim_floor and bytes[body_end - 1] == 0:
+				body_end -= 1
+		ctx.update(_u64_bytes(body_start))
+		ctx.update(_u64_bytes(body_end))
+		if body_end > body_start:
+			ctx.update(bytes.slice(body_start, body_end))
+		return ctx.finish()
 
 	# Godot ignores errors of plugins: a pack alone, or an export with a wrong library, would end with exit code 0. A
 	# call that is deferred here runs after Godot has set its own code. In the editor's window the message is enough.
