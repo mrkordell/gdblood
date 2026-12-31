@@ -5,6 +5,7 @@ extends SceneTree
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # Runs a game for `gdblood play`: it stands still between commands, and answers on loopback TCP authenticated with a per-session token.
 
 const IDLE_MS := 15 * 60 * 1000
@@ -29,6 +30,7 @@ var work_us := 0                 # What the last frame took, without the pause t
 var began_us := 0
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
+var handles: RefCounted
 var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
@@ -72,6 +74,8 @@ func _initialize() -> void:
 	OS.add_logger(catcher)
 	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
 	watch.start()
+	handles = load(get_script().resource_path.get_base_dir().path_join("play_handles.gd")).new()
+	handles.play = self
 	player = load(get_script().resource_path.get_base_dir().path_join("play_input.gd")).new()
 	player.play = self
 	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
@@ -339,6 +343,8 @@ func run(ask: Dictionary) -> void:
 				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part)
 				reply.text = "\n".join(lines)
 				reply.value = Array(lines)
+				if not of_kind:
+					reply.handles = player.names.handles_on_screen(part)
 		"places":
 			await places.tell(rest)
 		"click":
@@ -429,6 +435,14 @@ func shoot(path: String) -> void:
 
 # Looking
 
+func handle_of(node: Object) -> String:
+	return handles.handle_of(node) if handles else ""
+
+
+func node_for(token: String) -> Node:
+	return handles.node_for(token) if handles else null
+
+
 func short_path(node: Node) -> String:
 	if current_scene and node == current_scene:
 		return str(node.name)
@@ -437,8 +451,14 @@ func short_path(node: Node) -> String:
 	return path.substr(path.rfind("/@") + 1) if path.contains("/@") else path
 
 
-# A path from the scene, a full path, or just a name that only one node has.
+# A path from the scene, a full path, a `@N` session handle, or just a name that only one node has.
 func find(path: String) -> Node:
+	if handles and handles.is_handle(path):
+		var resolved: Node = handles.node_for(path)
+		if resolved:
+			return resolved
+		reply.error = "%s is gone (the node was freed)" % path if handles.is_known_handle(path) else "there is no handle %s. `look` lists current handles" % path
+		return null
 	if current_scene:
 		if path == str(current_scene.name) or path == ".":
 			return current_scene
@@ -617,6 +637,7 @@ func tree_value(node: Node, deepest: int) -> Dictionary:
 	if node is BaseButton:
 		entry.disabled = node.disabled
 	if node is Control:
+		entry.handle = handle_of(node)
 		entry.position = plain(node.global_position)
 		entry.size = plain(node.size)
 	elif node is Node2D or node is Node3D:
@@ -661,6 +682,8 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		line += " at %s" % node.position
 	elif node is Control:
 		line += " at %s size %s" % [node.global_position, node.size]
+		if node.is_visible_in_tree():
+			line += " [%s]" % handle_of(node)
 	if node.is_queued_for_deletion():
 		line += " FREED THIS FRAME"
 	lines.append(line)

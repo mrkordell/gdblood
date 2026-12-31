@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
 # answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
 # larger or smaller than that.
@@ -34,6 +35,7 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var _type_handle_re := RegEx.create_from_string("^(@[1-9]\\d*)\\s+([\\s\\S]+)$")
 var kept := {}                   # What `hold` keeps down: {"left": {"button"}, "W": {"key"}, "shift": {"modifier"}}.
 var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
@@ -473,8 +475,14 @@ func scroll_to(control: Control) -> String:
 	return ", after scrolling %s" % " and ".join(moved) if moved else ""
 
 
-# A place `320,200`, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
+# A place `320,200`, a `@N` session handle, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
 func place_of(text: String) -> Dictionary:
+	if play.handles and play.handles.is_handle(text):
+		var target: Node = play.node_for(text)
+		if target == null:
+			play.reply.error = "%s is gone (the node was freed)" % text if play.handles.is_known_handle(text) else "there is no handle %s. `look` lists current handles" % text
+			return {}
+		return await _place_of_node(target)
 	var parts := text.split(",")
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
 		if play.proofs.is_asked and not play.proofs.is_anywhere:
@@ -529,6 +537,10 @@ func place_of(text: String) -> Dictionary:
 				play.reply.error += ". The game names nothing in sight now. What is smaller than 6 pixels needs `/// @places`"
 			return {}
 		node = others[0]
+	return await _place_of_node(node)
+
+
+func _place_of_node(node: Node) -> Dictionary:
 	if node is Control:
 		if not node.is_visible_in_tree():
 			play.reply.error = "%s is hidden" % name_of(node)
@@ -918,6 +930,21 @@ func beginning_with(words: String, frames: int) -> Array:
 
 func press(wanted: String, frames: int) -> void:
 	wanted = unquoted(wanted)
+	if play.handles and play.handles.is_handle(wanted):
+		var target: Node = play.node_for(wanted)
+		if target == null:
+			play.reply.error = "%s is gone (the node was freed)" % wanted if play.handles.is_known_handle(wanted) else "there is no handle %s. `look` lists current handles" % wanted
+			return
+		if target is BaseButton:
+			if can_press(target):
+				await with_changes(press_button.bind(target, frames))
+		elif target is Control:
+			await press_listener(target, frames)
+		else:
+			var place: Dictionary = await _place_of_node(target)
+			if place:
+				await with_changes(click_at.bind(place, read_hands([]), frames))
+		return
 	var found := buttons_called(wanted)
 	if found.size() > 1:
 		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [found.size(), wanted, ", ".join(found.map(name_of))]
@@ -1388,7 +1415,33 @@ func focused() -> Control:
 
 
 func type(text: String) -> void:
+	if play.handles:
+		var m := _type_handle_re.search(text)
+		if m != null:
+			var token := m.get_string(1)
+			var payload := unquoted(m.get_string(2))
+			var target: Node = play.node_for(token)
+			if target == null:
+				play.reply.error = "%s is gone (the node was freed)" % token if play.handles.is_known_handle(token) else "there is no handle %s. `look` lists current handles" % token
+				return
+			var place: Dictionary = await _place_of_node(target)
+			if not place:
+				return
+			await with_changes(type_into.bind(place, target, payload))
+			return
 	await with_changes(type_letters.bind(text))
+
+
+func type_into(place: Dictionary, target: Node, text: String) -> void:
+	move(place.at, place.outlet)
+	turn(MOUSE_BUTTON_LEFT, true, place.at, place.outlet)
+	await play.frames(1)
+	turn(MOUSE_BUTTON_LEFT, false, place.at, place.outlet)
+	await play.frames(1)
+	if is_instance_valid(target) and target is Control and target.is_inside_tree() and focused() != target:
+		(target as Control).grab_focus()
+		await play.frames(1)
+	await type_letters(text)
 
 
 func type_letters(text: String) -> void:

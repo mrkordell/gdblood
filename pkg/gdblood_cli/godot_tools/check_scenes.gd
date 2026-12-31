@@ -5,6 +5,7 @@ extends SceneTree
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # For `gdblood check`: opens every script, scene and resource of the project, then lets the main scene run. Writes one
 # line of JSON to the file named by GDBLOOD_CHECK_REPORT for each problem, and a last one when it is done.
 

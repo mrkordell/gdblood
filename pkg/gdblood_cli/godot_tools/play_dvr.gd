@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # Live Blood state inspection, rolling DVR snapshots, state diffs, take recording,
 # debug trace queries, and in-game callout overlays for `gdblood play`.
 
@@ -746,11 +747,27 @@ func cmd_say(rest: String) -> void:
 			i += 1
 		elif accept_flags and tok == "--at":
 			if i + 1 >= tokens.size():
-				play.reply.error = "`say --at` needs `x,y`"
+				play.reply.error = "`say --at` needs `x,y` or `@N`"
 				return
-			var parsed: Variant = _parse_vec2_pair(tokens[i + 1])
+			var at_arg := tokens[i + 1]
+			var parsed: Variant = null
+			if play.handles and play.handles.is_handle(at_arg):
+				var target: Node = play.node_for(at_arg)
+				if target == null:
+					play.reply.error = "%s is gone (the node was freed)" % at_arg if play.handles.is_known_handle(at_arg) else "there is no handle %s" % at_arg
+					return
+				if target is Control:
+					var rect: Rect2 = (target as Control).get_global_transform_with_canvas() * Rect2(Vector2.ZERO, (target as Control).size)
+					parsed = rect.get_center()
+				elif target is Node2D:
+					parsed = (target as Node2D).global_position
+				else:
+					play.reply.error = "`say --at %s` requires a Control or Node2D" % at_arg
+					return
+			else:
+				parsed = _parse_vec2_pair(at_arg)
 			if parsed == null:
-				play.reply.error = "`say --at` expects `x,y`, got `%s`" % tokens[i + 1]
+				play.reply.error = "`say --at` expects `x,y` or `@N`, got `%s`" % at_arg
 				return
 			at_pos = parsed
 			has_at = true

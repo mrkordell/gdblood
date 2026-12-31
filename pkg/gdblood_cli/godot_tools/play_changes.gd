@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # What a player would see change: texts, what is shown, what can be pressed, nodes that come and go, the scene.
 
 const MOST := 12                 # Lines in an answer.
@@ -40,7 +41,7 @@ func look() -> Dictionary:
 		var node: Node = left.pop_back()
 		if node.name == "_GdBloodPlayOverlay":
 			continue
-		var text: Variant = node.get("text")
+		var text: Variant = play.handles.text_of(node) if (play.handles and node is LineEdit and node.secret) else node.get("text")
 		seen[node.get_instance_id()] = {"path": play.short_path(node), "class": node.get_class(), "part": part_of(node),
 			"parent": node.get_parent().get_instance_id() if node.get_parent() else 0,
 			"text": text if text is String else null, "visible": node.get("visible"),
@@ -78,24 +79,24 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 		if not before.nodes.has(id):
 			# Its children come with it.
 			if before.nodes.has(now.parent):
-				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], now.part, "%s (%s) is new" % [named(id, now), now.class], content(id))
+				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], now.part, "%s (%s) is new" % [named(id, now), now.class], content(id), id, now.path)
 			continue
 		var was: Dictionary = before.nodes[id]
 		if now.text != was.text:
-			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, play.player.names.readable(now.text, "look " + now.path) if now.text is String else "nothing", shorten(was.text)])
+			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, play.player.names.readable(now.text, "look " + now.path) if now.text is String else "nothing", shorten(was.text)], "", id, now.path)
 		if now.visible != was.visible:
 			# A thing that is hidden now was a part of the screen.
-			add(found, "%s visible %s" % [now.path, now.visible], was.part if now.part == HIDDEN else now.part, "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"], content(id) if now.visible else "")
+			add(found, "%s visible %s" % [now.path, now.visible], was.part if now.part == HIDDEN else now.part, "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"], content(id) if now.visible else "", id, now.path)
 		if now.disabled != was.disabled:
-			add(found, "%s disabled %s" % [now.path, now.disabled], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "disabled" if now.disabled else "enabled"])
+			add(found, "%s disabled %s" % [now.path, now.disabled], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "disabled" if now.disabled else "enabled"], "", id, now.path)
 		if now.on != was.on and now.on != null:
-			add(found, "%s on %s" % [now.path, now.on], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "on" if now.on else "off"])
+			add(found, "%s on %s" % [now.path, now.on], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "on" if now.on else "off"], "", id, now.path)
 		if now.value != was.value:
-			add(found, "%s value" % now.path, HIDDEN if now.part == HIDDEN else BUTTON, "%s is at %s, and was at %s" % [named(id, now), now.value, was.value])
+			add(found, "%s value" % now.path, HIDDEN if now.part == HIDDEN else BUTTON, "%s is at %s, and was at %s" % [named(id, now), now.value, was.value], "", id, now.path)
 	for id in before.nodes:
 		var was: Dictionary = before.nodes[id]
 		if not after.nodes.has(id) and after.nodes.has(was.parent):
-			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], was.part, "%s (%s) is gone" % [named(id, was), was.class])
+			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], was.part, "%s (%s) is gone" % [named(id, was), was.class], "", id, was.path)
 	return found
 
 
@@ -120,9 +121,14 @@ func content(id: int) -> String:
 
 
 # Many of a kind in one place, such as the rows of a list, are one line.
-func add(found: Dictionary, key: String, part: int, line: String, more := "") -> void:
+func add(found: Dictionary, key: String, part: int, line: String, more := "", node_id := 0, node_path := "") -> void:
 	if not found.has(key):
-		found[key] = {"line": line, "part": part, "count": 0, "more": more}
+		var handle := ""
+		if node_id != 0 and play.handles:
+			var obj: Object = instance_from_id(node_id)
+			if obj != null and is_instance_valid(obj) and obj is Control:
+				handle = play.handle_of(obj)
+		found[key] = {"line": line, "part": part, "count": 0, "more": more, "handle": handle, "node": node_path, "node_id": node_id}
 	found[key].count += 1
 
 
@@ -162,13 +168,24 @@ func moves_by_itself(key: String) -> bool:
 func count(before: Dictionary, after: Dictionary) -> Array:
 	for id in date(after):
 		restless[id] = (restless.get(id, []) + [play.frame]).slice(-2)
-	var keys := between(before, after).keys()
+	var found := between(before, after)
+	var keys := found.keys()
 	for key in keys:
 		alone[key] = alone.get(key, 0) + 1
+		if play.handles:
+			var count_ambient: int = play.handles.note_ambient(key)
+			var entry: Dictionary = found[key]
+			var nid := int(entry.get("node_id", 0))
+			if nid != 0:
+				play.handles.moving[nid] = Time.get_ticks_msec()
+				if count_ambient >= 2:
+					play.handles.known[nid] = true
 		var text: int = key.find(" text ")
 		if text > 0 and alone[key] == 1:
 			var any: String = key.left(text) + " texts"
 			alone[any] = alone.get(any, 0) + 1
+			if play.handles:
+				play.handles.note_ambient(any)
 	return keys
 
 
@@ -257,7 +274,18 @@ func tell(before: Dictionary, after: Dictionary) -> void:
 		keys[times_alone(key) >= 2].append(key)
 	play.reply.changed = lines_of(found, keys[false], MOST)
 	play.reply.meanwhile = lines_of(found, keys[true], MOST_MEANWHILE)
+	var changed_handles: Array[Dictionary] = []
+	for key in keys[false]:
+		var entry: Dictionary = found[key]
+		if entry.get("handle", ""):
+			changed_handles.append({"handle": entry.handle, "node": entry.get("node", ""), "change": line_of(found, key)})
+	if not changed_handles.is_empty():
+		play.reply.changed_handles = changed_handles
 	note(found)
+	var only_ambient: bool = play.handles.update_only_by_itself(found.size(), keys[true].size()) if play.handles else (not found.is_empty() and keys[false].is_empty())
+	if only_ambient:
+		play.reply.only_by_itself = true
+		play.reply.ambient_note = play.handles.AMBIENT_NOTE if play.handles else "All that changed has also changed without input before"
 	if not keys[false]:
 		play.reply.nothing = true
 

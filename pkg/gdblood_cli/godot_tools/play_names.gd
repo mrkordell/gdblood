@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # What a player calls a thing. A game often draws a button itself, and then neither its text nor its node's name says
 # what it is. What a screen reader or a tooltip says of it does.
 
@@ -22,7 +23,7 @@ func words(node: Node) -> String:
 		var own := text_of(node)
 		if own:
 			return own
-		if node is BaseButton:
+		if node is BaseButton or (node is Control and play.handles and play.handles.is_active(node)):
 			var inside := labels_in(node)
 			if inside:
 				return clean(" ".join(inside))
@@ -35,6 +36,8 @@ func words(node: Node) -> String:
 
 
 func text_of(node: Node) -> String:
+	if play.handles:
+		return play.handles.text_of(node)
 	if node is RichTextLabel:
 		return clean(node.get_parsed_text())
 	var text: Variant = node.get("text")
@@ -46,9 +49,10 @@ func text_of(node: Node) -> String:
 func labels_in(node: Node) -> PackedStringArray:
 	var found: PackedStringArray = []
 	for child in node.get_children():
-		if (child is CanvasItem and not child.visible) or child is Window or child is BaseButton:
+		var child_active: bool = play.handles.is_active(child) if play.handles else (child is BaseButton)
+		if (child is CanvasItem and not child.visible) or child is Window or child_active:
 			continue
-		if (child is Label or child is RichTextLabel) and text_of(child):
+		if text_of(child):
 			found.append(text_of(child))
 		found.append_array(labels_in(child))
 	return found
@@ -148,7 +152,7 @@ func on_screen(top: Node = null) -> PackedStringArray:
 	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
 			continue
-		var is_active: bool = node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree
+		var is_active: bool = play.handles.is_active(node) if play.handles else (node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree)
 		var draws: bool = not is_active and not text_of(node) and player.listens(node) and words(node) != ""
 		if not (is_active or draws or text_of(node)):
 			continue
@@ -156,7 +160,7 @@ func on_screen(top: Node = null) -> PackedStringArray:
 			away += 1
 			continue
 		lines.append(line_of(node, draws, node == top))
-	if Array(lines).any(func(line): return line.ends_with(" s of the game")):
+	if Array(lines).any(func(line): return ", new for " in line):
 		lines.append("The game's time stands still between commands, so what it shows only for a moment is still there. `step 120` lets two seconds pass")
 	if away:
 		lines.append("%d more are out of sight, and `press` scrolls to them" % away)
@@ -190,9 +194,33 @@ func line_of(node: Control, draws: bool, is_whole := false) -> String:
 	if tip and tip != said:
 		line += "%s %s" % [":" if node is BaseButton and node.disabled else " with the tooltip", show.call(tip)]
 	var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+	var handle: String = play.handle_of(node)
+	var tag := " [%s]" % handle if handle else ""
 	var age: float = play.player.changes.age(node) if text_of(node) and not node is BaseButton else -1.0
 	if age >= 0:
-		return line + " at %d,%d, new for %.1f s of the game" % [area.get_center().x, area.get_center().y, age]
+		return line + " at %d,%d, new for %.1f s of the game%s" % [area.get_center().x, area.get_center().y, age, tag]
 	if draws:
-		return line + " from %d,%d to %d,%d, drawn by the game" % [area.position.x, area.position.y, area.end.x, area.end.y]
-	return line + " at %d,%d" % [area.get_center().x, area.get_center().y]
+		return line + " from %d,%d to %d,%d, drawn by the game%s" % [area.position.x, area.position.y, area.end.x, area.end.y, tag]
+	return line + " at %d,%d%s" % [area.get_center().x, area.get_center().y, tag]
+
+
+# Structured handle metadata for visible controls on screen: {"@1": {"path", "class", "words", "active"}}.
+func handles_on_screen(top: Node = null) -> Dictionary:
+	var result := {}
+	var player: RefCounted = play.player
+	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
+			continue
+		var is_active: bool = play.handles.is_active(node) if play.handles else (node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree)
+		var draws: bool = not is_active and not text_of(node) and player.listens(node) and words(node) != ""
+		if not (is_active or draws or text_of(node)) or not player.is_in_sight(node):
+			continue
+		var handle: String = play.handle_of(node)
+		if handle:
+			result[handle] = {
+				"path": play.short_path(node),
+				"class": node.get_class(),
+				"words": play.handles.words_of(node) if play.handles else words(node),
+				"active": is_active,
+			}
+	return result

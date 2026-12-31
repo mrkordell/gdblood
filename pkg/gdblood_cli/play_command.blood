@@ -22,7 +22,7 @@ pub const PLAY_USAGE: str = """
       gdblood play stop                                always, when you are done
 
     See
-      "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words and place
+      "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words, place and [@N] handle
       "places"                      a map in letters of what lies where, 12 x 8 points: things that the game names, nodes,
                                     panels, what is out of sight, and what turned the camera. "places 24x16" has more
                                     points, "places 400,300 800,600" a part of the window. "places hover" moves the mouse
@@ -46,14 +46,14 @@ pub const PLAY_USAGE: str = """
     Do
       "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
                                     and says why the button did not fire, or that a player could not press it
-      "click 320,200"               the mouse at a place of the picture, on a node, or on anything by its words. A node of
+      "click 320,200"               the mouse at a place of the picture, a `@N` handle from `look`, a node, or anything by its words. A node of
                                     the 3D world is clicked where it is in sight, and the answer says if it is not
-      "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5"
+      "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5" or drag @4 @7
       "hold 700,450"                the mouse button stays down there over the next commands: `hover`, `look`, `key Escape`,
                                     until "release". Also "hold Crate right shift", "hold W", "hold Ctrl+W", and "release W"
       "wheel Rows down 3"           three turns: up, down, left or right
-      "hover Start"                 the mouse moves there and stays. Says the tooltip
-      "key Space" "key Ctrl+S"      "type hello" writes into the field that was clicked last
+      "hover Start"                 the mouse moves there and stays (`hover @4` too). Says the tooltip
+      "key Space" "key Ctrl+S"      "type hello" writes into the focused field, or `type @4 "hello"` focuses and types into `@4`
       "action jump"                 an action of the project's input map
                                     --frames 30 after press, click, drag, hover, key and action holds it for so long
                                     `right` or `middle` after click and drag is for that button of the mouse, and shift,
@@ -151,12 +151,18 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub text: str = ""
     /// What `get` and `tree` found, as JSON.
     @std.Json(omit_empty, raw: true) pub value: str = ""
+    /// Stable `@N` session handles visible on screen (`look`) or changed during input.
+    @std.Json(omit_empty, raw: true) pub handles: str = ""
+    @std.Json(omit_empty, raw: true) pub changed_handles: str = ""
     /// After how many frames a `wait` was over.
     @std.Json(omit_empty) pub waited: Option<u64> = .None
     /// What changed during input: texts, what is shown, nodes, the scene.
     @std.Json(omit_empty) pub changed: Vec<str> = []
     /// An input after which nothing is different that `play` compares.
     @std.Json(omit_empty) pub is_unchanged: Option<bool> = .None
+    /// True when every change observed during an action had already changed autonomously without input.
+    @std.Json(omit_empty) pub only_by_itself: Option<bool> = .None
+    @std.Json(omit_empty) pub ambient_note: str = ""
     /// The same for what has changed without input before.
     @std.Json(omit_empty) pub meanwhile: Vec<str> = []
     /// The buttons and keys that `hold` keeps down.
@@ -536,6 +542,7 @@ priv const STANDALONE_DIFF_SHOT_SCRIPT: str = """
     @warning_ignore_start('narrowing_conversion', 'unused_parameter', 'unused_signal', 'unused_variable', 'standalone_ternary')
     @warning_ignore_start('shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier')
     @warning_ignore_start('int_as_enum_without_cast', 'int_as_enum_without_match', 'incompatible_ternary')
+    @warning_ignore_start('redundant_await', 'unused_private_class_variable', 'confusable_local_declaration', 'confusable_local_usage')
     const MARKER := 'GDBLOOD_DIFF_SHOT_JSON:'
     var _exit_code := 1
 
@@ -1143,9 +1150,13 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         is_unchanged: if c.get_field("nothing")? is .None { .None } else { .Some(true) }
+        only_by_itself: if c.get_field("only_by_itself")? is .Some(v) { .Some(v.as_bool()?) } else { .None }
+        ambient_note: c.str_or("ambient_note", "")?
         ended: if c.get_field("ended")? is .None { .None } else { .Some(true) }
     }
     if c.get_field("value")? is .Some(value) { answer.value = std.text.from_utf8_lossy(value.raw()?) }
+    if c.get_field("handles")? is .Some(handles) { answer.handles = std.text.from_utf8_lossy(handles.raw()?) }
+    if c.get_field("changed_handles")? is .Some(changed_handles) { answer.changed_handles = std.text.from_utf8_lossy(changed_handles.raw()?) }
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }
@@ -1198,6 +1209,7 @@ priv fn show_answer(is_json: bool, answer: PlayAnswer) needs { std.sys.Stdio } f
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
+    if answer.ambient_note != "" && answer.error == "" { out.push("  note: ${answer.ambient_note}\n") }
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     if answer.held != "" { out.push("  still held: ${answer.held}\n") }
     let count = answer.printed.len()
