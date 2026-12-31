@@ -515,11 +515,11 @@ param(
         $prevMingw = $env:GDBLOOD_LLVM_MINGW
         try {
             $env:GDBLOOD_LLVM_MINGW = $mingwDir
-            $clangVer = (& $gdbloodClangExe --version | Select-Object -First 1)
+            $clangLines = @(& $gdbloodClangExe --version)
             if ($LASTEXITCODE -ne 0) {
                 throw "Smoke test failed: $gdbloodClangExe --version exited with $LASTEXITCODE"
             }
-            Write-Host "  $clangVer"
+            if ($clangLines.Count -gt 0) { Write-Host "  $($clangLines[0])" }
         } finally {
             if ($null -eq $prevMingw) {
                 Remove-Item Env:GDBLOOD_LLVM_MINGW -ErrorAction SilentlyContinue

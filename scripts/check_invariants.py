@@ -546,38 +546,54 @@ def _scan_ps_unbraced_colon_vars(text: str) -> list[tuple[int, str]]:
     """Finds invalid unbraced `$ident:` inside PowerShell double-quoted strings and `@"..."@` here-strings."""
     bad: list[tuple[int, str]] = []
     var_colon_re = re.compile(r"(?<!`)\$([A-Za-z_][A-Za-z0-9_]*):")
+    in_dq = False
+    in_sq = False
     in_dq_here = False
     in_sq_here = False
+    in_block_comment = False
 
     for lineno, line in enumerate(text.splitlines(), 1):
-        if in_dq_here:
-            if line.startswith('"@'):
-                in_dq_here = False
-                continue
-            for m in var_colon_re.finditer(line):
-                if m.group(1).lower() not in VALID_PS_SCOPES:
-                    bad.append((lineno, m.group(1)))
-            continue
-        if in_sq_here:
-            if line.startswith("'@"):
-                in_sq_here = False
-            continue
-
-        in_dq = False
-        in_sq = False
         i = 0
         n = len(line)
         buf: list[str] = []
         dq_chunks: list[str] = []
+
+        if in_dq_here:
+            if line.startswith('"@'):
+                in_dq_here = False
+                i = 2
+            else:
+                for m in var_colon_re.finditer(line):
+                    if m.group(1).lower() not in VALID_PS_SCOPES:
+                        bad.append((lineno, m.group(1)))
+                continue
+        elif in_sq_here:
+            if line.startswith("'@"):
+                in_sq_here = False
+                i = 2
+            else:
+                continue
+
         while i < n:
             ch = line[i]
+            if in_block_comment:
+                if line[i : i + 2] == "#>":
+                    in_block_comment = False
+                    i += 2
+                else:
+                    i += 1
+                continue
             if not in_dq and not in_sq:
+                if line[i : i + 2] == "<#":
+                    in_block_comment = True
+                    i += 2
+                    continue
                 if ch == "#":
                     break
-                if ch == "@" and i + 1 < n and line[i + 1] == '"' and line[i + 2 :].strip() == "":
+                if line[i : i + 2] == '@"' and line[i + 2 :].strip() == "":
                     in_dq_here = True
                     break
-                if ch == "@" and i + 1 < n and line[i + 1] == "'" and line[i + 2 :].strip() == "":
+                if line[i : i + 2] == "@'" and line[i + 2 :].strip() == "":
                     in_sq_here = True
                     break
                 if ch == "'":
@@ -600,11 +616,12 @@ def _scan_ps_unbraced_colon_vars(text: str) -> list[tuple[int, str]]:
                     else:
                         in_dq = False
                         dq_chunks.append("".join(buf))
+                        buf = []
                 else:
                     buf.append(ch)
             i += 1
 
-        if in_dq:
+        if in_dq and buf:
             dq_chunks.append("".join(buf))
         for chunk in dq_chunks:
             for m in var_colon_re.finditer(chunk):
@@ -642,8 +659,11 @@ def check_powershell_scripts(errors: list[str]) -> None:
     pwsh = shutil.which("pwsh")
     if pwsh:
         ps_cmd = (
-            "$errs = $null; $toks = $null; $failed = $false; "
-            "foreach ($p in $args) { "
+            "$ErrorActionPreference = 'Stop'; "
+            "$paths = @([Console]::In.ReadToEnd() | ConvertFrom-Json); "
+            "$failed = $false; "
+            "foreach ($p in $paths) { "
+            "  $toks = $null; $errs = $null; "
             "  $null = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$toks, [ref]$errs); "
             "  if ($errs -and $errs.Count -gt 0) { "
             "    $failed = $true; "
@@ -655,14 +675,19 @@ def check_powershell_scripts(errors: list[str]) -> None:
             "if ($failed) { exit 1 }"
         )
         res = subprocess.run(
-            [pwsh, "-NoProfile", "-Command", ps_cmd, "--", *(str(p) for p in ps1_files)],
+            [pwsh, "-NoProfile", "-Command", ps_cmd],
+            input=json.dumps([str(p) for p in ps1_files]),
             cwd=ROOT,
             capture_output=True,
             text=True,
         )
         if res.returncode != 0:
-            for line in (res.stderr.strip() or res.stdout.strip()).splitlines():
-                errors.append(f"pwsh AST parse error: {line}")
+            details = (res.stderr.strip() or res.stdout.strip()).splitlines()
+            if not details:
+                errors.append(f"pwsh AST parse failed with exit code {res.returncode}")
+            else:
+                for line in details:
+                    errors.append(f"pwsh AST parse error: {line}")
 
 
 def main() -> int:
