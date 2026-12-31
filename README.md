@@ -170,7 +170,7 @@ and return consistent exit codes (`0` pass, `1` issues found, `2` could not run)
 | `gdblood check` | Everything in `--quick`, plus build, headless scene/script validation, signal & orphaned-field checks, and a brief run |
 | `gdblood test` | Check all extension code and run unit tests without Godot |
 | `gdblood watch` | Rebuild and restart on save; live-reload `.tres` resources on Linux (`--build-only` for editor workflows) |
-| `gdblood play` | Scriptable headless UI driver (`press`, `click`, `drag`, `hover`, `look`, `places`, `tree`, `get`, `expect`, `shot`, `again`) on Linux — works on GDScript/C# projects too |
+| `gdblood play` | Scriptable headless UI driver (`press`, `click`, `drag`, `hover`, `look`, `places`, `tree`, `get`, `expect`, `shot`, `again`) on Linux, Windows, and macOS — works on GDScript/C# projects too |
 | `gdblood game run` / `compare` / `profile` | Run `/// @command` pure rules in release builds, diff against `HEAD`/commits/`cases.jsonl`, and profile per-line timing and peak memory without Godot |
 | `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find`, `docs guides`) |
 | `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts |
@@ -184,9 +184,16 @@ full 14-dimension matrix, honest trade-offs, and benchmark tables.
 | Area | GDScript | C# (.NET) | Rust (`gdext`) | Blood (`gdblood`) |
 |---|---|---|---|---|
 | **Pure logic without Godot** | Convention only (runs in Godot) | Separate `.csproj` | Separate pure crate | Compiler-enforced `needs { gdblood.Godot }` + pure-Blood value math |
-| **Built-in CLI check / play / profile** | Editor + third-party plugins | `dotnet test` + third-party plugins | `cargo test` + custom harnesses | Built-in `check`, `play` (Linux), `game run`/`compare`/`profile`, `docs` |
+| **Built-in CLI check / play / profile** | Editor + third-party plugins | `dotnet test` + third-party plugins | `cargo test` + custom harnesses | Built-in `check`, `play`, `game run`/`compare`/`profile`, `docs` |
 | **Memory & resource safety** | Ref-counted + runtime checks | Tracing GC + `IDisposable` | Ownership + lifetimes + runtime `bind_mut` | No GC, no lifetimes; linear `Ref<T>` + isolated call traps |
 | **Platform reach & maturity** | Desktop, Mobile, Web, Console; mature | Desktop, Mobile; mature | Desktop, Mobile, exp. Web; mature | Desktop only (Linux, Windows, macOS); pre-1.0 |
+
+**Measured highlights** (Ryzen 7 7700, Godot 4.7.2, Blood 0.0.28, Rust 1.99.1 / `gdext` 0.5.6, .NET 10 — [full tables](docs/COMPARISON.md#speed-and-iteration-benchmarks)):
+
+- **Pure simulation:** Blood release (`0.48 ms`) is **55× faster than GDScript** (`26.50 ms`), **1.27× faster than C#** (`0.61 ms`), and within 6% of Rust `-O3 + LTO` (`0.45 ms`); Blood debug (`0.54 ms`) is **11.6× faster than Rust debug** (`6.25 ms`).
+- **Signals & GPU uploads:** Blood `signal_storm` (`2.11 ms`) beats Rust release (`2.40 ms`) and C# (`5.20 ms`), behind in-VM GDScript (`1.68 ms`); `packed_array_upload` (`0.62 ms`) is **30.7× faster than GDScript** and **1.32× faster than C#**, behind Rust zero-copy (`0.43 ms`).
+- **Where others lead:** Rust release wins `_process` ticks (`0.21 ms` vs `0.72 ms`) and zero-copy uploads (`0.43 ms`); C# wins raw state `edit`/`read` (`0.20 ms` vs `1.89 ms`, no runtime borrow guard); GDScript wins in-VM signals (`1.68 ms`) and zero-compile editor iteration.
+- **Iteration speed:** Blood warm type-error (`159 ms`) beats Rust `cargo check` (`259 ms`) and C# `dotnet build` (`1.00 s`); Blood cold release (`7.63 s`) and warm release (`1.64 s`) are **10.5× / 15.1× faster than Rust**, while Rust edges warm debug (`424 ms` vs `587 ms`) and C# leads cold builds (`2.24 s` / `1.36 s`) and warm release (`1.15 s`).
 
 ## Platforms and current limits
 
@@ -203,8 +210,8 @@ full 14-dimension matrix, honest trade-offs, and benchmark tables.
   (Windows headless with `llvm-mingw`, no Visual Studio or Bash; macOS 15 headless and Metal window with Apple's Command
   Line Tools only). Automatic downloads of the Windows/macOS tool binaries, exported Windows/macOS apps, code signing,
   and notarization are not automated yet. See [Platforms](docs/PLATFORMS.md) for the full matrix.
-- **Desktop only for now:** No Web, mobile, or console targets yet. `gdblood play` and live `.tres` resource reloading
-  are Linux-only.
+- **Desktop only for now:** No Web, mobile, or console targets yet. Live `.tres` resource reloading is Linux-only
+  (`gdblood play` runs on Linux, Windows, and macOS over loopback TCP).
 - **Editor live reload (experimental, off by default):** `watch` restarts the game cleanly. On Linux, setting
   `reloadable = true` in `.gdextension` enables in-place reloads while keeping open scene state, though scripts that
   call scene objects from worker threads can crash the editor during a reload. Read
