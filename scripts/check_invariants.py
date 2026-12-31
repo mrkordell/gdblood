@@ -438,7 +438,7 @@ def _package_blood_files(pkg_dir: pathlib.Path) -> list[pathlib.Path]:
         current = stack.pop()
         for entry in sorted(current.iterdir()):
             if entry.is_dir():
-                if entry.name.startswith(".") or entry.name == "generated":
+                if entry.name.startswith(".") or entry.name in ("generated", "gdblood_generated"):
                     continue
                 if (entry / "package.blood").is_file():
                     continue
@@ -457,13 +457,17 @@ def check_ffi_symbols_declared(errors: list[str]) -> None:
         if not base.is_dir():
             continue
         for manifest in sorted(base.rglob("package.blood")):
-            if {".blood", ".gdblood", "generated"} & set(manifest.parts):
+            if {".blood", ".gdblood", "generated", "gdblood_generated"} & set(manifest.parts):
                 continue
             manifests.append(manifest)
 
     export_re = re.compile(r'^\s*@export\(\s*"([^"]+)"\s*\)')
-    extern_start_re = re.compile(r"^\s*(?:pub\s+|priv\s+)?extern\s+service\b")
-    extern_fn_re = re.compile(r'^\s*(?:pub\s+|priv\s+)?fn\s+\w+.*=\s*"([^"]+)"')
+    extern_start_re = re.compile(
+        r'^\s*(?:pub\s+|priv\s+)?(?:shareable\s+)?extern\s+(?:"[^"]*"\s+)?(?:shareable\s+)?service\b'
+    )
+    extern_sym_re = re.compile(r'=\s*"([^"]+)"')
+    checked_symbols = 0
+    checked_services = 0
 
     for manifest in manifests:
         text = "\n".join(line.split("//", 1)[0] for line in manifest.read_text(encoding="utf-8").splitlines())
@@ -483,27 +487,44 @@ def check_ffi_symbols_declared(errors: list[str]) -> None:
                     in_multiline_str = True
                     continue
                 m = export_re.match(line)
-                if m and not _admits_symbol(patterns, m.group(1)):
-                    errors.append(
-                        f"{blood_file.relative_to(ROOT)}:{lineno}: @export(\"{m.group(1)}\") "
-                        f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
-                    )
+                if m:
+                    checked_symbols += 1
+                    if not _admits_symbol(patterns, m.group(1)):
+                        errors.append(
+                            f"{blood_file.relative_to(ROOT)}:{lineno}: @export(\"{m.group(1)}\") "
+                            f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
+                        )
                 if not in_extern and extern_start_re.match(line):
                     in_extern = True
+                    checked_services += 1
                     extern_depth = line.count("{") - line.count("}")
+                    for sym in extern_sym_re.findall(line):
+                        checked_symbols += 1
+                        if not _admits_symbol(patterns, sym):
+                            errors.append(
+                                f"{blood_file.relative_to(ROOT)}:{lineno}: extern symbol \"{sym}\" "
+                                f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
+                            )
                     if extern_depth <= 0 and "{" in line:
                         in_extern = False
                     continue
                 if in_extern:
-                    fn_m = extern_fn_re.match(line)
-                    if fn_m and not _admits_symbol(patterns, fn_m.group(1)):
-                        errors.append(
-                            f"{blood_file.relative_to(ROOT)}:{lineno}: extern symbol \"{fn_m.group(1)}\" "
-                            f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
-                        )
+                    for sym in extern_sym_re.findall(line):
+                        checked_symbols += 1
+                        if not _admits_symbol(patterns, sym):
+                            errors.append(
+                                f"{blood_file.relative_to(ROOT)}:{lineno}: extern symbol \"{sym}\" "
+                                f"is not admitted by {manifest.relative_to(ROOT)} ffi.symbols"
+                            )
                     extern_depth += line.count("{") - line.count("}")
                     if extern_depth <= 0:
                         in_extern = False
+
+    if checked_symbols < 400 or checked_services < 4:
+        errors.append(
+            "check_ffi_symbols_declared no longer recognizes the repository's "
+            f"@export and extern service declarations (found {checked_symbols} symbols in {checked_services} services)"
+        )
 
 
 def main() -> int:
