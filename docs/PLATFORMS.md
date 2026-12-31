@@ -291,6 +291,35 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 On Windows PowerShell, compare `(Get-FileHash gdblood-v<version>-windows-x64.zip -Algorithm SHA256).Hash` against the matching
 line in `SHA256SUMS.txt`.
 
+## Blood toolchain pin
+
+`gdblood` pins a single Blood release across CI, release builds, the editor plugin, and both one-step installers, with
+`.github/toolchain.env` and `.github/workflows/release.yml` as the canonical sources. `gdblood` manifests already accept
+both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29` target-filtered
+`Ffi { links: [Link { target: ..., ... }] }` blocks without clobbering user `ffi:` blocks during `check`, `generate`,
+`build`, or `upgrade`, and repository invariants check every package's `@export` and `extern service` C symbols against
+its `package.blood` `ffi.symbols` allowlist (including `test_deps`).
+
+When bumping the Blood toolchain pin (for example from `0.0.28` to `0.0.29`), update all synchronized pin files together:
+
+1. `.github/toolchain.env` — `BLOOD_VERSION` and Linux `BLOOD_SHA256`.
+2. `.github/workflows/release.yml` — `BLOOD_VERSION`, `BLOOD_WINDOWS_SHA256`, `BLOOD_MACOS_SHA256`, and
+   `BLOOD_MACOS_INSTALLER_SHA256`.
+3. `pkg/gdblood_cli/library_source.blood` — `WANTED_BLOOD` (read by `doctor`, `upgrade`, `version`, and the Godot editor
+   plugin).
+4. `scripts/library_source.sh` — `BLOOD_VERSION`.
+5. `starter/godot/addons/gdblood/source_hash.gd` — `FALLBACK_WANTED_BLOOD`.
+6. `scripts/install.sh` — `BLOOD_VERSION`, `BLOOD_LINUX_SHA256`, `BLOOD_MACOS_SHA256`, and
+   `BLOOD_MACOS_INSTALLER_SHA256`.
+7. `scripts/install.ps1` — `$BloodVersion` and `$BloodWindowsSha256`.
+8. `scripts/windows_native/build_on_pc.ps1` and `scripts/windows_native/play_on_pc.ps1` — Blood Windows archive URL,
+   installer URL/SHA-256, and archive SHA-256.
+9. `scripts/macos_native/downloads.sh` — `blood_archive`, `blood_sum`, download URLs, installer SHA-256, and `--version`.
+10. `benchmarks/workspace.blood` — `toolchain`.
+
+Run `python3 scripts/check_invariants.py` right after editing: it verifies every file in the checklist above agrees on
+the pinned version and SHA-256 checksums, and confirms all package C symbols remain declared in `ffi.symbols`.
+
 ## Reloading in the editor
 
 This is experimental and off by default. The main reason: a script that calls scene objects from a thread of its
