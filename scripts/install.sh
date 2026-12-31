@@ -8,7 +8,7 @@
 #
 # Examples:
 #   curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh -s -- --version v0.1.0
+#   curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh -s -- --version v0.2.0
 
 set -eu
 
@@ -43,7 +43,7 @@ Usage: install.sh [OPTIONS]
 Install the gdblood CLI and pinned Blood 0.0.28 toolchain on macOS (arm64) or Linux (x86_64).
 
 Options:
-  --version VERSION           gdblood release tag to install (default: latest, e.g. v0.1.0)
+  --version VERSION           gdblood release tag to install (default: latest, e.g. v0.2.0)
   --tools-dir DIR             Toolchain install directory (default: ~/.local/share/gdblood/tools)
   --bin-dir DIR               Directory for gdblood/blood symlinks (default: ~/.local/bin)
   --no-symlinks               Do not create symlinks in --bin-dir
@@ -245,7 +245,7 @@ resolve_tag() {
       v*) tag="$req" ;;
       *) tag="v$req" ;;
     esac
-    is_valid_tag "$tag" || die "invalid gdblood release version '$req' (expected e.g. v0.1.0 or latest)"
+    is_valid_tag "$tag" || die "invalid gdblood release version '$req' (expected e.g. v0.2.0 or latest)"
     printf '%s\n' "$tag"
     return
   fi
@@ -484,19 +484,38 @@ fi
 
 say "Running smoke tests..."
 if [ "$MAKE_SYMLINKS" -eq 1 ]; then
-  "$BIN_DIR/gdblood" --version || die "smoke test failed: $BIN_DIR/gdblood --version"
-  "$BIN_DIR/blood" --version || die "smoke test failed: $BIN_DIR/blood --version"
+  SMOKE_GDBLOOD="$BIN_DIR/gdblood"
+  SMOKE_BLOOD="$BIN_DIR/blood"
 else
-  "$TOOLS_DIR/gdblood" --version || die "smoke test failed: $TOOLS_DIR/gdblood --version"
-  "$BLOOD_BIN" --version || die "smoke test failed: $BLOOD_BIN --version"
+  SMOKE_GDBLOOD="$TOOLS_DIR/gdblood"
+  SMOKE_BLOOD="$BLOOD_BIN"
 fi
+
+# Releases before v0.2.0 do not support --version; fall back to --help.
+if gdblood_ver="$("$SMOKE_GDBLOOD" --version 2>/dev/null)"; then
+  printf '%s\n' "$gdblood_ver"
+else
+  gdblood_help="$("$SMOKE_GDBLOOD" --help)" || die "smoke test failed: $SMOKE_GDBLOOD --help"
+  printf '%s\n' "$gdblood_help" | grep -q "Usage: gdblood" || die "smoke test failed: unexpected $SMOKE_GDBLOOD --help output"
+  printf 'gdblood %s (verified via --help)\n' "$TAG"
+fi
+"$SMOKE_BLOOD" --version || die "smoke test failed: $SMOKE_BLOOD --version"
 
 printf '\n'
 say "gdblood $TAG toolchain is ready in $TOOLS_DIR"
 
 if [ "$MAKE_SYMLINKS" -eq 1 ]; then
   case ":${PATH:-}:" in
-    *":${BIN_DIR}:"*) ;;
+    *":${BIN_DIR}:"*)
+      active_blood="$(command -v blood 2>/dev/null || true)"
+      if [ -n "$active_blood" ] && [ "$active_blood" != "$BIN_DIR/blood" ] && [ "$active_blood" != "$BLOOD_BIN" ]; then
+        warn "another 'blood' precedes $BIN_DIR on PATH ($active_blood). Put $BIN_DIR earlier in PATH (or set BLOOD=$BIN_DIR/blood) to use Blood $BLOOD_VERSION by default."
+      fi
+      active_gdblood="$(command -v gdblood 2>/dev/null || true)"
+      if [ -n "$active_gdblood" ] && [ "$active_gdblood" != "$BIN_DIR/gdblood" ] && [ "$active_gdblood" != "$TOOLS_DIR/gdblood" ]; then
+        warn "another 'gdblood' precedes $BIN_DIR on PATH ($active_gdblood). Put $BIN_DIR earlier in PATH to use gdblood $TAG by default."
+      fi
+      ;;
     *)
       printf '\n'
       warn "$BIN_DIR is not on your PATH."
@@ -504,6 +523,10 @@ if [ "$MAKE_SYMLINKS" -eq 1 ]; then
         printf "Add this line to ~/.zshrc and restart your shell:\n  export PATH=\"%s:\$PATH\"\n" "$BIN_DIR"
       else
         printf "Add this line to ~/.bashrc or ~/.profile and restart your shell:\n  export PATH=\"%s:\$PATH\"\n" "$BIN_DIR"
+      fi
+      active_blood="$(command -v blood 2>/dev/null || true)"
+      if [ -n "$active_blood" ] && [ "$active_blood" != "$BIN_DIR/blood" ] && [ "$active_blood" != "$BLOOD_BIN" ]; then
+        warn "note: another 'blood' is currently on PATH at $active_blood; putting $BIN_DIR first in PATH will select Blood $BLOOD_VERSION."
       fi
       ;;
   esac
