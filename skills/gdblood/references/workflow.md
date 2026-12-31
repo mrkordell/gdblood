@@ -5,9 +5,10 @@
 | Step | Command | When |
 |---|---|---|
 | Lookup APIs | `gdblood docs <Name>` / `gdblood docs --find <word>` | Before guessing a Godot method, signal, enum, or Blood std signature |
+| Diagnose setup | `gdblood doctor [--json]` | Verify Blood pin, C compiler/linker, Godot version, `libblood_host`, imports, and cross SDKs |
 | Fast verify | `gdblood check --quick` | After every code edit (markers, rules, `blood check`, `blood test`, `edit`-box & silent-copy checks; no Godot) |
 | Single test | `blood test -k "substring"` | Iterating on one pure rule test |
-| Full verify | `gdblood check` | Before finishing (builds library, validates all `.tscn`/`.tres`/scripts/signals, runs main scene 120 frames) |
+| Full verify | `gdblood check` | Before finishing (builds library, validates `.tscn`, `.tres` / `[sub_resource]` silent property mismatches, scripts, signals, and runs main scene 120 frames) |
 | Machine-readable | `gdblood check --json` / `gdblood docs --json <Name>` | Automated parsing (`0` pass, `1` issues, `2` could not run) |
 
 Set `GDBLOOD_MAX_FPS=10` on shared machines so `check`/`play`/`run` keep CPU usage polite.
@@ -20,7 +21,9 @@ Mark pure entry points with `/// @command` in your rules package, then run relea
 gdblood game                              # list @command functions
 gdblood game run sim cases.jsonl          # run every case in release mode
 gdblood game compare sim cases.jsonl      # bit-exact diff vs HEAD (--tolerance 0.001 for floats)
-gdblood game profile sim cases.jsonl:1    # line-level timing and peak memory
+gdblood game profile sim cases.jsonl:1    # line-level timing, allocations, and peak memory
+gdblood game profile sim cases.jsonl:1 --max-us 500 --max-allocs 0 --max-bytes 0
+                                          # fail with exit code 1 if any performance budget is exceeded
 ```
 
 ## 3. Cross-compilation (`gdblood build --target`)
