@@ -351,11 +351,11 @@ param(
             if (Test-Path -LiteralPath (Join-Path $gdbloodExtract 'gdblood.exe')) {
                 $gdbloodSrc = $gdbloodExtract
             } else {
-                throw "Unexpected archive layout in $gdbloodAsset: gdblood.exe not found"
+                throw "Unexpected archive layout in ${gdbloodAsset}: gdblood.exe not found"
             }
         }
         if (-not (Test-Path -LiteralPath (Join-Path $gdbloodSrc 'gdblood-clang.exe'))) {
-            throw "Unexpected archive layout in $gdbloodAsset: gdblood-clang.exe not found"
+            throw "Unexpected archive layout in ${gdbloodAsset}: gdblood-clang.exe not found"
         }
 
         # ---- 2. Download, verify, and unpack pinned Blood 0.0.28 ----
@@ -515,11 +515,11 @@ param(
         $prevMingw = $env:GDBLOOD_LLVM_MINGW
         try {
             $env:GDBLOOD_LLVM_MINGW = $mingwDir
-            $clangVer = (& $gdbloodClangExe --version | Select-Object -First 1)
+            $clangLines = @(& $gdbloodClangExe --version)
             if ($LASTEXITCODE -ne 0) {
                 throw "Smoke test failed: $gdbloodClangExe --version exited with $LASTEXITCODE"
             }
-            Write-Host "  $clangVer"
+            if ($clangLines.Count -gt 0) { Write-Host "  $($clangLines[0])" }
         } finally {
             if ($null -eq $prevMingw) {
                 Remove-Item Env:GDBLOOD_LLVM_MINGW -ErrorAction SilentlyContinue
@@ -530,7 +530,7 @@ param(
 
         Write-Host ''
         Write-Info "gdblood $tag toolchain is ready in $ToolsDir"
-        if ($ToolsDir -ne (Join-Path $env:LOCALAPPDATA 'gdblood\tools')) {
+        if (-not $env:LOCALAPPDATA -or ($ToolsDir -ne (Join-Path $env:LOCALAPPDATA 'gdblood\tools'))) {
             Write-Host "Note: Custom tools folder used. Set GDBLOOD_TOOLS=$ToolsDir so Godot's editor plugin finds it."
         }
         Write-Host 'Next steps:'
