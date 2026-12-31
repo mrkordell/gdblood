@@ -292,11 +292,12 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
     proc = subprocess.run(
         [godot, "--headless", "--path", str(game / "godot"), "--editor"],
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
         timeout=300,
     )
-    log = proc.stdout + proc.stderr
+    log = proc.stdout
     if proc.returncode != 0:
         fail(f"Godot editor exited with {proc.returncode}", log)
 
@@ -306,8 +307,7 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
         fail(f"expected 1 failed Play then 2 successful Plays (normal + post hot-reload Nil) (got false={plays_false}, true={plays_true})", log)
     if "PLAY_TEST hot_reload_nil_armed=true" not in log:
         fail("failed to locate live export_plugin.gd instance for hot-reload Nil regression check", log)
-    post_hr_log = log.split("PLAY_TEST hot_reload_nil_armed=true", 1)[1]
-    if "Cannot convert argument" in log or "An EditorPlugin build callback failed" in post_hr_log or "SCRIPT ERROR" in post_hr_log:
+    if "Cannot convert argument" in log or "SCRIPT ERROR" in log or log.count("An EditorPlugin build callback failed") > 1:
         fail("plugin hot-reload Nil regression triggered build callback error", log)
     if "Play with prebuilt library" in log:
         fail("must not show 'Play with prebuilt library' when no binary exists", log)
