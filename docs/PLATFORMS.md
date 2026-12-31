@@ -11,7 +11,14 @@ with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.ym
 | macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | An exported app, signing, and notarization |
 | macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
 
-## One-step toolchain installer
+## One-step toolchain installer and guided editor setup
+
+Games do **not** need to commit `.dll`, `.dylib`, or `.so` binaries to git (`godot/bin/` is gitignored by default in
+new projects). Just like Godot .NET or Rust `gdext` projects, each developer installs the local toolchain once and
+lets Godot's editor plugin build natively on Play. If `gdblood`, Blood, or the platform C compiler is missing or out of
+date when opening a project or pressing Play, Godot opens the **Set up GDBlood** dialog with a live checklist,
+one-click **Install Now**, and **Check Again & Build** (detecting the fresh install immediately without restarting
+Godot).
 
 The installers fetch and SHA-256-verify the latest release archive from GitHub Releases together with the pinned Blood
 `0.0.28` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a

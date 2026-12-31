@@ -52,10 +52,9 @@ You never build by hand. Godot does it when you press Play, and starts the game 
   `.scn`/`.res` files, or an edit that conflicts with dropped values), the file stays as it was, your edits go into a
   `NAME.your-edits.EXT` copy beside it, and the panel **Blood** and the close dialog warn you. Saving under a new name writes
   the file without those unknown values and says so.
-- **Without Blood installed, an up-to-date prebuilt library plays immediately.** When `bin/` already has the platform's
-  library and its `.made-from` note matches the `.blood` files on disk, pressing Play runs right away without installing
-  Blood or `gdblood`. If `.blood` files have changed or no matching library exists, the **Blood** panel explains why and
-  offers **Play with prebuilt library** alongside OS-specific install steps.
+- **Do not commit `.dll`, `.dylib`, or `.so` files.** Just like a Godot .NET or `gdext` Rust project, games keep `godot/bin/` out of git (`starter/.gitignore` already ignores it). Every developer opens the project in Godot, installs the local toolchain once, and lets Play build natively on Windows, macOS, or Linux.
+- **Guided local setup inside Godot (no restart needed).** If `gdblood`, Blood, or the platform C compiler is missing or out of date when you open a project or press Play, the editor opens the **Set up GDBlood** dialog with a live 3-row status checklist (`gdblood CLI`, `Blood`, `C Compiler / SDK`), a copyable one-step install command, an **Install Now** button, and **Check Again & Build** — which detects freshly installed tools on disk without restarting Godot, builds the library locally, loads the extension, and launches Play.
+- **Prebuilt binaries remain optional for playtester drops.** If a machine has an up-to-date prebuilt library in `bin/` whose `.made-from` note matches the `.blood` files on disk, pressing Play runs immediately without installing Blood.
 
 All ways to play work, F6 for the open scene too. This is done by the plugin `gdblood` in `godot/addons/gdblood`, which is on in
 new games. An older game gets it from [`upgrade`](#moving-to-a-newer-gdblood).

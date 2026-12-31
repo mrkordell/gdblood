@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Tests the Guided Local Install & Setup Dialog (`addons/gdblood/setup_dialog.gd` + `export_plugin.gd`):
+
+Part 1: Standalone GDScript unit tests (`scripts/guided_setup_unit_test.gd`) covering
+`probe_toolchain()`, `discovered_env()`, `find_command()`, wrong Blood version detection,
+freshly installed tools in `GDBLOOD_TOOLS` / `XDG_DATA_HOME` without touching `PATH`,
+simulated Windows/macOS layouts, and `SetupDialog` UI/signals.
+
+Part 2: Live Godot editor end-to-end test proving the zero-restart local-install workflow:
+open a fresh project with ZERO prebuilt `.so` and ZERO tools on `PATH` -> Play fails with honest
+setup guidance -> install `gdblood` + `blood` into `XDG_DATA_HOME/gdblood/tools` WHILE GODOT STAYS OPEN ->
+trigger `Check Again & Build` -> builds native library locally, loads the GDExtension without restarting
+Godot, and Play immediately runs the newly built Blood code!
+
+Usage:
+    python3 scripts/guided_setup_test.py WORK_DIR GODOT
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import shutil
+import stat
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def fail(msg: str, log: str = "") -> None:
+    print(f"scripts/guided_setup_test.py: FAIL: {msg}", file=sys.stderr)
+    if log:
+        print(log, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def write_exec(path: pathlib.Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def read_wanted_blood() -> str:
+    text = (ROOT / "pkg/gdblood_cli/library_source.blood").read_text(encoding="utf-8")
+    m = re.search(r'^pub const WANTED_BLOOD: str = "([^"]+)"$', text, re.MULTILINE)
+    if not m:
+        fail("could not parse WANTED_BLOOD from library_source.blood")
+    return m.group(1)
+
+
+def run_part1_unit_tests(work: pathlib.Path, godot: str, wanted_blood: str) -> None:
+    print("=== Part 1: probe_toolchain(), discovered_env(), and SetupDialog unit tests ===")
+    fix = work / "fixtures"
+    if fix.exists():
+        shutil.rmtree(fix)
+    fix.mkdir(parents=True)
+
+    # A gdblood asset dir WITHOUT the bash launcher `gdblood/gdblood`, so probe_toolchain must use installed tools.
+    no_launcher = fix / "gdblood_assets"
+    (no_launcher / "pkg/gdblood_cli").mkdir(parents=True)
+    shutil.copy2(ROOT / "pkg/gdblood_cli/library_source.blood", no_launcher / "pkg/gdblood_cli/library_source.blood")
+
+    empty_tools = fix / "empty_tools"
+    empty_tools.mkdir()
+
+    fake_clang = fix / "fake_clang"
+    write_exec(fake_clang, "#!/bin/sh\necho 'clang version 18.0.0'\n")
+
+    # Old Blood (0.0.26) in GDBLOOD_TOOLS.
+    old_tools = fix / "old_blood_tools"
+    write_exec(old_tools / "gdblood", "#!/bin/sh\nexit 0\n")
+    write_exec(old_tools / "blood/bin/blood", "#!/bin/sh\necho 'blood 0.0.26 (#old)'\n")
+
+    # Newer mismatched Blood (0.0.31) in GDBLOOD_TOOLS.
+    newer_tools = fix / "newer_blood_tools"
+    write_exec(newer_tools / "gdblood", "#!/bin/sh\nexit 0\n")
+    write_exec(newer_tools / "blood/bin/blood", "#!/bin/sh\necho 'blood 0.0.31 (#newer)'\n")
+
+    # Good tools (wanted_blood) in GDBLOOD_TOOLS.
+    good_tools = fix / "good_tools"
+    write_exec(good_tools / "gdblood", "#!/bin/sh\nexit 0\n")
+    write_exec(good_tools / "blood/bin/blood", f"#!/bin/sh\necho 'blood {wanted_blood} (#good)'\n")
+
+    # Good tools in XDG_DATA_HOME/gdblood/tools (default install.sh layout).
+    xdg_data = fix / "xdg_data"
+    write_exec(xdg_data / "gdblood/tools/gdblood", "#!/bin/sh\nexit 0\n")
+    write_exec(xdg_data / "gdblood/tools/blood/bin/blood", f"#!/bin/sh\necho 'blood {wanted_blood} (#xdg)'\n")
+
+    # Simulated Windows %LOCALAPPDATA%\gdblood\tools (install.ps1 layout).
+    win_local = fix / "win_localappdata"
+    (win_local / "gdblood/tools/blood/bin").mkdir(parents=True)
+    (win_local / "gdblood/tools/llvm-mingw/bin").mkdir(parents=True)
+    (win_local / "gdblood/tools/gdblood.exe").write_text("MZ", encoding="utf-8")
+    (win_local / "gdblood/tools/blood/bin/blood.exe").write_text("MZ", encoding="utf-8")
+    (win_local / "gdblood/tools/blood/.gdblood-installed").write_text(f"blood-{wanted_blood}\n", encoding="utf-8")
+    (win_local / "gdblood/tools/llvm-mingw/bin/clang.exe").write_text("MZ", encoding="utf-8")
+
+    # Simulated macOS HOME with ~/Library/Caches/gdblood/tools.
+    mac_home = fix / "mac_home"
+    (mac_home / "Library/Caches/gdblood/tools/blood/bin").mkdir(parents=True)
+    (mac_home / "Library/Caches/gdblood/tools/gdblood").write_text("#!/bin/sh\n", encoding="utf-8")
+    (mac_home / "Library/Caches/gdblood/tools/blood/bin/blood").write_text("#!/bin/sh\n", encoding="utf-8")
+    (mac_home / "Library/Caches/gdblood/tools/blood/.gdblood-installed").write_text(f"blood-{wanted_blood}\n", encoding="utf-8")
+
+    fixtures_json = fix / "fixtures.json"
+    fixtures_json.write_text(json.dumps({
+        "wanted_blood": wanted_blood,
+        "no_launcher_gdblood": str(no_launcher),
+        "empty_tools": str(empty_tools),
+        "fake_clang": str(fake_clang),
+        "old_blood_tools": str(old_tools),
+        "newer_blood_tools": str(newer_tools),
+        "good_tools": str(good_tools),
+        "xdg_data_home": str(xdg_data),
+        "win_localappdata": str(win_local),
+        "mac_home": str(mac_home),
+    }), encoding="utf-8")
+
+    proc = subprocess.run(
+        [godot, "--headless", "--script", str(ROOT / "scripts/guided_setup_unit_test.gd"), "--", str(ROOT), str(fixtures_json)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    combined = proc.stdout + proc.stderr
+    print(combined, end="")
+    if proc.returncode != 0 or "GUIDED_SETUP_UNIT_PASS:" not in combined:
+        fail(f"guided_setup_unit_test.gd failed (exit {proc.returncode})", combined)
+
+
+def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
+    print("=== Part 2: Live Godot editor zero-restart install -> Check Again & Build -> Play ===")
+    # Ensure compiled gdblood CLI exists.
+    ver = subprocess.run([str(ROOT / "gdblood"), "--version"], capture_output=True, text=True, check=True)
+    print(ver.stdout.strip())
+    compiled_gdblood = ROOT / "pkg/gdblood_cli/.gdblood/gdblood"
+    if not compiled_gdblood.is_file():
+        fail(f"expected compiled gdblood binary at {compiled_gdblood}")
+
+    blood_bin = os.environ.get("BLOOD") or shutil.which("blood")
+    if not blood_bin or not pathlib.Path(blood_bin).is_file():
+        fail("could not find real Blood binary for live no-restart test")
+    blood_real = str(pathlib.Path(blood_bin).resolve())
+
+    game = work / "guided-game"
+    if game.exists():
+        shutil.rmtree(game)
+    subprocess.run([str(ROOT / "gdblood"), "new", str(game)], check=True, capture_output=True, text=True)
+
+    # Verify `gdblood new` installed setup_dialog.gd into addons/gdblood/.
+    if not (game / "godot/addons/gdblood/setup_dialog.gd").is_file():
+        fail("gdblood new did not install addons/gdblood/setup_dialog.gd")
+
+    # Add a clear print marker in Blood code so we prove the freshly compiled library actually ran.
+    main_blood = game / "guided_game/main.blood"
+    main_src = main_blood.read_text(encoding="utf-8")
+    main_blood.write_text(
+        main_src.replace(
+            'me.button().on_pressed(',
+            'gdblood.print([.String("guided-live-ok")])\n    me.button().on_pressed(',
+            1,
+        ),
+        encoding="utf-8",
+    )
+
+    # Remove bash launcher & any prebuilt bin/ so Godot starts with ZERO library and ZERO tools on PATH!
+    (game / "gdblood/gdblood").unlink(missing_ok=True)
+    shutil.rmtree(game / "godot/bin", ignore_errors=True)
+    shutil.rmtree(game / "godot/.godot", ignore_errors=True)
+
+    # Prepare an isolated XDG_DATA_HOME (initially EMPTY) and a staging folder holding the "installer payload".
+    fake_home = work / "fake_home"
+    fake_xdg = work / "fake_xdg"
+    fake_cache = work / "fake_cache"
+    for d in (fake_home, fake_xdg, fake_cache):
+        if d.exists():
+            shutil.rmtree(d)
+        d.mkdir(parents=True)
+
+    # Install play_test helper plugin extended with `install_fake_tools` (simulates completing the one-step installer while Godot stays open).
+    pt_dir = game / "godot/addons/play_test"
+    pt_dir.mkdir(parents=True, exist_ok=True)
+    base_pt = (ROOT / "scripts/play_test_plugin.gd").read_text(encoding="utf-8")
+    extra_case = '''\t\t"install_fake_tools":
+\t\t\tvar tools_dir := OS.get_environment("XDG_DATA_HOME").path_join("gdblood/tools")
+\t\t\tDirAccess.make_dir_recursive_absolute(tools_dir.path_join("blood/bin"))
+\t\t\tDirAccess.copy_absolute(step[1], tools_dir.path_join("gdblood"))
+\t\t\tOS.execute("/bin/chmod", ["+x", tools_dir.path_join("gdblood")])
+\t\t\tOS.execute("/bin/ln", ["-sf", step[2], tools_dir.path_join("blood/bin/blood")])
+\t\t\tprint("PLAY_TEST installed tools into ", tools_dir)
+'''
+    if '\t\t"change":' not in base_pt:
+        fail("could not extend play_test_plugin.gd")
+    (pt_dir / "plugin.gd").write_text(base_pt.replace('\t\t"change":', extra_case + '\t\t"change":', 1), encoding="utf-8")
+    (pt_dir / "plugin.cfg").write_text(
+        '[plugin]\nname="play_test"\ndescription=""\nauthor=""\nversion="1"\nscript="plugin.gd"\n',
+        encoding="utf-8",
+    )
+
+    project_godot = game / "godot/project.godot"
+    pg = project_godot.read_text(encoding="utf-8")
+    pg = re.sub(
+        r'^enabled=.*$',
+        'enabled=PackedStringArray("res://addons/gdblood/plugin.cfg", "res://addons/play_test/plugin.cfg")',
+        pg,
+        flags=re.MULTILINE,
+    )
+    pg += '\n[editor]\n\nrun/main_run_args="--headless --quit-after 5"\n'
+    project_godot.write_text(pg, encoding="utf-8")
+
+    # Launch Godot editor with NO blood/gdblood on PATH, NO GDBLOOD_TOOLS, NO BLOOD, and EMPTY XDG_DATA_HOME.
+    # Step 1: Play fails (no library, no tools).
+    # Step 2: Check panel shows Open Setup Guide + Check Again & Build and NO "Play with prebuilt library".
+    # Step 3: While Godot stays open (NO restart!), install gdblood + blood into XDG_DATA_HOME/gdblood/tools.
+    # Step 4: Trigger `gdblood:check-and-build` -> discovers tools live, builds locally, loads GDExtension!
+    # Step 5: Press Play immediately -> succeeds and prints `guided-live-ok` with ZERO restart!
+    steps = "\n".join([
+        "play",
+        "choose gdblood:noop",
+        f"install_fake_tools {compiled_gdblood} {blood_real}",
+        "choose gdblood:check-and-build",
+        "play",
+    ])
+    env = os.environ.copy()
+    env.pop("GDBLOOD_TOOLS", None)
+    env.pop("BLOOD", None)
+    env.pop("BLOOD_DB", None)
+    env["HOME"] = str(fake_home)
+    env["XDG_DATA_HOME"] = str(fake_xdg)
+    env["XDG_CACHE_HOME"] = str(fake_cache)
+    env["BLOOD_CACHE_DIR"] = str(work / "blood_cache")
+    env["BLOOD_TOOLCHAIN"] = "local"
+    env["BLOOD_JOBS"] = os.environ.get("BLOOD_JOBS", "2")
+    # Restrict PATH to standard system bins (clang/binutils) plus any `godot-stage` shim if GODOT uses it,
+    # so neither `blood` nor `gdblood` is anywhere on Godot's inherited PATH!
+    shim_bin = work / "shim_bin"
+    if shim_bin.exists():
+        shutil.rmtree(shim_bin)
+    shim_bin.mkdir(parents=True)
+    for helper in ("godot-stage", "godot", "dotnet"):
+        found = shutil.which(helper)
+        if found:
+            (shim_bin / helper).symlink_to(found)
+            if helper == "dotnet" and not env.get("DOTNET_ROOT"):
+                env["DOTNET_ROOT"] = str(pathlib.Path(found).resolve().parent)
+    env["PATH"] = f"{shim_bin}:/usr/bin:/bin"
+    env["PLAY_TEST"] = steps
+
+    proc = subprocess.run(
+        [godot, "--headless", "--path", str(game / "godot"), "--editor"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    log = proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        fail(f"Godot editor exited with {proc.returncode}", log)
+
+    plays_false = len(re.findall(r"^PLAY_TEST plays: false$", log, re.MULTILINE))
+    plays_true = len(re.findall(r"^PLAY_TEST plays: true$", log, re.MULTILINE))
+    if plays_false != 1 or plays_true != 1:
+        fail(f"expected 1 failed Play then 1 successful Play without restart (got false={plays_false}, true={plays_true})", log)
+    if "Play with prebuilt library" in log:
+        fail("must not show 'Play with prebuilt library' when no binary exists", log)
+    if "Open Setup Guide" not in log or "Check Again & Build" not in log:
+        fail("Blood panel missing 'Open Setup Guide' or 'Check Again & Build' links", log)
+    if "Your code is built. Press Play." not in log:
+        fail("Check Again & Build did not report 'Your code is built. Press Play.'", log)
+    if "Open the project again" in log:
+        fail("should NOT ask to reopen project after fresh local build loaded cleanly", log)
+    if "guided-live-ok" not in log:
+        fail("freshly built Blood library did not run on Play after Check Again & Build", log)
+
+    # Part 3: Fresh prebuilt library (just built above!) with WRONG Blood version (0.0.26) -> Play MUST start
+    # immediately with ZERO modal interruption and only the quiet prebuilt info line in the Blood panel!
+    print("=== Part 3: Matching prebuilt library + wrong Blood version (0.0.26) plays immediately ===")
+    old_blood = work / "old_blood_026"
+    write_exec(old_blood, "#!/bin/sh\necho 'blood 0.0.26 (#old)'\n")
+    env_wrong = env.copy()
+    env_wrong["BLOOD"] = str(old_blood)
+    env_wrong["PLAY_TEST"] = "play\nchoose gdblood:noop"
+    proc_wrong = subprocess.run(
+        [godot, "--headless", "--path", str(game / "godot"), "--editor"],
+        env=env_wrong,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    log_wrong = proc_wrong.stdout + proc_wrong.stderr
+    if proc_wrong.returncode != 0:
+        fail(f"Godot editor failed in wrong-Blood matching-prebuilt test (exit {proc_wrong.returncode})", log_wrong)
+    if len(re.findall(r"^PLAY_TEST plays: true$", log_wrong, re.MULTILINE)) != 1:
+        fail("matching prebuilt library with wrong-version Blood did not start Play immediately", log_wrong)
+    if "guided-live-ok" not in log_wrong:
+        fail("prebuilt library did not execute in wrong-Blood matching-prebuilt test", log_wrong)
+    if "Using prebuilt library" not in log_wrong or "Open Setup Guide" not in log_wrong:
+        fail("Blood panel missing quiet prebuilt info + Open Setup Guide link", log_wrong)
+    if "Open the project again" in log_wrong:
+        fail("unexpected reopen banner with matching prebuilt library", log_wrong)
+
+    print("ok: Guided local install & zero-restart Check Again & Build verified")
+
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        sys.exit("Usage: python3 scripts/guided_setup_test.py WORK_DIR GODOT")
+    work = pathlib.Path(sys.argv[1]).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    godot = shutil.which(sys.argv[2])
+    if not godot:
+        fail(f"cannot find godot binary: {sys.argv[2]}")
+    godot = str(pathlib.Path(godot).resolve())
+    wanted = read_wanted_blood()
+    run_part1_unit_tests(work, godot, wanted)
+    run_part2_live_no_restart_build(work, godot)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
