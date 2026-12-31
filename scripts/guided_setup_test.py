@@ -142,6 +142,10 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
 
     blood_bin = os.environ.get("BLOOD") or shutil.which("blood")
     if not blood_bin or not pathlib.Path(blood_bin).is_file():
+        remembered = ROOT / "pkg/gdblood_cli/.gdblood/blood_path"
+        if remembered.is_file():
+            blood_bin = remembered.read_text(encoding="utf-8").strip()
+    if not blood_bin or not pathlib.Path(blood_bin).is_file():
         fail("could not find real Blood binary for live no-restart test")
     blood_real = str(pathlib.Path(blood_bin).resolve())
 

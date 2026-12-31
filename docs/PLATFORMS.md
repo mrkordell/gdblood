@@ -11,7 +11,7 @@ with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.ym
 | macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | An exported app, signing, and notarization |
 | macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
 
-## One-step toolchain installer and guided editor setup
+## One-step toolchain installer
 
 Games do **not** need to commit `.dll`, `.dylib`, or `.so` binaries to git (`godot/bin/` is gitignored by default in
 new projects). Just like Godot .NET or Rust `gdext` projects, each developer installs the local toolchain once and

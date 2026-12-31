@@ -471,14 +471,29 @@ func _on_closed() -> void:
 		cancel_install()
 
 
+static func _has_editor_node() -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var tree := loop as SceneTree
+	if tree.root == null:
+		return false
+	for child: Node in tree.root.get_children():
+		if child.get_class() == "EditorNode":
+			return true
+	return false
+
+
 static func _editor_scale() -> float:
-	if Engine.is_editor_hint():
+	if _has_editor_node():
 		return EditorInterface.get_editor_scale()
 	return 1.0
 
 
 static func _status_color(kind: String) -> Color:
-	if Engine.is_editor_hint():
+	if _has_editor_node():
 		var theme := EditorInterface.get_editor_theme()
 		if theme != null:
 			if kind == "success":
