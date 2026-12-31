@@ -137,8 +137,17 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
         its_looks = .Some(theirs)
     }
     let label = "${command.name}${if set.cases.len() == 1 { if set.cases[0].file == "" { "" } else { " ${set.cases[0].file}" } } else { ", ${set.cases.len()} cases together" }}"
-    let shown = ShownProfile { label, load, new, looked, old, its_looks, against: if against is .Some(other) { other.label.clone() } else { "" }, is_changed, pause, root: root.clone() }
-    std.sys.Stdio.write_out(if options.is_json { shown.json() } else { shown.text() })?
+    let budgets = BudgetLimits { max_us: options.max_us, max_allocs: options.max_allocs, max_bytes: options.max_bytes }
+    let shown = ShownProfile { label, load, new, looked, old, its_looks, against: if against is .Some(other) { other.label.clone() } else { "" }, is_changed, pause, root: root.clone(), budgets }
+    let budget_report = shown.evaluate_budgets()
+    std.sys.Stdio.write_out(if options.is_json { shown.json(budget_report) } else { shown.text(budget_report) })?
+    if !budgets.is_empty() {
+        match budget_report.status {
+            .Fail => return 1
+            .Unknown => return 2
+            .Pass => {}
+        }
+    }
     if shown.old is .Some(_) && shown.verdict().0 is .Unknown { 2 } else { 0 }
 }
 
@@ -236,11 +245,195 @@ priv struct Profile {
 }
 
 /// What one line allocated in one run.
-priv struct Allocation {
-    file: str
-    line: u64
-    bytes: u64
-    count: u64
+pub struct Allocation {
+    pub file: str
+    pub line: u64
+    pub bytes: u64
+    pub count: u64
+    pub function: str = ""
+}
+
+/// Hard performance and allocation budget gates for `gdblood game profile`.
+@derive(Copy, std.Eq)
+pub struct BudgetLimits {
+    pub max_us: Option<u64> = .None
+    pub max_allocs: Option<u64> = .None
+    pub max_bytes: Option<u64> = .None
+}
+
+pub fn BudgetLimits.is_empty(b: BudgetLimits) -> bool {
+    b.max_us is .None && b.max_allocs is .None && b.max_bytes is .None
+}
+
+@derive(Copy, std.Eq)
+pub enum BudgetStatus { Pass, Fail, Unknown }
+
+pub struct BudgetOffender {
+    pub function: str = ""
+    pub file: str = ""
+    pub line: u64 = 0
+    pub detail: str = ""
+}
+
+pub struct BudgetCheck {
+    pub metric: str
+    pub status: BudgetStatus
+    pub limit: u64
+    pub actual: f64
+    pub actual_int: Option<u64> = .None
+    pub message: str
+    pub offenders: Vec<BudgetOffender> = []
+}
+
+pub struct BudgetReport {
+    pub status: BudgetStatus = .Pass
+    pub checks: Vec<BudgetCheck> = []
+}
+
+/// Evaluates hard time, allocation-count, and allocated-byte budgets against measured profile data.
+pub fn evaluate_profile_budgets(
+    budgets: BudgetLimits,
+    median_ns: Option<f64>,
+    time_offenders: Vec<BudgetOffender>,
+    allocations: Option<Vec<Allocation>>,
+) -> BudgetReport {
+    let checks: Vec<BudgetCheck> = []
+    let overall = BudgetStatus.Pass
+
+    if budgets.max_us is .Some(limit) {
+        if median_ns is .Some(ns) {
+            let actual_us = ns / 1000.0
+            let passed = actual_us <= limit.to_f64()
+            let status = if passed { BudgetStatus.Pass } else { BudgetStatus.Fail }
+            if status is .Fail { overall = .Fail }
+            let message = if passed {
+                "time: ${ns_text(ns)} <= ${limit} µs"
+            } else if ns >= 1000000.0 {
+                "time: ${ns_text(ns)} (${actual_us.round().to_u64()} µs) exceeds --max-us $limit"
+            } else {
+                "time: ${ns_text(ns)} exceeds --max-us $limit"
+            }
+            checks.push(BudgetCheck {
+                metric: "time_us"
+                status
+                limit
+                actual: actual_us
+                message
+                offenders: if passed { [] } else { time_offenders.clone() }
+            })
+        } else {
+            if overall is .Pass { overall = .Unknown }
+            checks.push(BudgetCheck {
+                metric: "time_us"
+                status: .Unknown
+                limit
+                actual: 0.0
+                message: "time: could not measure rule timing"
+            })
+        }
+    }
+
+    if budgets.max_allocs is .Some(limit) {
+        if allocations is .Some(list) {
+            let total_count: u64 = 0
+            for one in list { total_count += one.count }
+            let passed = total_count <= limit
+            let status = if passed { BudgetStatus.Pass } else { BudgetStatus.Fail }
+            if status is .Fail { overall = .Fail }
+            let offenders: Vec<BudgetOffender> = []
+            if !passed {
+                let by_count = list.clone()
+                by_count.sort_by({ a, b =>
+                    let cmp = b.count.cmp(a.count)
+                    if cmp is .Equal { b.bytes.cmp(a.bytes) } else { cmp }
+                })
+                for i in 0..std.num.min(by_count.len(), MOST_HOT_LINES + 2) {
+                    let one = by_count[i].clone()
+                    offenders.push(BudgetOffender {
+                        function: one.function.clone()
+                        file: one.file.clone()
+                        line: one.line
+                        detail: "${size_text(one.bytes)} in ${one.count} ${if one.count == 1 { "alloc" } else { "allocs" }}"
+                    })
+                }
+            }
+            let message = if passed {
+                "allocs: $total_count <= $limit"
+            } else {
+                "allocs: $total_count exceeds --max-allocs $limit"
+            }
+            checks.push(BudgetCheck {
+                metric: "allocs"
+                status
+                limit
+                actual: total_count.to_f64()
+                actual_int: .Some(total_count)
+                message
+                offenders
+            })
+        } else {
+            if overall is .Pass { overall = .Unknown }
+            checks.push(BudgetCheck {
+                metric: "allocs"
+                status: .Unknown
+                limit
+                actual: 0.0
+                message: "allocs: could not measure heap allocations (`blood profile --alloc` unavailable)"
+            })
+        }
+    }
+
+    if budgets.max_bytes is .Some(limit) {
+        if allocations is .Some(list) {
+            let total_bytes: u64 = 0
+            for one in list { total_bytes += one.bytes }
+            let passed = total_bytes <= limit
+            let status = if passed { BudgetStatus.Pass } else { BudgetStatus.Fail }
+            if status is .Fail { overall = .Fail }
+            let offenders: Vec<BudgetOffender> = []
+            if !passed {
+                let by_bytes = list.clone()
+                by_bytes.sort_by({ a, b =>
+                    let cmp = b.bytes.cmp(a.bytes)
+                    if cmp is .Equal { b.count.cmp(a.count) } else { cmp }
+                })
+                for i in 0..std.num.min(by_bytes.len(), MOST_HOT_LINES + 2) {
+                    let one = by_bytes[i].clone()
+                    offenders.push(BudgetOffender {
+                        function: one.function.clone()
+                        file: one.file.clone()
+                        line: one.line
+                        detail: "${size_text(one.bytes)} in ${one.count} ${if one.count == 1 { "alloc" } else { "allocs" }}"
+                    })
+                }
+            }
+            let message = if passed {
+                "bytes: ${size_text(total_bytes)} <= ${size_text(limit)}"
+            } else {
+                "bytes: ${size_text(total_bytes)} ($total_bytes bytes) exceeds --max-bytes $limit"
+            }
+            checks.push(BudgetCheck {
+                metric: "bytes"
+                status
+                limit
+                actual: total_bytes.to_f64()
+                actual_int: .Some(total_bytes)
+                message
+                offenders
+            })
+        } else {
+            if overall is .Pass { overall = .Unknown }
+            checks.push(BudgetCheck {
+                metric: "bytes"
+                status: .Unknown
+                limit
+                actual: 0.0
+                message: "bytes: could not measure allocated bytes (`blood profile --alloc` unavailable)"
+            })
+        }
+    }
+
+    BudgetReport { status: overall, checks }
 }
 
 /// Builds the library that looks where a program is, once for each version of it. Nothing where that cannot be.
@@ -321,21 +514,28 @@ priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Optio
         for site in answered.alloc.runtime_sites {
             let where = site.loc.split(":")
             let known = code.find(CodeStep { symbol: "", file: "/${where[0]}", line: if where.len() == 2 { number_in(where[1]) ?? 0 } else { 0 } })
-            let place: (str, u64) = if known is .Some(at) { (at.file.clone(), at.line) } else {
+            let (file, line, function): (str, u64, str) = if known is .Some(at) {
+                (at.file.clone(), at.line, at.function.clone())
+            } else {
                 // In Blood's library, which says who called it. What gdblood itself does for the run is left out.
                 let caller: str = site.first_non_std.clone() ?? ""
                 if caller == "" || caller.starts_with("gdblood") || caller.contains("game_commands") { continue }
-                (caller, 0)
+                if code.find_named(caller) is .Some(at) {
+                    (at.file.clone(), at.start, at.function.clone())
+                } else {
+                    (caller.clone(), 0, caller)
+                }
             }
-            let key = "${place.0}:${place.1}"
-            let sum = found.remove(key) ?? Allocation { file: place.0.clone(), line: place.1, bytes: 0, count: 0 }
+            let key = "$file:$line"
+            let sum = found.remove(key) ?? Allocation { file: file.clone(), line, bytes: 0, count: 0, function: function.clone() }
+            if sum.function == "" && function != "" { sum.function = function.clone() }
             // What only one run allocates belongs to its end.
             sum.bytes = if runs == 2 { sum.bytes + site.bytes } else { sum.bytes.saturating_sub(site.bytes) }
             sum.count = if runs == 2 { sum.count + site.count } else { sum.count.saturating_sub(site.count) }
             found.insert(key, sum)
         }
     }
-    let all: Vec<Allocation> = [one.clone() for one in found.values_view() if one.count > 0]
+    let all: Vec<Allocation> = [one.clone() for one in found.values_view() if one.count > 0 || one.bytes > 0]
     all.sort_by({ a, b => b.bytes.cmp(a.bytes) })
     .Some(all)
 }
@@ -360,6 +560,40 @@ priv struct ShownProfile {
     is_changed: bool
     pause: u64
     root: str
+    budgets: BudgetLimits = BudgetLimits {}
+}
+
+priv fn ShownProfile.time_offenders(p: ShownProfile) -> Vec<BudgetOffender> {
+    let times = p.looked.times.clone()
+    if times.ns == 0 { return [] }
+    let scale = p.looked.scale(p.new)
+    let functions: Vec<FunctionTime> = [one.clone() for one in times.functions.values_view()]
+    functions.sort_by({ a, b => b.own.cmp(a.own) })
+    let out: Vec<BudgetOffender> = []
+    for i in 0..std.num.min(functions.len(), MOST_HOT_LINES) {
+        let f = functions[i].clone()
+        let hot_line = f.start
+        let hot_ns: u64 = 0
+        for line in f.lines.values_view() {
+            if line.ns > hot_ns {
+                hot_ns = line.ns
+                hot_line = line.line
+            }
+        }
+        out.push(BudgetOffender {
+            function: f.name.clone()
+            file: f.file.clone()
+            line: hot_line
+            detail: "${ns_text(f.own.to_f64() * scale)} own (${share_text(f.own.to_f64() / times.ns.to_f64())})"
+        })
+    }
+    out
+}
+
+priv fn ShownProfile.evaluate_budgets(p: ShownProfile) -> BudgetReport {
+    if p.budgets.is_empty() { return BudgetReport {} }
+    let median_ns: Option<f64> = if p.new.ran.is_empty() { .None } else { .Some(p.new.time().middle) }
+    evaluate_profile_budgets(p.budgets, median_ns, p.time_offenders(), p.looked.allocations.clone())
 }
 
 /// The time of one run, and how sure it is.
@@ -406,7 +640,7 @@ priv const LEAST_SHARE: f64 = 0.01
 priv const MOST_FUNCTIONS: u64 = 12
 priv const MOST_HOT_LINES: u64 = 4
 
-priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
+priv fn ShownProfile.text(p: ShownProfile, budget: BudgetReport) -> str needs { std.sys.Fs } {
     let time = p.new.time()
     let runs = p.new.ran.len()
     let out = "${p.label}${if p.against == "" { "" } else { ", against ${p.against}" }}\n"
@@ -449,7 +683,34 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
     }
     out.push("\n")
     if p.its_looks is .Some(theirs) && p.old is .Some(old) { p.show_changes(old, theirs, mut out) } else { p.show_functions(mut out) }
+    if !p.budgets.is_empty() { p.show_budget(budget, mut out) }
     out
+}
+
+priv fn ShownProfile.show_budget(p: ShownProfile, budget: BudgetReport, mut out: str) needs { std.sys.Fs } {
+    let head = match budget.status {
+        .Pass => "PASS"
+        .Fail => "FAIL"
+        .Unknown => "CANNOT VERIFY"
+    }
+    out.push("\nbudget: $head\n")
+    for check in budget.checks {
+        let tag = match check.status { .Pass => "ok", .Fail => "FAIL", .Unknown => "UNKNOWN" }
+        out.push("  $tag  ${check.message}\n")
+        for off in check.offenders {
+            let where = if off.file == "" {
+                off.function.clone()
+            } else if off.line > 0 {
+                "${off.file}:${off.line}"
+            } else {
+                off.file.clone()
+            }
+            let fn_note = if off.function != "" && off.function != where { " (${off.function})" } else { "" }
+            let snippet = if off.file != "" && off.line > 0 { p.source(off.file, off.line) } else { "" }
+            let code_note = if snippet == "" { "" } else { "  $snippet" }
+            out.push("        ${off.detail}  $where$fn_note$code_note\n")
+        }
+    }
 }
 
 /// The longest that a thread is in a function at a stretch. A call that is over between two looks does not show it.
@@ -556,8 +817,30 @@ priv fn share_text(share: f64) -> str { "${(share * 100.0).round().to_u64()}%" }
 
 priv fn range_json(range: MiddleRange, by: f64) -> str { "{\"middle\":${range.middle * by},\"low\":${range.low * by},\"high\":${range.high * by}}" }
 
-priv fn ShownProfile.json(p: ShownProfile) -> str {
-    let out = "{\"ok\":true,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${std.json.encode<Option<u64>>(p.new.memory)},\"load\":${std.json.encode<str>(p.load)}"
+pub fn budget_report_json(report: BudgetReport) -> str {
+    let verdict = match report.status { .Pass => "pass", .Fail => "fail", .Unknown => "unknown" }
+    let checks: Vec<str> = []
+    for c in report.checks {
+        let passed = match c.status { .Pass => "true", .Fail => "false", .Unknown => "null" }
+        let actual_text = if c.status is .Unknown {
+            "null"
+        } else if c.actual_int is .Some(n) {
+            "$n"
+        } else {
+            "${c.actual}"
+        }
+        let offenders: Vec<str> = []
+        for o in c.offenders {
+            offenders.push("{\"function\":${std.json.encode<str>(o.function)},\"file\":${std.json.encode<str>(o.file)},\"line\":${o.line},\"detail\":${std.json.encode<str>(o.detail)}}")
+        }
+        checks.push("{\"metric\":${std.json.encode<str>(c.metric)},\"passed\":$passed,\"limit\":${c.limit},\"actual\":$actual_text,\"message\":${std.json.encode<str>(c.message)},\"offenders\":[${std.text.join(offenders, ",")}]}")
+    }
+    "{\"verdict\":\"$verdict\",\"checks\":[${std.text.join(checks, ",")}]}"
+}
+
+priv fn ShownProfile.json(p: ShownProfile, budget: BudgetReport) -> str {
+    let ok = p.budgets.is_empty() || budget.status is .Pass
+    let out = "{\"ok\":$ok,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${std.json.encode<Option<u64>>(p.new.memory)},\"load\":${std.json.encode<str>(p.load)}"
     if p.new.paused.is_empty() { out.push(",\"pause_ms\":null,\"paused_seconds\":null") } else { out.push(",\"pause_ms\":${p.pause},\"paused_seconds\":${range_json(middle_range(p.new.paused), 0.000000001)}") }
     let scale = p.looked.scale(p.new) * 0.000000001
     let functions: Vec<str> = []
@@ -567,9 +850,12 @@ priv fn ShownProfile.json(p: ShownProfile) -> str {
     }
     out.push(",\"looks\":${p.looked.times.looks},\"threads\":${p.looked.times.threads},\"functions\":[${std.text.join(functions, ",")}]")
     if p.looked.allocations is .Some(list) {
-        let allocations: Vec<str> = ["{\"file\":${std.json.encode<str>(one.file)},\"line\":${one.line},\"bytes\":${one.bytes},\"count\":${one.count}}" for one in list]
+        let allocations: Vec<str> = ["{\"file\":${std.json.encode<str>(one.file)},\"line\":${one.line},\"function\":${std.json.encode<str>(one.function)},\"bytes\":${one.bytes},\"count\":${one.count}}" for one in list]
         out.push(",\"allocations\":[${std.text.join(allocations, ",")}]")
     } else { out.push(",\"allocations\":null") }
+    if !p.budgets.is_empty() {
+        out.push(",\"budget\":${budget_report_json(budget)}")
+    }
     if p.old is .Some(old) && p.its_looks is .Some(theirs) {
         let (verdict, range) = p.verdict()
         let word = match verdict { .Slower => "slower", .Faster => "faster", .Same => "same", .Unknown => "unknown" }

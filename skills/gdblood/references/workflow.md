@@ -1,0 +1,65 @@
+# gdblood Workflow Reference
+
+## 1. Fast inner loop
+
+| Step | Command | When |
+|---|---|---|
+| Lookup APIs | `gdblood docs <Name>` / `gdblood docs --find <word>` | Before guessing a Godot method, signal, enum, or Blood std signature |
+| Fast verify | `gdblood check --quick` | After every code edit (markers, rules, `blood check`, `blood test`, `edit`-box & silent-copy checks; no Godot) |
+| Single test | `blood test -k "substring"` | Iterating on one pure rule test |
+| Full verify | `gdblood check` | Before finishing (builds library, validates all `.tscn`/`.tres`/scripts/signals, runs main scene 120 frames) |
+| Machine-readable | `gdblood check --json` / `gdblood docs --json <Name>` | Automated parsing (`0` pass, `1` issues, `2` could not run) |
+
+Set `GDBLOOD_MAX_FPS=10` on shared machines so `check`/`play`/`run` keep CPU usage polite.
+
+## 2. Pure rules benchmarking & regression diffs (`gdblood game`)
+
+Mark pure entry points with `/// @command` in your rules package, then run release-mode checks without Godot:
+
+```sh
+gdblood game                              # list @command functions
+gdblood game run sim cases.jsonl          # run every case in release mode
+gdblood game compare sim cases.jsonl      # bit-exact diff vs HEAD (--tolerance 0.001 for floats)
+gdblood game profile sim cases.jsonl:1    # line-level timing and peak memory
+```
+
+## 3. Cross-compilation (`gdblood build --target`)
+
+Build release/debug libraries for other desktop platforms with zero Bash scripts:
+
+```sh
+gdblood build --target windows-x86_64     # needs GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw
+gdblood build --target macos-arm64        # needs GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2
+gdblood build --target macos-x86_64
+gdblood build --target all                # builds every target listed in .gdextension
+```
+
+Each cross-build writes a matching `.made-from` source hash beside the library so Godot's export plugin can ship it without rebuilding on the target OS.
+
+## 4. Godot 4.7 vs 4.8 API bindings
+
+Projects default to Godot `4.7` bindings (forward-compatible with Godot 4.7, 4.7.2, and 4.8). To opt into APIs added in Godot 4.8:
+
+```sh
+gdblood new --godot 4.8 my-game           # new project targeting 4.8
+gdblood generate --godot 4.8              # opt an existing workspace into 4.8
+```
+
+This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum = "4.8"` in `.gdextension` files.
+
+## 5. Refactoring, upgrading, and updating
+
+- **Rename safely:** `gdblood rename OldClass NewClass` or `gdblood rename Hero.hp Hero.health` (add `--dry-run` to preview). Commit to git first; if interrupted, re-run the same command.
+- **Upgrade a project's vendored `gdblood/`:** `gdblood --in my-game upgrade` (preview with `--dry-run`). Updates manifests, editor plugin, script host, and migrated names.
+- **Self-update the installed `gdblood` CLI + `libblood_host`:**
+  ```sh
+  gdblood update --check                  # check current vs latest GitHub Release without writing
+  gdblood update                          # download, SHA-256 verify, and atomically replace binaries
+  gdblood update --version v0.3.0         # pin a specific release tag
+  ```
+- **Install this agent skill:**
+  ```sh
+  gdblood skill install --project         # -> .agents/skills/gdblood
+  gdblood skill install --global          # -> ~/.agents/skills/gdblood
+  ```
+- **Press-Play editor safety:** Godot's `addons/gdblood` plugin pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.

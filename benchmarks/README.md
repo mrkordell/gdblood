@@ -7,10 +7,10 @@ Repeatable, bit-for-bit checksum-verified benchmarks comparing **Typed GDScript*
 | Name | What it measures |
 |---|---|
 | `pure_sim` | Deterministic 2D entity + 32×32 spatial-grid fixed-point simulation (`512 entities × 200 steps = 102,400 entity-steps`) in pure Blood (`bench_rules`), Rust (`Vec<i64>`), C# (`long[]`), and typed GDScript (`PackedInt64Array`). |
-| `process_ticks` | Real Godot `SceneTree` main-loop `_process(delta)` dispatch (`2,000 nodes × 5 frames = 10,000 ticks`, headless idle sleep disabled) across all 4 languages. |
+| `process_ticks` | Real Godot `SceneTree` main-loop `_process(delta)` dispatch (`2,000 nodes × 5 frames = 10,000 ticks`, headless idle sleep disabled) across all 4 languages (using `BenchTickNode.State._process(mut s, delta)` direct plain-state dispatch in Blood). |
 | `state_edit_read` | `50,000` paired state mutation + readback cycles on a Godot `Node` using each language's idiomatic access pattern: Blood `me.edit()`/`me.read()` (`ObjectState` guard), Rust `bind_mut()`/`bind()` (`GdCell` guard), C# direct `Node` methods, and GDScript typed `Node` methods. |
 | `signal_storm` | `10,000` typed Godot signal emissions (`seq: i64, payload: i64`) and connected handler callbacks across all 4 languages. |
-| `packed_array_upload` | In-place fill and upload of `20` frames × `10,000` 3D transforms (`120,000 f32` per upload, `2.4M` floats total) via `MultiMesh.set_buffer` (`Vec<f32>` in Blood, `PackedFloat32Array::as_mut_slice` in Rust, `float[]` in C#, `PackedFloat32Array` in GDScript). |
+| `packed_array_upload` | In-place fill and upload of `20` frames × `10,000` 3D transforms (`120,000 f32` per upload, `2.4M` floats total) via zero-copy `MultiMesh` upload (`gdblood.FloatBuffer` + `MultiMesh.set_float_buffer` in Blood, `PackedFloat32Array::as_mut_slice` in Rust, `float[]` in C#, `PackedFloat32Array` in GDScript). |
 
 ## Running
 

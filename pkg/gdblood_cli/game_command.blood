@@ -34,8 +34,11 @@ pub const GAME_USAGE: str = """
       --seconds 20        how long to measure
       --pause 16          how many milliseconds to sleep before a run, for the time that a game needs once per frame.
                           Below 10 ms you get that time without asking; --pause 0 leaves it out
+      --max-us N          fail with exit code 1 if median rule time exceeds N microseconds
+      --max-allocs N      fail with exit code 1 if heap allocations per run exceed N (0 for zero-alloc rules)
+      --max-bytes N       fail with exit code 1 if allocated heap bytes per run exceed N
 
-    The exit code is 0 for good, 1 if the rule failed or something differs, and 2 if it could not run, compare or tell.
+    The exit code is 0 for good, 1 if the rule failed, something differs or a budget is exceeded, and 2 if it could not run, compare or tell.
     """
 
 pub struct GameOptions {
@@ -60,6 +63,9 @@ pub struct GameOptions {
     pub seconds: u64 = 20
     pub pause: Option<u64> = .None
     pub has_memory: bool = false
+    pub max_us: Option<u64> = .None
+    pub max_allocs: Option<u64> = .None
+    pub max_bytes: Option<u64> = .None
 }
 
 pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
@@ -104,6 +110,9 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
             "jobs" => { options.jobs = std.num.max(number_in(value) ?? fail Stopped { reason: "--jobs needs a number" }, 1) }
             "pause" => { options.pause = .Some(std.num.min(number_in(value) ?? fail Stopped { reason: "--pause needs a number of milliseconds" }, 10000)) }
             "seconds" => { options.seconds = std.num.max(number_in(value) ?? fail Stopped { reason: "--seconds needs a number" }, 1) }
+            "max-us" => { options.max_us = .Some(number_in(value) ?? fail Stopped { reason: "--max-us needs a whole number of microseconds from 0" }) }
+            "max-allocs" => { options.max_allocs = .Some(number_in(value) ?? fail Stopped { reason: "--max-allocs needs a whole number of allocations from 0" }) }
+            "max-bytes" => { options.max_bytes = .Some(number_in(value) ?? fail Stopped { reason: "--max-bytes needs a whole number of bytes from 0" }) }
             "show" => { options.show = value }
             "out" => { options.output = value }
             "with" => { options.with = value }
@@ -511,6 +520,9 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     }
     for (name, is_given) in [("with", options.with != ""), ("only", !options.only.is_empty()), ("skip", !options.skip.is_empty()), ("tolerance", options.tolerance is .Some(_))] {
         if is_given { fail Stopped { reason: "--$name is for `gdblood game compare`" } }
+    }
+    for (name, is_given) in [("max-us", options.max_us is .Some(_)), ("max-allocs", options.max_allocs is .Some(_)), ("max-bytes", options.max_bytes is .Some(_))] {
+        if is_given { fail Stopped { reason: "--$name is for `gdblood game profile`" } }
     }
     let program = open_program(root, root, gdblood, options.game, here)?
     let command = find_command(program.commands, options.command)?

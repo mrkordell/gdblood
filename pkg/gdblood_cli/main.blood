@@ -31,6 +31,10 @@ priv const USAGE: str = """
                                       `--godot 4.8` opts the workspace into Godot 4.8 bindings (`// @godot 4.8`)
                                       and updates `.gdextension` `compatibility_minimum`
       doctor [--json]                 check Blood, compiler, Godot, project imports, and cross-compile SDKs
+      skill install [--project|--global]
+                                      install gdblood's version-matched agent skill into `.agents/skills/gdblood`
+      update [--check] [--version vX.Y.Z]
+                                      self-update installed `gdblood` and `libblood_host` from verified GitHub Releases
       version                         print gdblood version, Blood version, and host target (same as --version, -V)
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line. `--release` makes it as fast
@@ -55,6 +59,8 @@ pub fn usage_of(command: str) -> str {
         "docs" => return DOCS_USAGE.clone()
         "game" => return GAME_USAGE.clone()
         "rename" => return RENAME_USAGE.clone()
+        "skill" => return SKILL_USAGE.clone()
+        "update" => return UPDATE_USAGE.clone()
         "upgrade" => return UPGRADE_USAGE.clone()
         "doctor" => return DOCTOR_USAGE.clone()
         _ => {}
@@ -223,7 +229,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "doctor" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "upgrade" || command == "_play-session" }
+priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "doctor" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "skill" || command == "update" || command == "upgrade" || command == "_play-session" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -251,6 +257,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     if arguments.is_version || arguments.command == "version" {
         std.sys.Stdio.write_out(show_version(arguments.gdblood))?
         return 0
+    }
+    if arguments.command == "skill" {
+        return run_skill(arguments.gdblood, arguments.folder, arguments.passed_on)?
+    }
+    if arguments.command == "update" {
+        return run_update(arguments.gdblood, arguments.passed_on)?
     }
     if arguments.command == "_play-session" {
         return run_play_session_command(arguments.passed_on)?

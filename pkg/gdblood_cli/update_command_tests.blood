@@ -1,0 +1,303 @@
+namespace gdblood_cli
+
+test "parse_update_options and tag validation" {
+    let def = parse_update_options([])?
+    assert !def.is_check && def.requested_version == "" && !def.is_help
+
+    let chk = parse_update_options(["--check"])?
+    assert chk.is_check
+
+    let pinned = parse_update_options(["--version", "0.3.0"])?
+    assert pinned.requested_version == "v0.3.0"
+
+    let pinned_eq = parse_update_options(["--version=v0.3.1-rc.1"])?
+    assert pinned_eq.requested_version == "v0.3.1-rc.1"
+
+    assert is_valid_release_tag("v0.3.0")
+    assert is_valid_release_tag("v1.2.3-beta.1")
+    assert !is_valid_release_tag("../v0.3.0")
+    assert !is_valid_release_tag("v0.3..0")
+    assert !is_valid_release_tag("v0.3.0;id")
+    assert !is_valid_release_tag("v0.3")
+
+    let bad = try parse_update_options(["--version", "../evil"])
+    assert bad.is_err()
+
+    let usage = usage_of("update")
+    assert usage.contains("gdblood update") && usage.contains("--check") && usage.contains("--version")
+}
+
+test "compare_versions and SHA256SUMS parsing" {
+    assert compare_versions("0.2.0", "0.3.0") == .Less
+    assert compare_versions("v0.3.0", "0.3.0") == .Equal
+    assert compare_versions("0.3.1", "0.3.0") == .Greater
+    assert compare_versions("0.3.0-rc.1", "0.3.0") == .Less
+
+    let digest = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    let sums = "$digest  gdblood-v0.3.0-linux-x86_64.tar.gz\r\n"
+    assert lookup_sha256_in_sums(sums, "gdblood-v0.3.0-linux-x86_64.tar.gz") == .Some(digest.clone())
+    assert lookup_sha256_in_sums(sums, "missing.tar.gz") == .None
+
+    let sums_star = "${digest} *gdblood-v0.3.0-windows-x64.zip\r\n"
+    assert lookup_sha256_in_sums(sums_star, "gdblood-v0.3.0-windows-x64.zip") == .Some(digest.clone())
+    assert tag_from_sums_text(sums_star, "windows-x64.zip") == .Some("v0.3.0")
+
+    assert tag_from_effective_url("https://github.com/mrkordell/gdblood/releases/tag/v0.3.0?ref=1#top") == .Some("v0.3.0")
+    assert tag_from_effective_url("https://github.com/mrkordell/gdblood/releases/tag/../bad") == .None
+}
+
+test "verify_archive_sha256 fails closed on mismatch" {
+    let data = std.bytes.of_str("hello gdblood release")
+    let good = sha256_of(data.view_of())
+    verify_archive_sha256(data.view_of(), good, "test.tar.gz")?
+
+    let wrong = "0000000000000000000000000000000000000000000000000000000000000000"
+    let mismatch = try verify_archive_sha256(data.view_of(), wrong, "test.tar.gz")
+    assert mismatch.is_err()
+
+    let malformed = try verify_archive_sha256(data.view_of(), "not-hex", "test.tar.gz")
+    assert malformed.is_err()
+}
+
+test "validate_archive_entry_path blocks traversal, absolutes, drives, and colons" {
+    assert validate_archive_entry_path("gdblood-v0.3.0-linux-x86_64/gdblood", false)? == "gdblood-v0.3.0-linux-x86_64/gdblood"
+    assert validate_archive_entry_path("gdblood-v0.3.0-windows-x64\\gdblood.exe", true)? == "gdblood-v0.3.0-windows-x64/gdblood.exe"
+
+    for bad in ["../evil", "a/../../evil", "/etc/passwd", "C:/Windows/evil.dll", "a/b:stream", "foo\\bar"] {
+        let res = try validate_archive_entry_path(bad, false)
+        assert res.is_err()
+    }
+    let bad_win = try validate_archive_entry_path("gdblood\\..\\..\\evil.exe", true)
+    assert bad_win.is_err()
+}
+
+/// Helper to build a valid 512-byte ustar tar entry for unit tests.
+priv fn make_test_tar_entry(path: str, typeflag: u8, mode: u64, payload: [u8]) -> Vec<u8> {
+    let hdr: Vec<u8> = Vec.filled(512, 0u8)
+    for i in 0..path.len() { hdr[i] = path.byte(i) }
+    write_octal(mut hdr, 100, 8, mode)
+    write_octal(mut hdr, 108, 8, 0)
+    write_octal(mut hdr, 116, 8, 0)
+    write_octal(mut hdr, 124, 12, payload.len())
+    write_octal(mut hdr, 136, 12, 1700000000)
+    for i in 148..156 { hdr[i] = ' ' }
+    hdr[156] = typeflag
+    let magic = "ustar"
+    for i in 0..5 { hdr[257 + i] = magic.byte(i) }
+    hdr[263] = '0'
+    hdr[264] = '0'
+    let sum: u64 = 0
+    for i in 0..512 { sum += hdr[i].to_u64() }
+    write_octal(mut hdr, 148, 7, sum)
+    hdr[155] = ' '
+
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(hdr.view_of())
+    out.push_bytes(payload)
+    let rem = payload.len() % 512
+    if rem != 0 {
+        let pad: Vec<u8> = Vec.filled(512 - rem, 0u8)
+        out.push_bytes(pad.view_of())
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn write_octal(mut buf: Vec<u8>, offset: u64, width: u64, value: u64) {
+    let v = value
+    let digits = width - 1
+    let zero: u8 = '0'
+    for i in 0..digits {
+        let idx = offset + digits - 1 - i
+        buf[idx] = (zero.to_u64() + (v % 8)).to_u8()
+        v = v / 8
+    }
+    buf[offset + width - 1] = 0
+}
+
+priv fn finish_test_tar_gz(chunks: Vec<Vec<u8>>) -> Vec<u8> {
+    let tar = std.bytes.Bytes.new()
+    for chunk in chunks { tar.push_bytes(chunk.view_of()) }
+    let trailer: Vec<u8> = Vec.filled(1024, 0u8)
+    tar.push_bytes(trailer.view_of())
+    std.compress.gzip.compress(tar.view_of())
+}
+
+test "parse_tar_gz_entries extracts valid archive and rejects traversal and symlinks" {
+    provide { std.sys.Host } {
+        let good_gz = finish_test_tar_gz([
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/gdblood", '0', 0o755, std.bytes.of_str("#!/bin/sh\n").view_of())
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/addons/gdblood/bin/libblood_host.linux.x86_64.so", '0', 0o755, std.bytes.of_str("ELF").view_of())
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/VERSION", '0', 0o644, std.bytes.of_str("0.3.0\n").view_of())
+        ])
+        let entries = parse_tar_gz_entries(good_gz.view_of())?
+        assert entries.len() == 3
+        assert entries[0].is_exec && !entries[2].is_exec
+
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-upd-test-")?
+        defer { let _ = try tmp.close() }
+        let dest = std.path.join(with_slashes(tmp.path()), "tools")
+        let installed = install_release_entries(entries, dest, "gdblood-v0.3.0-linux-x86_64", "gdblood")?
+        assert installed == ["VERSION", "addons/gdblood/bin/libblood_host.linux.x86_64.so", "gdblood"]
+        assert std.sys.Fs.read_text(std.path.join(dest, "VERSION"))? == "0.3.0\n"
+
+        // Path traversal inside tar.gz must fail closed.
+        let evil_gz = finish_test_tar_gz([
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/../../pwned", '0', 0o644, std.bytes.of_str("nope").view_of())
+        ])
+        let evil_res = try parse_tar_gz_entries(evil_gz.view_of())
+        assert evil_res.is_err()
+
+        // Symlink inside tar.gz must fail closed.
+        let empty: Vec<u8> = []
+        let sym_gz = finish_test_tar_gz([
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/gdblood", '2', 0o777, empty.view_of())
+        ])
+        let sym_res = try parse_tar_gz_entries(sym_gz.view_of())
+        assert sym_res.is_err()
+    }
+}
+
+priv fn make_test_zip(items: Vec<(str, Vec<u8>, u16, u32)>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let cd = std.bytes.Bytes.new()
+    for (name, plain, method, ext_attr) in items {
+        let local_offset = out.len().to_u32()
+        let crc = std.hash.crc32(plain.view_of())
+        let comp: Vec<u8> = if method == 8 { std.compress.deflate.deflate(plain.view_of()) } else { plain.clone() }
+        let name_bytes = std.bytes.of_str(name)
+
+        // Local file header
+        out.push_u32_le(0x04034b50)
+        out.push_u16_le(20)
+        out.push_u16_le(0)
+        out.push_u16_le(method)
+        out.push_u16_le(0)
+        out.push_u16_le(0)
+        out.push_u32_le(crc)
+        out.push_u32_le(comp.len().to_u32())
+        out.push_u32_le(plain.len().to_u32())
+        out.push_u16_le(name_bytes.len().to_u16())
+        out.push_u16_le(0)
+        out.push_bytes(name_bytes.view_of())
+        out.push_bytes(comp.view_of())
+
+        // Central directory header
+        cd.push_u32_le(0x02014b50)
+        cd.push_u16_le((3u16 << 8) | 20u16)
+        cd.push_u16_le(20)
+        cd.push_u16_le(0)
+        cd.push_u16_le(method)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u32_le(crc)
+        cd.push_u32_le(comp.len().to_u32())
+        cd.push_u32_le(plain.len().to_u32())
+        cd.push_u16_le(name_bytes.len().to_u16())
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u16_le(0)
+        cd.push_u32_le(ext_attr)
+        cd.push_u32_le(local_offset)
+        cd.push_bytes(name_bytes.view_of())
+    }
+    let cd_offset = out.len().to_u32()
+    let cd_size = cd.len().to_u32()
+    out.push_bytes(cd.view_of())
+
+    // End of central directory
+    out.push_u32_le(0x06054b50)
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+    out.push_u16_le(items.len().to_u16())
+    out.push_u16_le(items.len().to_u16())
+    out.push_u32_le(cd_size)
+    out.push_u32_le(cd_offset)
+    out.push_u16_le(0)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+test "parse_zip_entries handles stored, deflate, traversal, and symlink rejection" {
+    let good_zip = make_test_zip([
+        ("gdblood-v0.3.0-windows-x64\\gdblood.exe", std.bytes.of_str("MZ-exe"), 8, 0)
+        ("gdblood-v0.3.0-windows-x64/VERSION", std.bytes.of_str("0.3.0\n"), 0, 0)
+    ])
+    let entries = parse_zip_entries(good_zip.view_of())?
+    assert entries.len() == 2
+    assert entries[0].path == "gdblood-v0.3.0-windows-x64/gdblood.exe"
+    assert entries[1].path == "gdblood-v0.3.0-windows-x64/VERSION"
+
+    let evil_zip = make_test_zip([
+        ("gdblood-v0.3.0-windows-x64\\..\\..\\evil.dll", std.bytes.of_str("bad"), 0, 0)
+    ])
+    assert (try parse_zip_entries(evil_zip.view_of())).is_err()
+
+    let sym_zip = make_test_zip([
+        ("gdblood-v0.3.0-windows-x64/gdblood.exe", std.bytes.of_str("/etc/passwd"), 0, (0o120777u32 << 16))
+    ])
+    assert (try parse_zip_entries(sym_zip.view_of())).is_err()
+
+    // Unix FIFO entry must be refused.
+    let fifo_zip = make_test_zip([
+        ("gdblood-v0.3.0-windows-x64/gdblood.exe", std.bytes.of_str(""), 0, (0o010644u32 << 16))
+    ])
+    assert (try parse_zip_entries(fifo_zip.view_of())).is_err()
+}
+
+test "PAX malformed records fail cleanly and pax_size does not corrupt metadata headers" {
+    // Malformed short rec_len (`1 path=x\n`) must return Stopped instead of panicking on slice bounds.
+    for bad_pax in ["1 path=x\n", "0 path=x\n", "99 path=x\n", "9 path=x", "8 noeq\n", "12 size=abc\n"] {
+        let gz = finish_test_tar_gz([
+            make_test_tar_entry("PaxHeaders.0/file", 'x', 0o644, std.bytes.of_str(bad_pax).view_of())
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/gdblood", '0', 0o755, std.bytes.of_str("x").view_of())
+        ])
+        assert (try parse_tar_gz_entries(gz.view_of())).is_err()
+    }
+
+    // PAX `size` on an `x` header followed by a second `x` header (`path=...`) must not override
+    // the second `x` header's own header_size; it applies only to the following regular file.
+    let pax_size_rec = "10 size=5\n"
+    let pax_path_rec = "44 path=gdblood-v0.3.0-linux-x86_64/gdblood\n"
+    let gz_chained = finish_test_tar_gz([
+        make_test_tar_entry("PaxHeaders.0/s", 'x', 0o644, std.bytes.of_str(pax_size_rec).view_of())
+        make_test_tar_entry("PaxHeaders.0/p", 'x', 0o644, std.bytes.of_str(pax_path_rec).view_of())
+        make_test_tar_entry("ignored", '0', 0o755, std.bytes.of_str("hello").view_of())
+    ])
+    let parsed = parse_tar_gz_entries(gz_chained.view_of())?
+    assert parsed.len() == 1
+    assert parsed[0].path == "gdblood-v0.3.0-linux-x86_64/gdblood"
+    assert parsed[0].bytes == std.bytes.of_str("hello")
+}
+
+test "install_release_entries rejects symlinked install_dir and intermediate subdirectories" {
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-upd-sym-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let victim = std.path.join(root, "victim")
+        std.sys.Fs.make_dir_all(victim)?
+
+        let entries: Vec<ArchiveEntry> = [
+            ArchiveEntry { path: "gdblood-v0.3.0-linux-x86_64/gdblood", bytes: std.bytes.of_str("bin"), is_exec: true }
+            ArchiveEntry { path: "gdblood-v0.3.0-linux-x86_64/addons/gdblood/sub/deep/pwn.gd", bytes: std.bytes.of_str("bad"), is_exec: false }
+        ]
+
+        // Symlinked install_dir itself must be refused.
+        let sym_tools = std.path.join(root, "sym-tools")
+        std.sys.Fs.symlink(victim, sym_tools)?
+        let res_root: Option<Vec<str>> = try install_release_entries(entries, sym_tools, "gdblood-v0.3.0-linux-x86_64", "gdblood")
+        assert res_root.is_none()
+        assert !exists(std.path.join(victim, "gdblood"))
+
+        // Symlinked intermediate subdirectory (`addons/gdblood/sub -> victim`) must be refused before any write.
+        let tools = std.path.join(root, "real-tools")
+        std.sys.Fs.make_dir_all(std.path.join(tools, "addons/gdblood"))?
+        std.sys.Fs.symlink(victim, std.path.join(tools, "addons/gdblood/sub"))?
+        let res_sub: Option<Vec<str>> = try install_release_entries(entries, tools, "gdblood-v0.3.0-linux-x86_64", "gdblood")
+        assert res_sub.is_none()
+        assert !exists(std.path.join(victim, "deep/pwn.gd"))
+        assert !exists(std.path.join(tools, "gdblood"))
+    }
+}
