@@ -27,6 +27,12 @@ func _process(_delta):
 	$Mover.position.x = 20.0 + float((_ticks * 10) % 600)
 "
 
+[sub_resource type="LabelSettings" id="2"]
+font_size = 48
+
+[sub_resource type="LabelSettings" id="3"]
+font_size = 8
+
 [node name="UiStage" type="Control"]
 anchors_preset = 15
 anchor_right = 1.0
@@ -157,6 +163,43 @@ offset_top = 420.0
 offset_right = 100.0
 offset_bottom = 500.0
 color = Color(0.95, 0.35, 0.2, 1)
+
+[node name="BigSettingsLabel" type="Label" parent="."]
+offset_left = 700.0
+offset_top = 120.0
+offset_right = 820.0
+offset_bottom = 150.0
+text = "BIG TITLE"
+label_settings = SubResource("2")
+clip_text = true
+
+[node name="TinySettingsLabel" type="Label" parent="."]
+offset_left = 700.0
+offset_top = 170.0
+offset_right = 820.0
+offset_bottom = 194.0
+text = "Small fine text"
+label_settings = SubResource("3")
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="HudBtn" type="Button" parent="HudLayer"]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 820.0
+offset_bottom = 60.0
+text = "HUD"
+
+[node name="ModalLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="ModalBtn" type="Button" parent="ModalLayer"]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 820.0
+offset_bottom = 60.0
+text = "Modal"
 """
 
 SCENE_3D = """[gd_scene format=3]
@@ -217,6 +260,10 @@ mesh = SubResource("5")
 [node name="FlatNode3D" type="Node3D" parent="."]
 
 [node name="InfNode2D" type="Node2D" parent="."]
+
+[node name="My Props" type="Node3D" parent="."]
+
+[node name="PropNoMesh" type="MeshInstance3D" parent="My Props"]
 """
 
 BLANK_SCENE = """[gd_scene format=3]
@@ -305,7 +352,13 @@ def main() -> int:
         assert has_finding("text_clipped", "ClippedLabel"), findings
         assert has_finding("text_clipped", "ClippedButton"), findings
         assert has_finding("text_clipped", "ClippedRich"), findings
+        assert has_finding("text_clipped", "BigSettingsLabel"), f"LabelSettings font_size=48 must trigger text_clipped: {findings}"
+        assert not has_finding("text_clipped", "TinySettingsLabel"), f"LabelSettings font_size=8 must not false-positive: {findings}"
         assert not has_finding("text_clipped", "ScrollableRich"), "ScrollableRich must not be flagged as clipped"
+        assert not any(
+            f.get("kind") == "overlapping_interactive" and {f.get("node"), f.get("other")} == {"HudLayer/HudBtn", "ModalLayer/ModalBtn"}
+            for f in findings
+        ), f"overlapping buttons on separate CanvasLayers must not false-positive: {findings}"
         assert has_finding("outside_viewport", "OffscreenBtn", completely=True, severity="error"), findings
         assert has_finding("outside_viewport", "PartialBtn", completely=False, severity="warning"), findings
         assert not any(f.get("node", "").endswith("OffscreenRow") for f in findings), "ScrollContainer child must not trigger outside_viewport"
@@ -392,7 +445,47 @@ def main() -> int:
         st_expect_ok = run_play(outside_dir, "diff-shot", str(shot_a), str(shot_a2), "--expect-same", "--json")
         assert st_expect_ok.returncode == 0
         assert parse_last_json(st_expect_ok)["value"]["same"] is True
-        print("ok: standalone diff-shot (identical, diff + PNG, --expect-same exit 0/1)")
+
+        # Quoted single-arg `"diff-shot ..."` outside a project must also work without booting a game!
+        st_quoted = run_play(outside_dir, f'diff-shot "{shot_a}" "{shot_b}" --expect-same', "--json")
+        assert st_quoted.returncode == 1, f"quoted diff-shot failed unexpectedly: {st_quoted.stdout}\n{st_quoted.stderr}"
+        assert "images differ" in parse_last_json(st_quoted).get("error", "")
+
+        # Isolated standalone binary (no repo checkout, GDBLOOD_FOLDER unset) exercises embedded fallback script!
+        cli_bin = ROOT / "pkg/gdblood_cli/.gdblood/gdblood"
+        if cli_bin.is_file():
+            import shutil
+            iso_dir = WORK / "isolated-release-bin"
+            iso_dir.mkdir(parents=True, exist_ok=True)
+            iso_bin = iso_dir / "gdblood"
+            shutil.copy2(cli_bin, iso_bin)
+            iso_env = {k: v for k, v in os.environ.items() if k != "GDBLOOD_FOLDER"}
+            iso_diff_png = iso_dir / "iso_diff.png"
+            iso_run = subprocess.run(
+                [str(iso_bin), "play", "diff-shot", str(shot_a), str(shot_b), "--out", str(iso_diff_png), "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_run.returncode == 0, f"isolated binary diff-shot failed:\n{iso_run.stdout}\n{iso_run.stderr}"
+            iso_val = parse_last_json(iso_run)["value"]
+            assert iso_val["changed_pixels"] == diff_val["changed_pixels"]
+            assert iso_val["bbox"] == diff_val["bbox"]
+            assert iso_diff_png.is_file() and png_size(iso_diff_png) == (1152, 648)
+
+            iso_quoted = subprocess.run(
+                [str(iso_bin), "play", f'diff-shot "{shot_a}" "{shot_a2}" --expect-same', "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_quoted.returncode == 0, f"isolated binary quoted diff-shot failed:\n{iso_quoted.stdout}\n{iso_quoted.stderr}"
+            assert parse_last_json(iso_quoted)["value"]["same"] is True
+        print("ok: standalone + quoted + isolated-binary diff-shot (identical, diff + PNG, --expect-same exit 0/1)")
 
         # ------------------------------------------------------------------
         # 3. Scene audit (3D/2D transforms, missing mesh/material, z-fighting, runaway count)
@@ -424,7 +517,13 @@ def main() -> int:
         assert not (has_sfinding("z_fighting_candidate", "GoodBox", other="AdjacentBox") or has_sfinding("z_fighting_candidate", "AdjacentBox", other="GoodBox")), "adjacent cubes must not false-positive as z-fighting"
         assert has_sfinding("runaway_node_count"), sfindings
         assert not has_sfinding("blank_viewport"), f"lit 3D scene must not trigger blank_viewport: {sfindings}"
-        print("ok: scene-audit (NaN/Inf 3D+2D, zero scale, missing mesh/material, z-fighting, runaway node count)")
+
+        # Node name with space in `scene-audit`
+        space_proc = run_play(project, 'scene-audit "My Props" --max-nodes 50', "--json")
+        assert space_proc.returncode == 0, f"scene-audit with spaced node name failed:\n{space_proc.stdout}\n{space_proc.stderr}"
+        space_val = parse_last_json(space_proc)["value"]
+        assert any(f.get("kind") == "missing_mesh" and f.get("node") == "My Props/PropNoMesh" for f in space_val["findings"]), space_val
+        print("ok: scene-audit (NaN/Inf 3D+2D, zero scale, missing mesh/material, z-fighting, runaway node count, spaced node name)")
 
         # ------------------------------------------------------------------
         # 4. Scene audit blank/all-black viewport detection

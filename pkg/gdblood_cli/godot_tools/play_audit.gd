@@ -9,6 +9,7 @@ extends RefCounted
 # Pure Godot GDScript + Image API — zero external tools (no ImageMagick/ffmpeg/bash).
 
 const DEFAULT_MAX_NODES := 2000
+const MAX_INTERACTIVE_CONTROLS := 250
 const MAX_ZFIGHT_MESHES := 250
 const ZFIGHT_EPS := 0.005
 const ZFIGHT_MIN_OVERLAP := 0.02
@@ -93,6 +94,7 @@ func ui_audit(rest: String) -> void:
 
 	var findings: Array[Dictionary] = []
 	var interactive: Array[Dictionary] = []
+	var interactive_total := 0
 	var checked := 0
 
 	for ctrl in controls:
@@ -139,14 +141,17 @@ func ui_audit(rest: String) -> void:
 			if not clip.is_empty():
 				findings.append(clip)
 
-			# Collect clickable interactive controls for pairwise overlap detection.
+			# Collect clickable interactive controls for pairwise overlap detection (capped to bound O(N^2)).
 			if _is_clickable_control(ctrl) and not in_scroll and not _is_hidden_window_child(ctrl):
-				interactive.append({
-					"node": ctrl,
-					"path": path,
-					"rect": rect,
-					"viewport_id": vp.get_instance_id() if vp != null else 0,
-				})
+				interactive_total += 1
+				if interactive.size() < MAX_INTERACTIVE_CONTROLS:
+					interactive.append({
+						"node": ctrl,
+						"path": path,
+						"rect": rect,
+						"viewport_id": vp.get_instance_id() if vp != null else 0,
+						"canvas_layer_id": _canvas_layer_id(ctrl),
+					})
 
 		# 1d. Broken or invalid focus neighbors.
 		if ctrl.focus_mode != Control.FOCUS_NONE:
@@ -160,7 +165,7 @@ func ui_audit(rest: String) -> void:
 		var ra: Rect2 = a["rect"]
 		for j in range(i + 1, interactive.size()):
 			var b: Dictionary = interactive[j]
-			if a["viewport_id"] != b["viewport_id"]:
+			if a["viewport_id"] != b["viewport_id"] or a["canvas_layer_id"] != b["canvas_layer_id"]:
 				continue
 			var nb: Control = b["node"]
 			if na.is_ancestor_of(nb) or nb.is_ancestor_of(na):
@@ -189,6 +194,8 @@ func ui_audit(rest: String) -> void:
 	var result := {
 		"ok": findings.is_empty(),
 		"checked_controls": checked,
+		"interactive_checked": interactive.size(),
+		"interactive_capped": interactive_total > MAX_INTERACTIVE_CONTROLS,
 		"viewport": [int(vp_size.x), int(vp_size.y)],
 		"counts": summary,
 		"findings": findings,
@@ -221,6 +228,17 @@ func _has_scroll_ancestor(node: Node) -> bool:
 			return true
 		p = p.get_parent()
 	return false
+
+
+func _canvas_layer_id(node: Node) -> int:
+	var p := node.get_parent()
+	while p != null:
+		if p is Viewport:
+			return 0
+		if p is CanvasLayer:
+			return p.get_instance_id()
+		p = p.get_parent()
+	return 0
 
 
 func _is_hidden_window_child(node: Node) -> bool:
@@ -265,22 +283,24 @@ func _viewport_overflow(rect: Rect2, vp_rect: Rect2) -> Dictionary:
 
 func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 	if ctrl is Label:
-		var text: String = ctrl.atr(ctrl.text)
+		var lbl := ctrl as Label
+		var text: String = lbl.atr(lbl.text)
 		if text.strip_edges().is_empty():
 			return {}
-		var font: Font = ctrl.get_theme_font("font")
-		var font_size: int = ctrl.get_theme_font_size("font_size")
+		var ls: LabelSettings = lbl.label_settings
+		var font: Font = ls.font if (ls != null and ls.font != null) else lbl.get_theme_font("font")
+		var font_size: int = ls.font_size if ls != null else lbl.get_theme_font_size("font_size")
 		if font == null:
 			return {}
 		var clipped := false
 		var need := Vector2.ZERO
-		if ctrl.autowrap_mode == TextServer.AUTOWRAP_OFF:
-			need = font.get_multiline_string_size(text, ctrl.horizontal_alignment, -1, font_size)
-			if need.x > ctrl.size.x + 2.0 or need.y > ctrl.size.y + 2.0:
+		if lbl.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			need = font.get_multiline_string_size(text, lbl.horizontal_alignment, -1, font_size)
+			if need.x > lbl.size.x + 2.0 or need.y > lbl.size.y + 2.0:
 				clipped = true
 		else:
-			need = font.get_multiline_string_size(text, ctrl.horizontal_alignment, ctrl.size.x, font_size)
-			if ctrl.get_visible_line_count() < ctrl.get_line_count() or need.y > ctrl.size.y + 2.0:
+			need = font.get_multiline_string_size(text, lbl.horizontal_alignment, lbl.size.x, font_size)
+			if lbl.get_visible_line_count() < lbl.get_line_count() or need.y > lbl.size.y + 2.0:
 				clipped = true
 		if clipped:
 			return {
@@ -406,7 +426,8 @@ func _check_focus_neighbors(ctrl: Control, path: String, findings: Array[Diction
 func scene_audit(rest: String) -> void:
 	var max_nodes := DEFAULT_MAX_NODES
 	var top: Node = play.root
-	var tokens := rest.split(" ", false)
+	var node_parts: PackedStringArray = []
+	var tokens := _split_audit_tokens(rest)
 	var i := 0
 	while i < tokens.size():
 		if tokens[i] == "--max-nodes":
@@ -419,10 +440,13 @@ func scene_audit(rest: String) -> void:
 			play.reply.error = "`scene-audit` has no option `%s`" % tokens[i]
 			return
 		else:
-			top = play.find(tokens[i])
-			if top == null:
-				return
+			node_parts.append(tokens[i])
 			i += 1
+	if not node_parts.is_empty():
+		var target_path := " ".join(node_parts)
+		top = play.find(target_path)
+		if top == null:
+			return
 
 	var findings: Array[Dictionary] = []
 	var meshes: Array[Dictionary] = []
@@ -499,7 +523,8 @@ func scene_audit(rest: String) -> void:
 		if play.root.find_children("*", "SubViewport", true, false):
 			play.draw()
 			play.draw()
-		var img := play.root.get_texture().get_image()
+		var tex := play.root.get_texture()
+		var img: Image = tex.get_image() if tex != null else null
 		if img != null and img.get_width() > 0 and img.get_height() > 0:
 			var uniform := _check_uniform_image(img)
 			viewport_status = uniform["status"]
@@ -771,7 +796,8 @@ func filmstrip(ask: Dictionary) -> void:
 		if has_subviewport:
 			play.draw()
 			play.draw()
-		var img := play.root.get_texture().get_image()
+		var tex := play.root.get_texture()
+		var img: Image = tex.get_image() if tex != null else null
 		if img == null or img.get_width() <= 0 or img.get_height() <= 0:
 			play.reply.error = "cannot capture viewport frame %d for filmstrip" % play.frame
 			return
@@ -1148,6 +1174,34 @@ static func format_diff_text(res: Dictionary) -> String:
 
 func _rect_arr(r: Rect2) -> Array:
 	return [snappedf(r.position.x, 0.1), snappedf(r.position.y, 0.1), snappedf(r.size.x, 0.1), snappedf(r.size.y, 0.1)]
+
+
+func _split_audit_tokens(text: String) -> Array[String]:
+	var out: Array[String] = []
+	var cur := ""
+	var quote := ""
+	var has_cur := false
+	for i in range(text.length()):
+		var ch := text.substr(i, 1)
+		if not quote.is_empty():
+			if ch == quote:
+				quote = ""
+			else:
+				cur += ch
+		elif ch == "\"" or ch == "'":
+			quote = ch
+			has_cur = true
+		elif ch == " " or ch == "\t":
+			if has_cur:
+				out.append(cur)
+				cur = ""
+				has_cur = false
+		else:
+			cur += ch
+			has_cur = true
+	if has_cur:
+		out.append(cur)
+	return out
 
 
 func _summarize_findings(findings: Array[Dictionary]) -> Dictionary:

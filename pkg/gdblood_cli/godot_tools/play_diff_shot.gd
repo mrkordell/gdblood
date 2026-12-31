@@ -6,7 +6,7 @@ extends SceneTree
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Standalone headless PNG diff helper for `gdblood play diff-shot` when no play session is running.
-# Usage: godot --headless --script play_diff_shot.gd -- <A.png> <B.png> <OUT.png-or-empty> <threshold>
+# Usage: godot --headless --script play_diff_shot.gd -- <A.png> <B.png> [--out DIFF.png] [--threshold N]
 
 const MARKER := "GDBLOOD_DIFF_SHOT_JSON:"
 
@@ -15,7 +15,22 @@ var _exit_code := 1
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() < 2:
+	var positional: Array[String] = []
+	var out_path := ""
+	var threshold := 0
+	var i := 0
+	while i < args.size():
+		var tok := args[i]
+		if tok == "--out" and i + 1 < args.size():
+			out_path = args[i + 1]
+			i += 2
+		elif tok == "--threshold" and i + 1 < args.size() and args[i + 1].is_valid_int():
+			threshold = int(args[i + 1])
+			i += 2
+		else:
+			positional.append(tok)
+			i += 1
+	if positional.size() < 2:
 		print(MARKER + JSON.stringify({"error": "`diff-shot` needs two PNG paths: A.png B.png"}))
 		_exit_code = 1
 		quit(_exit_code)
@@ -26,11 +41,7 @@ func _initialize() -> void:
 		_exit_code = 1
 		quit(_exit_code)
 		return
-	var path_a := args[0]
-	var path_b := args[1]
-	var out_path := args[2] if args.size() > 2 else ""
-	var threshold := int(args[3]) if args.size() > 3 and args[3].is_valid_int() else 0
-	var res: Dictionary = audit_script.diff_images(path_a, path_b, out_path, threshold)
+	var res: Dictionary = audit_script.diff_images(positional[0], positional[1], out_path, threshold)
 	if res.has("error"):
 		print(MARKER + JSON.stringify({"error": str(res["error"])}))
 		_exit_code = 1

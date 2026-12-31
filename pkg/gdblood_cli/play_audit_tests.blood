@@ -74,3 +74,40 @@ test "build_diff_shot_answer handles same, diff, expect-same, and error" {
     let a4 = build_diff_shot_answer("diff-shot missing.png b.png", err_json, false)?
     assert a4.error.contains("file not found")
 }
+
+test "normalize_single_diff_shot splits quoted single-arg diff-shot" {
+    let split = normalize_single_diff_shot(["diff-shot a.png b.png --out \"my diff.png\" --expect-same"])
+    assert split == ["diff-shot", "a.png", "b.png", "--out", "my diff.png", "--expect-same"]
+
+    let bare = normalize_single_diff_shot(["diff-shot"])
+    assert bare == ["diff-shot"]
+
+    let unquoted = normalize_single_diff_shot(["diff-shot", "a.png", "b.png"])
+    assert unquoted == ["diff-shot", "a.png", "b.png"]
+
+    let other = normalize_single_diff_shot(["shot a.png"])
+    assert other == ["shot a.png"]
+}
+
+test "diff_shot_godot_args uses named flags without empty positional args" {
+    let plain = diff_shot_godot_args("/tmp/helper.gd", DiffShotArgs { a: "/tmp/a.png", b: "/tmp/b.png" })
+    assert plain == ["--headless", "--script", "/tmp/helper.gd", "--", "/tmp/a.png", "/tmp/b.png"]
+    assert !plain.contains("")
+
+    let with_opts = diff_shot_godot_args("/tmp/helper.gd", DiffShotArgs { a: "/tmp/a.png", b: "/tmp/b.png", out: "/tmp/d.png", threshold: 4 })
+    assert with_opts == ["--headless", "--script", "/tmp/helper.gd", "--", "/tmp/a.png", "/tmp/b.png", "--out", "/tmp/d.png", "--threshold", "4"]
+}
+
+test "script_needs_screen enables non-headless mode for shot, filmstrip, and scene-audit" {
+    let headless = read_script("plain.play", "start\npress Start\nexpect $$Main.ok == true\n")?
+    assert !script_needs_screen(headless)
+
+    let with_shot = read_script("shot.play", "start\nshot a.png\nexpect $$Main.ok == true\n")?
+    assert script_needs_screen(with_shot)
+
+    let with_filmstrip = read_script("strip.play", "start\nfilmstrip out.png --frames 10 --shots 2\nexpect $$Main.ok == true\n")?
+    assert script_needs_screen(with_filmstrip)
+
+    let with_scene_audit = read_script("audit.play", "start\nscene-audit\nexpect $$Main.ok == true\n")?
+    assert script_needs_screen(with_scene_audit)
+}
