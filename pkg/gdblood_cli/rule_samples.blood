@@ -111,6 +111,15 @@ pub struct AuthorPlace {
     pub start: u64
 }
 
+/// Looks up an author's function by qualified name (`package.fn_name`) or short name.
+pub fn AuthorCode.find_named(code: AuthorCode, name: str) -> Option<AuthorPlace> {
+    if code.named.get_cloned(name) is .Some(found) { return .Some(found) }
+    for (full, place) in code.named.entries() {
+        if full == name || full.ends_with(".$name") { return .Some(place.clone()) }
+    }
+    .None
+}
+
 /// Nothing for code of gdblood, of Blood's library, or that a command wrote. Blood puts small functions into others before the compiler
 /// sees them, so the name of a symbol can be of the function around it. The line is right.
 pub fn AuthorCode.find(code: AuthorCode, step: CodeStep) -> Option<AuthorPlace> {

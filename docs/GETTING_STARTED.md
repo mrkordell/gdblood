@@ -871,7 +871,13 @@ impl gdblood_state.CasePlaces for Walk {
 ```sh
 gdblood/gdblood game profile walk towns/north.json               # where does the time go?
 gdblood/gdblood game profile walk towns/north.json --with HEAD   # what did my change make slower or faster?
+gdblood/gdblood game profile step --max-us 500 --max-allocs 0 --max-bytes 0 --json   # hard CI budget gate
 ```
+
+To enforce hard performance or zero-allocation budgets in CI or agent loops, pass `--max-us N` (median time in microseconds),
+`--max-allocs N` (heap allocations per run; `0` enforces zero allocations), or `--max-bytes N` (allocated heap bytes per run).
+When a budget is exceeded, `profile` exits with code `1`, prints the hottest offending functions or allocation `file:line` sites,
+and emits a machine-readable `budget` verdict under `--json` (exit code `2` if allocations cannot be measured).
 
 ```
 walk towns/north.json, against 7131dca, the last commit (The town)
