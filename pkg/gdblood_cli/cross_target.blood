@@ -172,7 +172,7 @@ pub fn CrossToolchain.apply_env(tc: CrossToolchain, base: Vec<str>) -> Vec<str> 
         let key = entry[0..eq].clone()
         if key == "BLOOD_DB" || key == "BLOOD_CC" || (tc.drops_blood_cpu && key == "BLOOD_CPU") { continue }
         if key == "PATH" && tc.path_prefix != "" {
-            let val = entry[eq + 1..entry.len()].clone()
+            let val = entry[eq + 1..].clone()
             let sep = if std.os.windows() { ";" } else { ":" }
             out.push("PATH=${tc.path_prefix}$sep$val")
             saw_path = true
@@ -216,7 +216,7 @@ pub fn newest_versioned_tool(names: Vec<str>, prefix: str) -> Option<str> {
     let found = false
     for name in names {
         if !name.starts_with(prefix) { continue }
-        let tail = name[prefix.len()..name.len()].clone()
+        let tail = name[prefix.len()..].clone()
         let ver = std.num.parse_u64(tail) ?? continue
         if !found || ver > best_ver {
             best_name = name.clone()
@@ -241,7 +241,7 @@ pub fn find_ld64_lld() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
         let names: Vec<str> = []
         for entry in entries { names.push(entry.name.clone()) }
         if newest_versioned_tool(names, "ld64.lld-") is .Some(name) {
-            let ver = std.num.parse_u64(name["ld64.lld-".len()..name.len()].clone()) ?? continue
+            let ver = std.num.parse_u64(name["ld64.lld-".len()..].clone()) ?? continue
             let full = std.path.join(dir, name)
             if (!found || ver > best_ver) && std.sys.which(full, .AllowScripts) is .Some(exec_path) {
                 best_path = with_slashes(exec_path)
@@ -532,7 +532,7 @@ pub fn translate_windows_clang_args(args: Vec<str>) -> Vec<str> {
             continue
         }
         if arg.starts_with("-Wl,/") {
-            push_windows_linker_opt(mut out, arg[4..arg.len()].clone(), true)
+            push_windows_linker_opt(mut out, arg[4..].clone(), true)
             continue
         }
         if arg == "-Xlinker" && i < args.len() && args[i].starts_with("/") {
@@ -591,12 +591,12 @@ priv fn push_windows_linker_opt(mut out: Vec<str>, opt: str, from_wl: bool) {
     if opt.starts_with("/OPT:") { return }
     if opt.starts_with("/IMPLIB:") {
         out.push("-Xlinker")
-        out.push("--out-implib=${opt["/IMPLIB:".len()..opt.len()].clone()}")
+        out.push("--out-implib=${opt["/IMPLIB:".len()..].clone()}")
         return
     }
     if opt.starts_with("/PDB:") {
         out.push("-Xlinker")
-        out.push("--pdb=${opt["/PDB:".len()..opt.len()].clone()}")
+        out.push("--pdb=${opt["/PDB:".len()..].clone()}")
         return
     }
     out.push("-Xlinker")
@@ -650,7 +650,7 @@ priv fn read_cfg_field(cfg_path: str, key: str) -> Option<str> needs { std.sys.F
     for line in text.split("\n") {
         let trimmed = line.trim().clone()
         if trimmed.starts_with(prefix) {
-            return .Some(trimmed[prefix.len()..trimmed.len()].clone())
+            return .Some(trimmed[prefix.len()..].clone())
         }
     }
     .None

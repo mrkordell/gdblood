@@ -86,7 +86,7 @@ priv const HOOK_TO_STRING: i32 = 6
 
 /// Runs `body` with a property's name, and returns a list of its answer, or an empty one.
 @inline(always)
-priv fn answer_property<T: ClassHandle>(m: Members<T>, body: |T, str| -> Option<Variant>) needs { Godot } {
+priv fn answer_property<T: ClassHandle>(m: Members<T>, body: (T, str) -> Option<Variant>) needs { Godot } {
     if !begin_call<Vec<Variant>>(1) { return }
     let .Some(property) = read_argument<str>(0) else { return }
     let answer: Vec<Variant> = if body(running_object(m), property) is .Some(value) { [value] } else { [] }
@@ -97,7 +97,7 @@ priv fn answer_property<T: ClassHandle>(m: Members<T>, body: |T, str| -> Option<
 @inline(always)
 pub fn Members.dynamic_get<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, str| -> Option<Variant>,
+    body: (T, str) -> Option<Variant>,
 ) needs { Godot } {
     if take_turn(mut m) { answer_property(m, body) }
     if !(m.pass is .Call) { listen_hook(m, "_get", HOOK_GET) }
@@ -107,7 +107,7 @@ pub fn Members.dynamic_get<T: ClassHandle>(
 @inline(always)
 pub fn Members.dynamic_set<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, str, Variant| -> bool,
+    body: (T, str, Variant) -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<bool>(2) { return }
@@ -122,7 +122,7 @@ pub fn Members.dynamic_set<T: ClassHandle>(
 @inline(always)
 pub fn Members.dynamic_property_list<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T| -> Vec<PropertyInfo>,
+    body: (T) -> Vec<PropertyInfo>,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<Vec<PropertyInfo>>(0) { return }
@@ -135,7 +135,7 @@ pub fn Members.dynamic_property_list<T: ClassHandle>(
 @inline(always)
 pub fn Members.dynamic_validate_property<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, PropertyInfo| -> PropertyInfo,
+    body: (T, PropertyInfo) -> PropertyInfo,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<PropertyInfo>(1) { return }
@@ -149,7 +149,7 @@ pub fn Members.dynamic_validate_property<T: ClassHandle>(
 @inline(always)
 pub fn Members.dynamic_can_revert<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, str| -> bool,
+    body: (T, str) -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<bool>(1) { return }
@@ -163,7 +163,7 @@ pub fn Members.dynamic_can_revert<T: ClassHandle>(
 @inline(always)
 pub fn Members.dynamic_get_revert<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, str| -> Option<Variant>,
+    body: (T, str) -> Option<Variant>,
 ) needs { Godot } {
     if take_turn(mut m) { answer_property(m, body) }
     if !(m.pass is .Call) { listen_hook(m, "_property_get_revert", HOOK_GET_REVERT) }
@@ -173,7 +173,7 @@ pub fn Members.dynamic_get_revert<T: ClassHandle>(
 @inline(always)
 pub fn Members.to_string<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T| -> str,
+    body: (T) -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
         if !begin_call<str>(0) { return }

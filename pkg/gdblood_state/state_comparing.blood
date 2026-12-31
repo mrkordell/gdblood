@@ -25,6 +25,12 @@ pub trait ComparedPart {
         std.Map.len,
         std.Map.keys_view,
         std.Map.values_view,
+        std.OrderedMap.len,
+        gdblood_state.ordered_keys,
+        gdblood_state.ordered_values,
+        std.BTreeMap.len,
+        gdblood_state.btree_keys,
+        gdblood_state.btree_values,
         std.Set.len,
         std.Set.items_view,
     ],
@@ -56,7 +62,7 @@ priv fn plan_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan fails {
     let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("a type that stands for a state must be a struct") }
     let b = std.meta.builder(s)
     let walk = StateWalk {}
-    for f in fields[1..fields.len()] {
+    for f in fields[1..] {
         let .Named { def, .. } = type_node(b, f.ty) else { continue }
         if !std.meta.attr_bool(f.attrs, "unsaved")? { walk.parts.push(def.id) }
     }
@@ -129,7 +135,7 @@ priv enum Comparing {
     Array(std.meta.Ty, u32)
     Tuple(Vec<std.meta.Ty>)
     /// The keys and the values, in the order the map has them.
-    Map(std.meta.Ty, std.meta.Ty)
+    Map(MapKind, std.meta.Ty, std.meta.Ty)
     Set(std.meta.Ty)
     /// A struct or enum with a `ComparedPart` of its own.
     Part
@@ -170,7 +176,9 @@ priv fn comparing(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, 
         }
         "gdblood.Keep" => { return .Function("same_keep", args) }
         "std.Vec" => { return .List(args[0]) }
-        "std.Map" => { return .Map(args[0], args[1]) }
+        "std.Map" => { return .Map(.Hash, args[0], args[1]) }
+        "std.OrderedMap" => { return if has_declared_use(s, "gdblood_state.ordered_keys") { .Map(.Ordered, args[0], args[1]) } else { .Unknown } }
+        "std.BTreeMap" => { return if has_declared_use(s, "gdblood_state.btree_keys") { .Map(.BTree, args[0], args[1]) } else { .Unknown } }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
     }
@@ -217,7 +225,7 @@ priv fn can_compare(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty
         .Operator | .Function(_, _) | .Part | .PlainPart => true
         .List(element) | .Set(element) => can_compare(s, mut b, element, within)
         .Array(element, _) => can_compare(s, mut b, element, within)
-        .Map(key, value) => can_compare(s, mut b, key, within) && can_compare(s, mut b, value, within)
+        .Map(_, key, value) => can_compare(s, mut b, key, within) && can_compare(s, mut b, value, within)
         .Tuple(items) => {
             for item in items { if !can_compare(s, mut b, item, within) { return false } }
             true
@@ -282,11 +290,16 @@ priv fn compare(
             }
             std.meta.block_stmts(mut b, steps)
         }
-        .Map(key, value) => {
-            let as_long = same_length(s, mut b, left, right, "std.Map.len", [key, value])?
-            let count = read_with(s, mut b, left, "std.Map.len", [key, value])?
-            let keys = compare_view(s, mut b, left, right, "std.Map.keys_view", [key, value], key, count, within)?
-            let values = compare_view(s, mut b, left, right, "std.Map.values_view", [key, value], value, count, within)?
+        .Map(kind, key, value) => {
+            let (len_fn, keys_fn, values_fn) = match kind {
+                .Hash => ("std.Map.len", "std.Map.keys_view", "std.Map.values_view")
+                .Ordered => ("std.OrderedMap.len", "gdblood_state.ordered_keys", "gdblood_state.ordered_values")
+                .BTree => ("std.BTreeMap.len", "gdblood_state.btree_keys", "gdblood_state.btree_values")
+            }
+            let as_long = same_length(s, mut b, left, right, len_fn, [key, value])?
+            let count = read_with(s, mut b, left, len_fn, [key, value])?
+            let keys = compare_view(s, mut b, left, right, keys_fn, [key, value], key, count, within)?
+            let values = compare_view(s, mut b, left, right, values_fn, [key, value], value, count, within)?
             std.meta.block_stmts(mut b, [as_long, keys, values])
         }
         .Set(element) => {

@@ -12,7 +12,7 @@ priv fn is_integer(type_text: str) -> bool {
     }
 }
 
-priv fn without_std(type_name: str) -> str { if type_name.starts_with("std.") { type_name[4..type_name.len()].clone() } else { type_name.clone() } }
+priv fn without_std(type_name: str) -> str { if type_name.starts_with("std.") { type_name[4..].clone() } else { type_name.clone() } }
 
 /// The types between the brackets of `Map<str, i64>`, if `type_text` is a `container`.
 pub fn type_arguments(type_text: str, container: str) -> Option<Vec<str>> {
@@ -46,13 +46,13 @@ priv fn Source.declaration(source: Source, namespace_name: str, type_name: str) 
 /// The name of the engine class in `gdblood.Button`.
 pub fn Source.engine_class(source: Source, type_name: str) -> Option<str> {
     if !type_name.starts_with("gdblood.") { return .None }
-    let name: str = type_name["gdblood.".len()..type_name.len()].clone()
+    let name: str = type_name["gdblood.".len()..].clone()
     if source.bindings.has_class(name) { .Some(name) } else { .None }
 }
 
 /// Whether the type is one of Godot's enums, such as `gdblood.Control.FocusMode`.
 priv fn Source.is_engine_enum(source: Source, type_name: str) -> bool {
-    type_name.starts_with("gdblood.") && source.bindings.enums.has(type_name["gdblood.".len()..type_name.len()])
+    type_name.starts_with("gdblood.") && source.bindings.enums.has(type_name["gdblood.".len()..])
 }
 
 /// Whether a value is copied by using it, so that it needs neither `move` nor `.clone()`.
@@ -78,7 +78,7 @@ pub fn Source.is_small(source: Source, namespace_name: str, type_text: str) -> b
 
 /// Whether the type is one of Blood's with a `len()`, and empty by default.
 pub fn is_container(type_text: str) -> bool {
-    for container in ["Vec", "Map", "Set", "OrderedMap"] { if type_arguments(type_text, container) is .Some(_) { return true } }
+    for container in ["Vec", "Map", "Set", "OrderedMap", "BTreeMap"] { if type_arguments(type_text, container) is .Some(_) { return true } }
     false
 }
 
@@ -123,7 +123,7 @@ priv enum TypeTrait {
 priv fn Source.reaches(source: Source, namespace_name: str, names: Vec<str>, wanted: TypeTrait, seen: Vec<str>) -> bool {
     for name in names {
         match without_std(name) {
-            "bool" | "str" | "Vec" | "Map" | "Set" | "Option" | "OrderedMap" | "Box" | "Result" => continue
+            "bool" | "str" | "Vec" | "Map" | "Set" | "Option" | "OrderedMap" | "BTreeMap" | "Box" | "Result" => continue
             "gdblood.Flags" => continue
             "gdblood.Variant" | "gdblood.Callable" | "gdblood.Callback" => { return true }
             // Counted like a resource.

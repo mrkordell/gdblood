@@ -10,7 +10,7 @@ priv fn describe_core(gdblood: str, asked: str, generated_dir: str = "") -> Opti
     let is_of_state = asked.starts_with("$STATE_PACKAGE.")
     if !is_of_state { if describe_core_of(gdblood, "gdblood", without_prefix(asked), generated_dir)? is .Some(answer) { return .Some(answer) } }
     if asked.starts_with("gdblood.") { return .None }
-    describe_core_of(gdblood, STATE_PACKAGE, if is_of_state { asked[STATE_PACKAGE.len() + 1..asked.len()].clone() } else { asked.clone() }, generated_dir)?
+    describe_core_of(gdblood, STATE_PACKAGE, if is_of_state { asked[STATE_PACKAGE.len() + 1..].clone() } else { asked.clone() }, generated_dir)?
 }
 
 priv fn describe_core_of(gdblood: str, of: str, asked: str, generated_dir: str = "") -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
@@ -23,7 +23,7 @@ priv fn describe_core_of(gdblood: str, of: str, asked: str, generated_dir: str =
     // `IsNode` stands beside its class.
     if name.starts_with("Is") && of == "gdblood" {
         let classes = if generated_dir == "" { std.path.join(package, "generated/classes") } else { std.path.join(generated_dir, "classes") }
-        let of_class = std.path.join(classes, "${name[2..name.len()].lower()}.blood")
+        let of_class = std.path.join(classes, "${name[2..].lower()}.blood")
         if exists(of_class) { paths.push(of_class) }
     }
     for path in paths {
@@ -57,7 +57,8 @@ pub fn find_core(file: SourceFile, name: str) -> Option<DocsAnswer> {
             return .Some(answer_of("${file.package}.$name", code, doc_above(lines, above)))
         }
         for i in first + 1..last {
-            if lines[i].trim().starts_with("fn $member(") { return .Some(answer_of("${file.package}.$name", "${file.package}.$owner.${lines[i].trim()[3..lines[i].trim().len()]}", doc_above(lines, i))) }
+            let trimmed = lines[i].trim()
+            if trimmed.starts_with("fn $member(") { return .Some(answer_of("${file.package}.$name", "${file.package}.$owner.${trimmed[3..]}", doc_above(lines, i))) }
         }
     }
     .None
@@ -75,7 +76,7 @@ priv fn doc_above(lines: Vec<str>, index: u64) -> str {
     let doc: Vec<str> = []
     for i in first..index {
         let text = lines[i].trim()
-        doc.push(if text.len() > 4 { text[4..text.len()].clone() } else { "" })
+        doc.push(if text.len() > 4 { text[4..].clone() } else { "" })
     }
     std.text.join(doc, "\n")
 }

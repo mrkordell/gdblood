@@ -280,7 +280,7 @@ priv fn SceneProject.look_up(project: SceneProject, scene: u64, path: str, depth
         let .Some(holder) = file.node_at(above) else { continue }
         if holder.instance == "" { continue }
         let inner = project.scene_named(holder.instance) ?? return .Unknown
-        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..path.len()].clone() }
+        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..].clone() }
         return project.look_up(inner, below, depth + 1)
     }
     if here is .Some(_) || file.nodes.is_empty() { .Unknown } else { .Missing }
@@ -364,7 +364,7 @@ priv fn SceneProject.may_have_script(project: SceneProject, scene: u64, path: st
         above = parent_path(above)
         let .Some(holder) = file.node_at(above) else { continue }
         if holder.instance == "" { continue }
-        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..path.len()].clone() }
+        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..].clone() }
         return project.may_have_script(project.scene_named(holder.instance) ?? return true, below, depth + 1)
     }
     true
@@ -395,7 +395,7 @@ priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_
             continue
         }
         if name.starts_with("%") {
-            let wanted: str = name[1..name.len()].clone()
+            let wanted: str = name[1..].clone()
             // A node knows the unique names of its own scene, and of the one it is an instance in.
             let here = project.files[scene].node_at(current) ?? return .Unknown
             if here.type_name == "" && here.instance == "" { return .Unknown }
@@ -534,7 +534,7 @@ priv fn letters_of(name: str) -> str { name.replace("_", "").lower() }
 
 /// Those of `paths` below `start`, from there.
 priv fn paths_below(paths: Vec<str>, start: str) -> Vec<str> {
-    if start == "" { paths.clone() } else { [path[start.len() + 1..path.len()].clone() for path in paths if path.starts_with("$start/")] }
+    if start == "" { paths.clone() } else { [path[start.len() + 1..].clone() for path in paths if path.starts_with("$start/")] }
 }
 
 /// The nodes below `start` that this scene itself has. Those inside an instance are that scene's own.
@@ -542,7 +542,7 @@ priv fn SceneFile.nodes_below(file: SceneFile, start: str) -> Vec<str> {
     let found: Vec<str> = []
     for node in file.nodes {
         let is_below = node.path != start && (start == "" || node.path.starts_with("$start/"))
-        if is_below && (node.type_name != "" || node.instance != "") { found.push(if start == "" { node.path.clone() } else { node.path[start.len() + 1..node.path.len()].clone() }) }
+        if is_below && (node.type_name != "" || node.instance != "") { found.push(if start == "" { node.path.clone() } else { node.path[start.len() + 1..].clone() }) }
     }
     found
 }
@@ -555,7 +555,7 @@ priv fn SceneProject.named_between(project: SceneProject, outer: u64, place: str
     let below = place.clone()
     for _step in 0..DEEPEST_SCENE * 2 {
         let file = project.files[scene]
-        let here = file.nodes_below(join_path(below, holder)).filter() { path => letters_of(last_name(path)) == wanted }
+        let here = file.nodes_below(join_path(below, holder)).filter { path => letters_of(last_name(path)) == wanted }
         // Godot gives a second node at the same place another name.
         for path in found { if !here.contains(path) { here.push(path.clone()) } }
         found = here
@@ -567,7 +567,7 @@ priv fn SceneProject.named_between(project: SceneProject, outer: u64, place: str
             instance = (file.node_at(above) ?? SceneNode { path: "", line: 0 }).instance
         }
         scene = project.scene_named(instance) ?? break
-        if above != "" { below = if above.len() == below.len() { "" } else { below[above.len() + 1..below.len()].clone() } }
+        if above != "" { below = if above.len() == below.len() { "" } else { below[above.len() + 1..].clone() } }
     }
     found
 }
@@ -595,7 +595,7 @@ priv fn SceneProject.fault_of_found(project: SceneProject, scene: u64, start: st
 priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: SceneNode, field: SceneFieldUse, classes: GameClasses, uses: SceneUses) -> Option<Problem> {
     let wanted = letters_of(field.name)
     let below = project.files[scene].nodes_below(holder.path)
-    let same = below.filter() { path => letters_of(last_name(path)) == wanted }
+    let same = below.filter { path => letters_of(last_name(path)) == wanted }
     let place = "${project.files[scene].path}:${holder.line}"
     if project.fault_of_found(scene, holder.path, place, same, field, classes) is .Some(problem) { return .Some(problem) }
     let is_there = !same.is_empty()
@@ -722,7 +722,7 @@ priv fn SceneProject.read_uses(project: SceneProject) -> SceneUses {
             while above != "" {
                 above = parent_path(above)
                 let below = added.remove(above) ?? { places.push(above.clone()); [] }
-                below.push(if above == "" { node.path.clone() } else { node.path[above.len() + 1..node.path.len()].clone() })
+                below.push(if above == "" { node.path.clone() } else { node.path[above.len() + 1..].clone() })
                 added.insert(above.clone(), below)
             }
         }
@@ -748,7 +748,7 @@ priv fn scenes_at(instances: Vec<Map<str, str>>, numbers: Map<str, u64>, outer: 
         scene = numbers.lookup(instances[scene].lookup(holder) ?? return found) ?? return found
         if holder != "" {
             depth += 1
-            below = if holder.len() == below.len() { "" } else { below[holder.len() + 1..below.len()].clone() }
+            below = if holder.len() == below.len() { "" } else { below[holder.len() + 1..].clone() }
         }
         if below == "" { found.push((scene, depth)) }
     }

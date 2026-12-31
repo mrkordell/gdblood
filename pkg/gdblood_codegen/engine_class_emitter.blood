@@ -315,7 +315,10 @@ priv fn emit_numbered_call(
             for cell in own { cells.push(cell.clone()) }
         }
         let size: u64 = if cells.len() <= 4 { 4 } else { 8 }
-        while cells.len() < size { cells.push("0") }
+        if cells.len() < size {
+            cells.reserve(size - cells.len())
+            while cells.len() < size { cells.push("0") }
+        }
         call = "GodotCalls.call${size}_${result}(${method}, obj.id, ${layout}, ${std.text.join(cells, ", ")})"
     }
     match m.return_type {
@@ -534,7 +537,7 @@ priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist
 
 /// The classes some bound method takes as a parameter that accepts subclasses.
 pub fn parameter_classes(api: ExtensionApi, allowlist: AllowlistConfig) -> Set<str> {
-    let out = Set.new<str>()
+    let out: Set<str> = Set.new()
     // `signal_handler.blood` takes any object, whichever classes are generated.
     out.insert("Object")
     for class_name in allowlist.engine_classes {

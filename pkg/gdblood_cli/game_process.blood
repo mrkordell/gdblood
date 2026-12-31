@@ -60,7 +60,7 @@ priv fn library_path(built: BuiltGame) -> str { std.path.join(built.root, built.
 
 /// Has the library print whether it is a debug or a release build. The one that Godot finds can be another than was built.
 priv fn ask_for_kind(mut command: std.sys.Command) {
-    let environment = (command.env ?? []).filter() { variable => !variable.starts_with("GDBLOOD_SAY_BUILD=") }
+    let environment = (command.env ?? []).filter { variable => !variable.starts_with("GDBLOOD_SAY_BUILD=") }
     environment.push("GDBLOOD_SAY_BUILD=1")
     command.env = .Some(environment)
 }
@@ -94,7 +94,7 @@ priv fn wait_for_answer(answers: str, path: str) -> Option<LiveAnswer> needs { s
         let words = answer.split(" ")
         if words.len() >= 2 && words[0] == "${info.inode}" {
             let rest = std.num.min(words[0].len() + words[1].len() + 2, answer.len())
-            return .Some(LiveAnswer { word: words[1].clone(), rest: answer[rest..answer.len()].clone() })
+            return .Some(LiveAnswer { word: words[1].clone(), rest: answer[rest..].clone() })
         }
         std.time.sleep(std.time.Duration { ns: LIVE_POLL_MS * 1000000 })
     }

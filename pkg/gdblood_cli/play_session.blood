@@ -53,7 +53,7 @@ pub fn remove_own_session_folder(folder: str) -> bool needs { std.sys.Fs, std.sy
     let text = (try read_file(list)).ok() ?? return false
     for line in text.lines() {
         if !line.starts_with("file ") { continue }
-        let name = line["file ".len()..line.len()].clone()
+        let name = line["file ".len()..].clone()
         if name == "" || name == "." || name == ".." || name.contains("/") || name.contains("\\") { continue }
         let target = std.path.join(folder, name)
         if exists(target) { let _ = try std.sys.Fs.remove(target) }
@@ -105,7 +105,7 @@ pub fn create_session_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.R
 }
 
 /// Reads the loopback TCP endpoint and token written by `play_server.gd`.
-pub fn read_play_endpoint(folder: str) -> PlayEndpoint needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+pub fn read_play_endpoint(folder: str) -> PlayEndpoint needs { std.sys.Fs } fails { Stopped } {
     let path = std.path.join(folder, "play")
     let text = read_file(path)?
     std.json.decode<PlayEndpoint>(text.trim()) catch {

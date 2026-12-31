@@ -61,7 +61,7 @@ priv fn SourceFile.explain_cut(file: SourceFile, dot: u64, type_text: str, value
     let (kind, bits): (str, u64) = if file.token_is(dot + 1, "to_u32") { ("u32", 32) } else if file.token_is(dot + 1, "to_u16") { ("u16", 16) } else if file.token_is(dot + 1, "to_u8") { ("u8", 8) } else { return .None }
     if file.token_is(dot - 1, "]") || file.kind_at(dot - 1) is .Some(.Number) || file.is_masked(dot - 1) { return .None }
     // Nothing is cut off a `u8`, and of a type that is not known nobody can say it.
-    if !is_signed(type_text) && !["f32", "f64"].any({ known => known == type_text }) && !(type_text.starts_with("u") && (number_in(type_text[1..type_text.len()]) ?? 0) > bits) { return .None }
+    if !is_signed(type_text) && !["f32", "f64"].any({ known => known == type_text }) && !(type_text.starts_with("u") && (number_in(type_text[1..]) ?? 0) > bits) { return .None }
     .Some("`to_$kind()` silently cuts off what does not fit, and then two different things have the same key. `gdblood_state.must_fit_$kind($value)` stops instead, and `fit_$kind($value)?` fails. If the cut is wanted, as in a hash, write `@overflow(wrap)` above the function.")
 }
 
@@ -99,7 +99,7 @@ priv fn SourceFile.explain_sign(file: SourceFile, dot: u64, first: u64, type_tex
     while file.token_is(after, ")") { after += 1 }
     if !(before > 0 && file.joins(before - 1)) && !file.joins(after) { return .None }
     let own: Option<u64> = if is_moved { file.shift_at(shift) } else { .Some(0) }
-    let bits: str = type_text[1..type_text.len()].clone()
+    let bits: str = type_text[1..].clone()
     // All that the sign sets is beyond the 64 bits. An `i64` has more in it than its place.
     if own is .Some(places) && places > 0 && type_text != "i64" && places + (number_in(bits) ?? 0) >= 64 { return .None }
     let is_below = false

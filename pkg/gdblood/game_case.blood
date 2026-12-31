@@ -146,7 +146,7 @@ pub fn with_empty_list(text: str, path: str) -> str {
         let added = "\"${steps[steps.len() - 1]}\":[]"
         for k in i..steps.len() - 1 { added = "\"${steps[steps.len() - 2 - (k - i)]}\":{$added}" }
         let is_empty = text.byte(value_start(text, opening + 1)) == '}'
-        return "${text[0..opening + 1]}$added${if is_empty { "" } else { "," }}${text[opening + 1..text.len()]}"
+        return "${text[0..opening + 1]}$added${if is_empty { "" } else { "," }}${text[opening + 1..]}"
     }
     text.clone()
 }
@@ -237,6 +237,7 @@ pub fn checksum(bytes: [u8]) -> str {
 }
 
 /// A number that a long list can have.
+@sealed
 pub trait CaseNumber {
     /// Its type in the file.
     fn type_name() -> str
@@ -349,7 +350,7 @@ pub fn GameCase.with_changes<T: std.Json>(mut call: GameCase, name: str, move va
         let .Some((path, start, end)) = place else { continue }
         let is_text = text.byte(start) == '"' || (try std.json.Value.parse(new)).is_err()
         let written = if is_text && !new.starts_with("\"") { std.json.encode<str>(new) } else { new.clone() }
-        let changed = "${text[0..start]}$written${text[end..text.len()]}"
+        let changed = "${text[0..start]}$written${text[end..]}"
         value = std.json.decode<T>(changed) catch { std.json.Bad { expected, .. } => fail CaseStopped { why: "--set $wanted=$new does not fit: `$path` is ${text[start..end]} and takes $expected" } }
         text = changed
         // What comes after it has moved.
@@ -404,7 +405,7 @@ pub fn GameCase.goes_on(mut call: GameCase) -> bool needs { std.sys.Env } {
     true
 }
 
-const MOST_REPEATING_NS: u64 = 1000000000
+priv const MOST_REPEATING_NS: u64 = 1000000000
 
 /// An input for the calls. It is in a list so that `place` can hide which one it is.
 pub fn hold_input<T>(move value: T) -> Vec<T> {
@@ -519,7 +520,7 @@ pub fn CaseWriter.list<N: gdblood.CaseNumber>(mut out: CaseWriter, name: str, pa
     let at = out.bytes.len()
     out.bytes.reserve(numbers.len * number_size(N.type_name()) + 8)
     for x in numbers { N.push(x, mut out.bytes) }
-    let list = CaseList { at, r#type: N.type_name(), length: numbers.len, sha256: checksum(out.bytes.view_of()[at..out.bytes.len()]) }
+    let list = CaseList { at, r#type: N.type_name(), length: numbers.len, sha256: checksum(out.bytes.view_of()[at..]) }
     out.lists.push("${std.json.encode<str>(path)}:${std.json.encode<CaseList>(list)}")
     while out.bytes.len() % 8 != 0 { out.bytes.push(0) }
 }

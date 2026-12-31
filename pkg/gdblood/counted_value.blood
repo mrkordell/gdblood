@@ -14,12 +14,12 @@ pub struct CountedValue<T> {
 }
 
 @inline(always)
-pub fn look_at<T: std.Portable + std.Shareable, R>(shared: Shared<CountedValue<T>>, body: |T| -> R) -> R {
+pub fn look_at<T: std.Portable + std.Shareable, R>(shared: Shared<CountedValue<T>>, body: (T) -> R) -> R {
     Shared.with(shared) { counted => body(counted.value) }
 }
 
 /// Where in memory the value is. `place_of` is the C layer's.
-priv fn value_place<T: std.Portable + std.Shareable>(shared: Shared<CountedValue<T>>, place_of: |[u64]| -> u64) -> u64 {
+priv fn value_place<T: std.Portable + std.Shareable>(shared: Shared<CountedValue<T>>, place_of: ([u64]) -> u64) -> u64 {
     let place: u64 = 0
     Shared.with(shared) { counted => place = place_of(counted.mark[0..1]) }
     place
@@ -32,8 +32,8 @@ priv fn value_place<T: std.Portable + std.Shareable>(shared: Shared<CountedValue
 priv fn mend_count<T: std.Portable + std.Shareable>(
     shared: Shared<CountedValue<T>>,
     wanted: u64,
-    place_of: |[u64]| -> u64,
-    counter: |u64, u64, u64| -> u64,
+    place_of: ([u64]) -> u64,
+    counter: (u64, u64, u64) -> u64,
 ) -> bool {
     let count = Shared.strong_count(shared)
     if count <= wanted { return true }

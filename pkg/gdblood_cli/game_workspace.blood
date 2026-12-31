@@ -498,7 +498,7 @@ priv fn GameWorkspace.add_game(mut workspace: GameWorkspace, folder: str, file_n
         project = (try std.path.parent(project)).ok() ?? ""
         if project == "." { project = "" }
     }
-    let resource = if project == "" { path.clone() } else { path[project.len() + 1..path.len()].clone() }
+    let resource = if project == "" { path.clone() } else { path[project.len() + 1..].clone() }
     let libraries = read_libraries(read_file(std.path.join(workspace.root, path))?) catch {
         Stopped { reason } => fail Stopped { reason: "$path:$reason" }
     }
@@ -641,7 +641,7 @@ pub fn GameWorkspace.source_paths(workspace: GameWorkspace) -> Vec<(str, str)> n
         if !package.is_extension_code() && !used.contains(package.name) { continue }
         for path in workspace.blood_files_of(package, GENERATED_FOLDER)? { paths.push((path.clone(), package.name.clone())) }
     }
-    paths.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    paths.sort_by { a, b => std.text.cmp(a.0, b.0) }
     paths
 }
 

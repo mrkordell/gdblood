@@ -36,7 +36,7 @@ pub fn describe_copies(class_name: str, copies: u64, milliseconds: u64, fields: 
     for field in fields { total += field.ns }
     // At most four fields take a quarter each.
     let large = [field.clone() for field in fields if field.ns > 0 && field.ns * 4 >= total]
-    large.sort_by() { a, b => b.ns.cmp(a.ns) }
+    large.sort_by { a, b => b.ns.cmp(a.ns) }
     let said = "copied the state of `$class_name` $copies times within a second, which took $milliseconds ms."
     if !large.is_empty() {
         said.push(" Of that, ${std.text.join(["`${written(field.name)}: ${field.type_text}` took ${field.ns * 100 / total} %" for field in large], " and ")}.")
@@ -48,7 +48,7 @@ pub fn describe_copies(class_name: str, copies: u64, milliseconds: u64, fields: 
         said.push(" If `${written(field.name)}` is mostly read, declare it as `${written(field.name)}: gdblood.Frozen<${field.type_text}> = gdblood.Frozen.none()`, which is not copied. Put a `gdblood.Frozen.new(..)` there before the first `read`, and a new one to change it.")
         break
     }
-    said.push(" Or write `me.edit_in_place() { mut s => .. }`, which copies nothing, but an error in it puts all values of the object back to their defaults. This is said once for each class.")
+    said.push(" Or write `me.edit_in_place { mut s => .. }`, which copies nothing, but an error in it puts all values of the object back to their defaults. This is said once for each class.")
     said
 }
 

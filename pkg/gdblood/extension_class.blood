@@ -47,14 +47,14 @@ pub trait Class {
     fn property_shape(index: u64) -> TypeShape
     fn get_property(state: Self, index: u64) -> Variant
     /// False if the value does not fit. `find` answers what only the engine knows about an object.
-    fn set_property(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
+    fn set_property(mut state: Self, index: u64, move value: Variant, find: (Object, str, ObjectKind) -> u64) -> bool
     /// Whether code of the author makes the value of the property, as in their own `GodotType`.
     fn has_own_conversion(index: u64) -> bool
     fn swap_property(mut a: Self, mut b: Self, index: u64)
     /// The fields that hold a node of the scene.
     fn scene_fields(mut out: Vec<SceneField>)
     /// Like `set_property`, for one of `scene_fields`.
-    fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
+    fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: (Object, str, ObjectKind) -> u64) -> bool
     fn holds_resources() -> bool
     /// Whether the state is made of numbers, handles and the like, so that copying it neither allocates nor traps, and nothing in it
     /// has to be kept alive.
@@ -67,7 +67,7 @@ pub trait Class {
     /// Drops the value in `box` if a field can hold such a `Frozen`.
     fn drop_frozen(mut is_dropped: bool, box: u64)
     /// Gives back what errors left of it. `place_of` and `counter` are the C layer's: a trait cannot ask for a service.
-    fn mend_frozen(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64)
+    fn mend_frozen(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64)
     /// Hands the fields to the next build when the editor reloads the extension.
     /// Empty `only` saves every field; `"*"` records only field names; otherwise only the named field is saved.
     fn save(state: Self, mut out: Vec<DictionaryEntry>, only: str)
@@ -151,7 +151,7 @@ pub fn describe_property<T: GodotType>(
 pub fn assign_property<T: GodotType>(
     mut slot: T,
     move value: Variant,
-    find: |Object, str, ObjectKind| -> u64,
+    find: (Object, str, ObjectKind) -> u64,
 ) -> bool {
     let next: Option<T> = GodotType.from_godot<T>(move value, find)
     let .Some(v) = next else { return false }
@@ -220,7 +220,7 @@ pub fn Extension.answer(ext: Extension) -> i64 { ext.answer }
 @inline(always)
 pub fn Extension.class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<H>| -> (),
+    members: (mut Members<H>) -> (),
 ) needs { Godot } {
     ext.is_tool = false
     ext.is_script = false
@@ -232,7 +232,7 @@ pub fn Extension.class<H: ClassHandle, T: Class + std.Storable + std.Portable + 
 @inline(always)
 pub fn Extension.tool_class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<H>| -> (),
+    members: (mut Members<H>) -> (),
 ) needs { Godot } {
     ext.is_tool = true
     ext.is_script = false
@@ -243,7 +243,7 @@ pub fn Extension.tool_class<H: ClassHandle, T: Class + std.Storable + std.Portab
 @inline(always)
 pub fn Extension.script_class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<H>| -> (),
+    members: (mut Members<H>) -> (),
 ) needs { Godot } {
     ext.is_tool = false
     ext.is_script = true
@@ -253,7 +253,7 @@ pub fn Extension.script_class<H: ClassHandle, T: Class + std.Storable + std.Port
 @inline(always)
 priv fn Extension.take_turn<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut ext: Extension,
-    members: |mut Members<H>| -> (),
+    members: (mut Members<H>) -> (),
 ) needs { Godot } {
     ext.turn += 1
     if ext.turn == ext.class_id || ext.class_id == 0 {
@@ -664,7 +664,7 @@ priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
     // The author knows an accessor as `Meter.set_fill`.
     if m.pass is .Describe && m.turn == m.member {
         let start: u64 = if name.starts_with(ACCESSOR_START) { ACCESSOR_START.len() } else { 0 }
-        explain(name[start..name.len()].clone())
+        explain(name[start..].clone())
     }
 }
 
@@ -724,7 +724,7 @@ priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(n
 pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: GodotType + std.Storable>(
     mut m: Members<T>,
     handler: Handler<T, S>,
-    body: |T, S| -> R,
+    body: (T, S) -> R,
 ) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(0) else { return }
@@ -743,7 +743,7 @@ pub fn Members.signal_handler_with<
     S: Signal,
     X: GodotType,
     R: GodotType + std.Storable,
->(mut m: Members<T>, handler: Handler<T, S, X>, body: |T, S, X| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, X>, body: (T, S, X) -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(1) else { return }
         let .Some(value) = read_argument<X>(signal_argument_count<S>()) else { return }
@@ -764,7 +764,7 @@ pub fn Members.signal_handler_with2<
     X: GodotType,
     Y: GodotType,
     R: GodotType + std.Storable,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |T, S, X, Y| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: (T, S, X, Y) -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(2) else { return }
         let count = signal_argument_count<S>()
@@ -789,7 +789,7 @@ pub fn Members.signal_handler_with3<
     Y: GodotType,
     Z: GodotType,
     R: GodotType + std.Storable,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |T, S, X, Y, Z| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: (T, S, X, Y, Z) -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(3) else { return }
         let count = signal_argument_count<S>()
@@ -817,7 +817,7 @@ pub fn Members.signal_handler_with4<
     Z: GodotType,
     W: GodotType,
     R: GodotType + std.Storable,
->(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |T, S, X, Y, Z, W| -> R) needs { Godot } {
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: (T, S, X, Y, Z, W) -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(4) else { return }
         let count = signal_argument_count<S>()
@@ -894,7 +894,7 @@ pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) n
 @inline(always)
 pub fn Members.notification<T: ClassHandle>(
     mut m: Members<T>,
-    body: |T, i64| -> (),
+    body: (T, i64) -> (),
 ) needs { Godot } {
     if take_turn(mut m) { body(running_object(m), gdblood_sys.GdExtensionDispatch.frame_arg_i64(0)) }
     if !(m.pass is .Call) { m.listen_notifications() }
@@ -1015,8 +1015,8 @@ pub trait Signal {
     fn signal_hash() -> u64 { 0 }
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
-    fn from_values(mut values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
-    fn misfit(index: u64, move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str { "" }
+    fn from_values(mut values: Vec<Variant>, find: (Object, str, ObjectKind) -> u64) -> Self fails { WrongValue }
+    fn misfit(index: u64, move value: Variant, _find: (Object, str, ObjectKind) -> u64) -> str { "" }
     /// Whether this signal fits the single-call zero-allocation 0..4 arg fast path.
     fn is_fast() -> bool { false }
     fn fast_pack(signal: Self) -> FastSignalPack { FastSignalPack {} }
@@ -1024,12 +1024,12 @@ pub trait Signal {
     fn has_derived_feed() -> bool { false }
     fn arg_count() -> u64 { 0 }
     fn has_array_args() -> bool { true }
-    fn feed_args(signal: Self, on_str: |str| -> (), on_part: |Variant, i64, u64| -> ()) {}
+    fn feed_args(signal: Self, on_str: (str) -> (), on_part: (Variant, i64, u64) -> ()) {}
 }
 
 /// Called by derived code.
 @cold
-pub fn signal_misfit<T: GodotType>(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+pub fn signal_misfit<T: GodotType>(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> str {
     GodotType.misfit<T>(move value, find)
 }
 
@@ -1047,7 +1047,7 @@ pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) 
 pub fn read_value<T: GodotType>(
     mut values: Vec<Variant>,
     index: u64,
-    find: |Object, str, ObjectKind| -> u64,
+    find: (Object, str, ObjectKind) -> u64,
 ) -> T fails { WrongValue } {
     if index >= values.len() { fail WrongValue { index } }
     GodotType.from_godot<T>(std.mem.replace(mut values[index], .Nil), find) ?? fail WrongValue { index }
@@ -1086,13 +1086,13 @@ pub fn make_fast_signal_pack(count_and_tags: u32, a0: u64, a1: u64, a2: u64, a3:
 
 /// Called by derived code for `str` fields in `feed_args` (borrows without cloning).
 @inline(always)
-pub fn feed_signal_str(value: str, on_str: |str| -> ()) { on_str(value) }
+pub fn feed_signal_str(value: str, on_str: (str) -> ()) { on_str(value) }
 
 /// Called by derived code for non-`str` fields in `feed_args`.
 pub fn feed_signal_field<T: GodotType>(
     move value: T,
     arg_index: u64,
-    on_part: |Variant, i64, u64| -> (),
+    on_part: (Variant, i64, u64) -> (),
 ) {
     if GodotType.variant_type<T>() is .Some(.Array) {
         if GodotType.gives_parts<T>() {

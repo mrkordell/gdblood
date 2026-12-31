@@ -5,6 +5,14 @@
 /// takes gdblood's if that is one of them.
 namespace gdblood_state
 
+/// Which map container a field holds.
+@derive(Copy, Eq)
+priv enum MapKind {
+    Hash
+    Ordered
+    BTree
+}
+
 /// How a value of some type crosses to the next build.
 priv enum SavedForm {
     /// A type the saved values have too, or an engine object.
@@ -15,7 +23,7 @@ priv enum SavedForm {
     List(std.meta.Ty)
     Array(std.meta.Ty, u32)
     Tuple(Vec<std.meta.Ty>)
-    Map(std.meta.Ty, std.meta.Ty)
+    Map(MapKind, std.meta.Ty, std.meta.Ty)
     Set(std.meta.Ty)
     /// Saved as a list with the value, or with nothing.
     Frozen(std.meta.Ty)
@@ -99,7 +107,9 @@ priv fn saved_named_form(
         }
         "gdblood.Keep" => { return .Keep(args[0]) }
         "std.Vec" => { return if is_godot_list(s, b, args[0]) && !(within.names_maps && type_node(b, args[0]) is .Named { .. }) { .Known } else { .List(args[0]) } }
-        "std.Map" => { return .Map(args[0], args[1]) }
+        "std.Map" => { return .Map(.Hash, args[0], args[1]) }
+        "std.OrderedMap" => { return if has_declared_use(s, "gdblood_state.ordered_keys") { .Map(.Ordered, args[0], args[1]) } else { .Unknown } }
+        "std.BTreeMap" => { return if has_declared_use(s, "gdblood_state.btree_keys") { .Map(.BTree, args[0], args[1]) } else { .Unknown } }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
     }
@@ -152,7 +162,7 @@ pub fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, wi
         .Known | .Number | .Object(_) | .Callback(_, _) | .Keep(_) | .Part | .PlainPart => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
-        .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
+        .Map(_, key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
         .Tuple(items) => {
             for item in items {
                 if !can_save(s, mut b, item, within) { return false }
@@ -177,6 +187,10 @@ pub fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, wi
         }
         .Unknown => false
     }
+}
+
+priv fn has_declared_use(s: std.meta.Schema, name: str) -> bool {
+    (try std.meta.declared_use(s, name)).is_ok()
 }
 
 pub fn use_fn(s: std.meta.Schema, name: str) -> std.meta.Def fails { std.meta.Refused } {
@@ -367,9 +381,14 @@ pub fn save_expr(
             let body = std.meta.let_expr(mut b, saved_name, made, saved, rest)
             std.meta.let_expr(mut b, values_name, list_type, taken, body)
         }
-        .Map(key, element) => {
-            let keys_view = std.meta.declared_use(s, "std.Map.keys_view")?
-            let values_view = std.meta.declared_use(s, "std.Map.values_view")?
+        .Map(kind, key, element) => {
+            let (keys_fn, values_fn) = match kind {
+                .Hash => ("std.Map.keys_view", "std.Map.values_view")
+                .Ordered => ("gdblood_state.ordered_keys", "gdblood_state.ordered_values")
+                .BTree => ("gdblood_state.btree_keys", "gdblood_state.btree_values")
+            }
+            let keys_view = std.meta.declared_use(s, keys_fn)?
+            let values_view = std.meta.declared_use(s, values_fn)?
             let keys = std.meta.push_expr(mut b, .Call { callee: keys_view, type_args: [key, element], has_member: false, member: "", args: [read] })
             let values = std.meta.push_expr(mut b, .Call { callee: values_view, type_args: [key, element], has_member: false, member: "", args: [read] })
             let parts: Vec<std.meta.Expr> = [save_items(s, mut b, keys, key, within)?, save_items(s, mut b, values, element, within)?]
@@ -526,6 +545,8 @@ priv fn load_required_field(
         "std.Vec" => list_of(mut b, [])
         "std.Option" => std.meta.enum_unit(mut b, def, "None")
         "std.Map" => call_fn(s, mut b, "empty_map", args, [])?
+        "std.OrderedMap" => call_fn(s, mut b, "empty_ordered_map", args, [])?
+        "std.BTreeMap" => call_fn(s, mut b, "empty_btree_map", args, [])?
         "std.Set" => call_fn(s, mut b, "empty_set", args, [])?
         _ => { return loaded }
     }
@@ -578,14 +599,19 @@ pub fn load_expr(
             let whole = std.meta.push_expr(mut b, .Tuple { items })
             bind_parts(s, mut b, value, parts, types.len(), whole)?
         }
-        .Map(key, element) => {
+        .Map(kind, key, element) => {
             let parts = "parts$depth"
             let inner = within.deeper()
             let first = part_of(mut b, parts, 0)
             let second = part_of(mut b, parts, 1)
             let keys = load_items(s, mut b, outer, first, key, inner)?
             let values = load_items(s, mut b, outer, second, element, inner)?
-            let whole = try_fn(s, mut b, "load_map", [key, element], [move_arg(keys), move_arg(values)])?
+            let loader = match kind {
+                .Hash => "load_map"
+                .Ordered => "load_ordered_map"
+                .BTree => "load_btree_map"
+            }
+            let whole = try_fn(s, mut b, loader, [key, element], [move_arg(keys), move_arg(values)])?
             bind_parts(s, mut b, value, parts, 2, whole)?
         }
         .Part => {

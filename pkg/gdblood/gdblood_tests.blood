@@ -423,7 +423,7 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert new.dice == old.dice && new.dice.randi() == old.dice.randi()
     // Neither has a number that the other type could be.
     assert new.depth == 4 && new.seed == 2
-    assert all.notes.any() { note => note.contains("`Gate.depth` does not fit") } && all.notes.any() { note => note.contains("`Gate.seed` does not fit") }
+    assert all.notes.any { note => note.contains("`Gate.depth` does not fit") } && all.notes.any { note => note.contains("`Gate.seed` does not fit") }
     assert all.notes.len() == 5
     assert all.notes[0].contains("no field `tag`")
 }
@@ -653,7 +653,7 @@ test "a struct by name refuses what was written for other fields, and says where
 }
 
 /// Beside each other in an `Array`.
-@derive(gdblood.GodotType)
+@derive(Copy, gdblood.GodotType)
 priv struct Limits { low: f64, high: f64 }
 
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name)
@@ -701,10 +701,10 @@ test "the error names the item that does not fit, and what it is" {
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Mixed { load: Vec<i32>, pace: f64, rate: Option<f64>, limit: i64 = 8, plan: Relaxed = Relaxed {} }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Relaxed { speed: f64 = 1.5, retries: i64 = 3 }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Bare {}
 
 /// The next of a row of numbers that looks random and is the same in every run.
@@ -802,7 +802,7 @@ test "records come from a Dictionary by cell, and an error names the cell" {
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct TreeRecord { name: str, children: Vec<TreeRecord> = [], by_name: Map<str, TreeRecord> = Map.new(), other: Vec<CellRecord> = [] }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct Crate<T> { it: T }
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct TwoCrates { number: Crate<i64>, record: Crate<CellRecord> }
@@ -957,7 +957,7 @@ priv struct FrozenOther { pub count: i64 }
 priv struct EditTarget { pub sum: i64 = 0, pub tags: Vec<str> = [] }
 
 @inline(always)
-priv fn inline_edit_target<R>(mut target: EditTarget, body: |mut EditTarget| -> R) -> R {
+priv fn inline_edit_target<R>(mut target: EditTarget, body: (mut EditTarget) -> R) -> R {
     body(mut target)
 }
 
@@ -992,7 +992,7 @@ test "Frozen GodotType round-trips live handles and rejects forged or mistyped h
     let snap = freeze_again<FrozenSnap>([FrozenSnap { value: 77, label: "ok" }])
     let encoded = GodotType.to_variant<Frozen<FrozenSnap>>(snap)
     let .Some(decoded) = GodotType.from_variant<Frozen<FrozenSnap>>(encoded.clone()) else { assert false; return }
-    assert decoded == snap && decoded.read() { s => s.value } == 77
+    assert decoded == snap && decoded.read { s => s.value } == 77
 
     // Wrong type and forged integers are cleanly refused.
     assert GodotType.from_variant<Frozen<FrozenOther>>(encoded.clone()) is .None
@@ -1083,7 +1083,7 @@ priv enum HandStep {
     Batch { hands: Vec<Hand>, note: Option<str> }
 }
 
-@derive(GodotType, Eq)
+@derive(Copy, GodotType, Eq)
 priv enum MaybeTwo<T> {
     Empty
     One(T)
@@ -1131,7 +1131,7 @@ test "a payload enum crosses as an Array starting with the variant name" {
     assert misfit_of<HandStep>(encoded_step) == ""
 
     let generic_one: MaybeTwo<i64> = .Named { first: 10, second: 20 }
-    let encoded_gen = GodotType.to_variant<MaybeTwo<i64>>(generic_one.clone())
+    let encoded_gen = GodotType.to_variant<MaybeTwo<i64>>(generic_one)
     assert same_variant(encoded_gen, .Array([.String("Named"), .Int(10), .Int(20)]))
     assert GodotType.from_variant<MaybeTwo<i64>>(move encoded_gen) == .Some(generic_one)
     let generic_empty: MaybeTwo<str> = .Empty
@@ -1211,10 +1211,10 @@ test "a derived signal carries payload enums and reports malformed ones" {
     assert Signal.misfit<HandChosen>(0, .Array([.String("Bogus")]), cannot_check) == "[0]: `Hand` has no variant `Bogus` (expected one of Nothing, Paint, Pair, Move)"
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastZeroSig {}
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastFourSig {
     pub flag: bool
     pub count: i32
@@ -1222,7 +1222,7 @@ priv struct FastFourSig {
     pub cell: Vector2i
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastObjSig {
     pub node: Node2D
     pub wall: FakeWall
@@ -1230,7 +1230,7 @@ priv struct FastObjSig {
     pub big: u64
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FiveArgSig {
     pub a: i64
     pub b: i64

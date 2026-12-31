@@ -50,7 +50,7 @@ pub fn note_difference<T: Class + ComparedState + std.Storable + std.Portable + 
     key: std.hot.BoxKey<StateBlock<T>>,
     index: u64,
     move old: V,
-    put: |mut T, move V| -> (),
+    put: (mut T, move V) -> (),
 ) needs { Godot } {
     let before = Class.create<T>(Object.none())
     put(mut before, move old)
@@ -69,7 +69,7 @@ pub fn note_difference<T: Class + ComparedState + std.Storable + std.Portable + 
 }
 
 /// Runs `call`, which gets or sets a property, and notes a change if that made a difference.
-priv fn note_property<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, member: i64, call: || -> ()) needs { Godot } {
+priv fn note_property<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, member: i64, call: () -> ()) needs { Godot } {
     let number = (- member - 1).to_u64()
     if number % 2 == 1 { call(); return }
     let index = number / 2
@@ -112,7 +112,7 @@ pub fn show_changes() needs { Godot } {
 @inline(always)
 pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut m: Members<H>,
-    body: |H, T| -> (),
+    body: (H, T) -> (),
 ) needs { Godot } {
     if take_turn(mut m) { run_changed<H, T>(running_object(m), body) }
     if !(m.pass is .Call) { listen_changes<H>(m) }
@@ -120,7 +120,7 @@ pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + 
 
 priv fn run_changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     me: H,
-    body: |H, T| -> (),
+    body: (H, T) -> (),
 ) needs { Godot } {
     let place = ClassHandle.place_of<H>(me)
     if keeps_plain<T>() {
@@ -140,7 +140,7 @@ priv fn run_changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std
 @inline(always)
 pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     mut m: Members<H>,
-    body: |H, T, Option<view T>| -> (),
+    body: (H, T, Option<view T>) -> (),
 ) needs { Godot } {
     if take_turn(mut m) { run_changed_from<H, T>(running_object(m), body) }
     if !(m.pass is .Call) { listen_changes<H>(m) }
@@ -148,7 +148,7 @@ pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portab
 
 priv fn run_changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
     me: H,
-    body: |H, T, Option<view T>| -> (),
+    body: (H, T, Option<view T>) -> (),
 ) needs { Godot } {
     let place = ClassHandle.place_of<H>(me)
     if keeps_plain<T>() {

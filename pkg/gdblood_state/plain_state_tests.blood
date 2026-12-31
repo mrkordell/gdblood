@@ -89,3 +89,31 @@ test "a number that the field's new type does not have is not kept as another on
     assert (try load_number<u64>(save_value(-1i64))).ok() is .None
     assert (try load_number<u64>(save_value(7i64))).ok() == .Some(7)
 }
+
+priv struct RankedBoard {
+    priv sorted: std.BTreeMap<str, Vec<i64>> = std.BTreeMap.new()
+    priv ordered: std.OrderedMap<str, i64> = std.OrderedMap.new()
+}
+
+@derive(StateCode)
+priv struct RankedBoard.GdbloodStateCode { whole: RankedBoard }
+
+test "BTreeMap and OrderedMap round-trip through StateCode preserving order" {
+    let board = RankedBoard {}
+    board.sorted.insert("charlie", [3, 30])
+    board.sorted.insert("alpha", [1, 10])
+    board.sorted.insert("bravo", [2, 20])
+    board.ordered.insert("second", 2)
+    board.ordered.insert("first", 1)
+    board.ordered.insert("third", 3)
+    let _ = board.ordered.remove("first")
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let saved = RankedBoard.GdbloodStateCode.save(board, 1)
+    let .Some(back) = RankedBoard.GdbloodStateCode.load(saved, mut outer, mut limits) else { assert false; return }
+    assert outer.notes.is_empty()
+    assert back.sorted.keys_cloned() == ["alpha", "bravo", "charlie"]
+    assert back.sorted.get_cloned("bravo") == .Some([2, 20])
+    assert back.ordered.keys() == ["second", "third"]
+    assert back.ordered.values() == [2, 3]
+}

@@ -124,7 +124,7 @@ pub fn AuthorCode.find_named(code: AuthorCode, name: str) -> Option<AuthorPlace>
 /// sees them, so the name of a symbol can be of the function around it. The line is right.
 pub fn AuthorCode.find(code: AuthorCode, step: CodeStep) -> Option<AuthorPlace> {
     if step.line == 0 || !step.file.starts_with(code.root) { return .None }
-    let file: str = step.file[code.root.len()..step.file.len()].clone()
+    let file: str = step.file[code.root.len()..].clone()
     let known = code.starts.get_view(file) ?? return .None
     let best: Option<u64> = .None
     for i in 0..known.len() { if known[i].0 <= step.line { best = .Some(i) } }
@@ -136,7 +136,7 @@ pub fn AuthorCode.find(code: AuthorCode, step: CodeStep) -> Option<AuthorPlace> 
 priv fn plain_symbol(symbol: str) -> str {
     let name = if symbol.starts_with("blood$$") { symbol.split("$$")[1].clone() } else { symbol.clone() }
     if (try name.rfind("_")) is .Ok(last) {
-        let tail = std.bytes.of_str(name[last + 1..name.len()])
+        let tail = std.bytes.of_str(name[last + 1..])
         if tail.len() >= 4 && tail.all({ c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') }) && tail.any({ c => c >= '0' && c <= '9' }) { return name[0..last].clone() }
     }
     name
@@ -194,16 +194,16 @@ pub fn RuleTimes.add(mut times: RuleTimes, notes: Vec<StackNote>, steps: Map<u64
                 let .Some(found) = code.find(step) else {
                     let name = plain_symbol(step.symbol)
                     if own is .None { library = if name.starts_with("std.") { name.clone() } else { "" } }
-                    if code.named.get_cloned(name) is .Some(around) { add_place(mut inside, around) }
+                    if code.named.get_view(name) is .Some(around) { add_place(mut inside, around) }
                     continue
                 }
                 add_place(mut inside, found)
                 // The line is of a small function that Blood put into this one.
-                if code.named.get_cloned(plain_symbol(step.symbol)) is .Some(around) { add_place(mut inside, around) }
+                if code.named.get_view(plain_symbol(step.symbol)) is .Some(around) { add_place(mut inside, around) }
                 if own is .None { own = .Some(found) }
             }
         }
-        let was = stretches.remove(note.thread) ?? Map.new<str, u64>()
+        let was: Map<str, u64> = stretches.remove(note.thread) ?? Map.new()
         let now: Map<str, u64> = Map.new()
         let .Some(at) = own else {
             times.other_ns += note.ns

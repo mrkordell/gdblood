@@ -28,7 +28,7 @@ priv struct GeneratedFile {
 /// in every game that keeps a copy.
 priv fn tidy(text: str) -> str {
     let out: Vec<str> = text.lines().map { line => line.trim_end().clone() }
-    while !out.is_empty() && out[out.len() - 1] == "" { let _: Option<str> = try out.remove(out.len() - 1) }
+    while !out.is_empty() && out[out.len() - 1] == "" { let _ = out.pop() catch { NotFound => break } }
     "${std.text.join(out, "\n")}\n"
 }
 
@@ -37,7 +37,7 @@ priv fn stale_files(out_dir: str, files: Vec<GeneratedFile>) -> Vec<str> needs {
     let stale: Vec<str> = []
     let classes_dir = std.path.join(out_dir, "classes")
     if !std.sys.Fs.exists(classes_dir)? { return [] }
-    let current = Set.new<str>()
+    let current: Set<str> = Set.new()
     for file in files { current.insert(file.name.clone()) }
     for entry in std.sys.Fs.list(classes_dir)? {
         let path = std.path.join(classes_dir, entry.name)

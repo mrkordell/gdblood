@@ -263,11 +263,11 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
     if left[0] == "run" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, is_json, is_ui_only, left.slice(1, left.len()))?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only }, left.slice(1, left.len()))?
     }
     if is_direct_play_script(left) {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, is_json, is_ui_only, left)?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only }, left)?
     }
     if left[0] == "replay" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
@@ -996,7 +996,7 @@ priv fn run_diff_shot_command(here: str, gdblood: str, is_json: bool, args: Vec<
     for line in stdout.lines() {
         let trimmed = line.trim()
         if trimmed.starts_with(marker) {
-            json_line = trimmed[marker.len()..trimmed.len()].clone()
+            json_line = trimmed[marker.len()..].clone()
             break
         }
     }
@@ -1324,18 +1324,18 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         let name = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { p.file("shot.png") }
         words = [verb.clone(), path_from(resolved(".")?, name)]
     } else if verb == "filmstrip" {
-        let rest_str = if trimmed_cmd.len() > "filmstrip".len() { trimmed_cmd["filmstrip".len()..trimmed_cmd.len()].trim() } else { "" }
+        let rest_str = if trimmed_cmd.len() > "filmstrip".len() { trimmed_cmd["filmstrip".len()..].trim() } else { "" }
         let parsed = parse_filmstrip_args(split_quoted(rest_str), resolved(".")?)?
         words = ["filmstrip"]
         frames = parsed.frames
         extra_json = ",\"out\":${std.json.encode<str>(parsed.out)},\"shots\":${parsed.shots}"
     } else if verb == "diff-shot" {
-        let rest_str = if trimmed_cmd.len() > "diff-shot".len() { trimmed_cmd["diff-shot".len()..trimmed_cmd.len()].trim() } else { "" }
+        let rest_str = if trimmed_cmd.len() > "diff-shot".len() { trimmed_cmd["diff-shot".len()..].trim() } else { "" }
         let parsed = parse_diff_shot_args(split_quoted(rest_str), resolved(".")?)?
         words = ["diff-shot"]
         extra_json = ",\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"out\":${std.json.encode<str>(parsed.out)},\"threshold\":${parsed.threshold},\"expect_same\":${parsed.expect_same}"
     } else if verb == "zoom" {
-        let rest_str = if trimmed_cmd.len() > "zoom".len() { trimmed_cmd["zoom".len()..trimmed_cmd.len()].trim() } else { "" }
+        let rest_str = if trimmed_cmd.len() > "zoom".len() { trimmed_cmd["zoom".len()..].trim() } else { "" }
         let parsed = parse_zoom_args(split_quoted(rest_str), resolved(".")?)?
         words = ["zoom"]
         extra_json = zoom_request_extra_json(parsed)
@@ -1387,10 +1387,10 @@ priv const MEASURED_FRAMES: u64 = 30
 /// Takes `--frames 10` out of a command.
 priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {
     let at = (try command.find(" --frames ")).ok() ?? return (command.clone(), 0)
-    let after = command[at + " --frames ".len()..command.len()].trim()
+    let after = command[at + " --frames ".len()..].trim()
     let number = after.split(" ")[0].clone()
     let frames = number_in(number) ?? fail Stopped { reason: "--frames needs a number" }
-    ("${command[0..at]}${after[number.len()..after.len()]}", frames)
+    ("${command[0..at]}${after[number.len()..]}", frames)
 }
 
 /// Global flags extracted from `gdblood play ...`.
