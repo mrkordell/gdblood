@@ -215,15 +215,23 @@ pub fn watch_game(wanted: WantedGame, runs_game: bool, godot_arguments: Vec<str>
     let chosen = GameWorkspace.open(root)?.choose_game(wanted.name, wanted.here)?
     let project = std.path.join(root, chosen.project_folder)
     let answers = live_answer_path(root, chosen.package)
-    let interrupts = std.sys.Signals.open([.Int, .Term, .Hup])?
-    defer { let _ = try std.sys.Signals.close(move interrupts) }
 
     let running: Option<std.sys.IoChild> = .None
     let line = LauncherLine { file: "" }
     defer { let _ = try std.sys.Fs.remove(line.file) }
-    let seen = ""
+    let seen = source_state(root)
     let game = GameState {}
     let shows_game = runs_game && !opens_editor(godot_arguments)
+    // Run the initial build/import before blocking SIGTERM/SIGINT so cancelling during a first build or
+    // `godot --import` terminates immediately (and `tied_to_us` stops the child process).
+    running = rebuild(wanted, project, runs_game, godot_arguments, mut game, mut line, move running)?
+    let interrupts = std.sys.Signals.open([.Int, .Term, .Hup]) catch {
+        std.sys.IoError { kind, path } => {
+            end_game(move running)
+            fail std.sys.IoError { kind, path }
+        }
+    }
+    defer { let _ = try std.sys.Signals.close(move interrupts) }
     loop {
         let found = source_state(root)
         if found != seen || game.overtaken > 0 {
