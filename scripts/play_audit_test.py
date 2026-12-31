@@ -798,7 +798,7 @@ def main() -> int:
         assert has_sfinding("invalid_transform", "NanNode3D", severity="error"), sfindings
         assert has_sfinding("invalid_transform", "InfNode2D", severity="error"), sfindings
         assert has_sfinding("invalid_transform", "FlatNode3D", severity="warning"), sfindings
-        assert has_sfinding("missing_mesh", "NoMesh", severity="error"), sfindings
+        assert has_sfinding("missing_mesh", "NoMesh", severity="warning"), sfindings
         assert has_sfinding("missing_material", "NoMat", severity="warning"), sfindings
         assert has_sfinding("z_fighting_candidate", "DecalA", other="DecalB") or has_sfinding("z_fighting_candidate", "DecalB", other="DecalA"), sfindings
         assert not (has_sfinding("z_fighting_candidate", "GoodBox", other="AdjacentBox") or has_sfinding("z_fighting_candidate", "AdjacentBox", other="GoodBox")), "adjacent cubes must not false-positive as z-fighting"

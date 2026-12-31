@@ -8,6 +8,8 @@ priv struct RunOptions {
     pub max_fps: Option<u64> = .None
     /// Opt-in flag to enable automatic Turn Deltas during `.play` script runs (off by default).
     pub turn_deltas: bool = false
+    /// Print and emit per-script CPU frame-time summary collected during the session.
+    pub show_perf: bool = false
 }
 
 /// What came of a session.
@@ -28,17 +30,52 @@ pub struct ScriptResult {
     @std.Json(omit_empty) pub did: Vec<str> = []
     @std.Json(omit_empty) pub problems: Vec<Problem> = []
     @std.Json(omit_empty) pub shot: str = ""
+    /// CPU frame-time summary attached when `--perf` is passed to `gdblood play run`.
+    @std.Json(omit_empty, raw: true) pub perf: str = ""
 }
 
 priv fn ScriptResult.show(result: ScriptResult) -> str {
     let out = "${if result.is_passed { "ok" } else { "FAILED" }}  ${result.file}${if result.line is .Some(line) { ":$line" } else { "" }}  ${result.text}\n"
     for note in result.notes { out.push("    $note\n") }
+    if result.perf != "" {
+        let perf_line = format_perf_summary(result.perf)
+        if perf_line != "" { out.push("    $perf_line\n") }
+    }
     if result.is_passed { return out }
     if result.input != "" { out.push("    the last input was `${result.input}`. It ${if result.did.is_empty() { "did nothing that `play` can see" } else { "did this:" }}\n") }
     for line in result.did { out.push("      $line\n") }
     for problem in result.problems { out.push("    ${problem.show().replace("\n", "\n    ")}\n") }
     if result.shot != "" { out.push("    picture: ${result.shot}\n") }
     out
+}
+
+/// Formats `reply.perf` JSON into a single compact summary line for `gdblood play run --perf`.
+pub fn format_perf_summary(perf_json: str) -> str {
+    let bytes = std.bytes.of_str(perf_json)
+    let c = std.json.Cursor.new(bytes.view_of())
+    (try format_perf_cursor(c)).ok() ?? ""
+}
+
+priv fn format_perf_cursor(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let frames = whole(c, "frames")? ?? 0
+    let mode = c.str_or("mode", "cpu-work, headless")?
+    if frames == 0 { return "perf: 0 frames [$mode]" }
+    let avg = raw_num(c, "avg_ms")?
+    let p95 = raw_num(c, "p95_ms")?
+    let max = raw_num(c, "max_ms")?
+    let worst_frame = whole(c, "worst_frame")? ?? 0
+    let worst_cmd = c.str_or("worst_command", "")?
+    let draw_count = whole(c, "draw_count")? ?? 0
+    let worst_note = if worst_frame > 0 {
+        if worst_cmd != "" { " (frame #$worst_frame `$worst_cmd`)" } else { " (frame #$worst_frame)" }
+    } else { "" }
+    let draw_note = if draw_count > 0 { "  draw_max=${raw_num(c, "draw_max_ms")?}ms" } else { "" }
+    "perf: $frames frames  avg=${avg}ms  p95=${p95}ms  max=${max}ms$worst_note$draw_note  [$mode]"
+}
+
+priv fn raw_num(c: std.json.Cursor, name: str) -> str fails { std.json.Bad } {
+    if c.get_field(name)? is .Some(v) { return std.text.from_utf8_lossy(v.raw()?) }
+    "0"
 }
 
 priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
@@ -53,6 +90,10 @@ priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
         }
         if word == "--turn-deltas" {
             options.turn_deltas = true
+            continue
+        }
+        if word == "--perf" {
+            options.show_perf = true
             continue
         }
         if i == words.len() { fail Stopped { reason: "$word needs a value" } }
@@ -83,14 +124,24 @@ priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs
         if !is_absolute(session.save) { session.save = std.path.join(std.path.parent(with_slashes(script.path)) catch { NotFound { .. } => "." }, session.save) }
         if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
     }
-    // Pictures, filmstrips, and rendered scene-audits need a screen.
-    session.is_headless = options.shots == "" && !script_needs_screen(script)
+    // Preserve explicit `start --headless`; otherwise open a screen for shots, filmstrips, and rendered scene audits.
+    if !session.is_headless {
+        session.is_headless = options.shots == "" && !script_needs_screen(script)
+    }
     session
 }
 
 /// Returns true when a `.play` script contains a command that needs a rendered viewport.
 pub fn script_needs_screen(script: PlayScript) -> bool {
-    script.lines.any({ line => line.verb == "shot" || line.verb == "filmstrip" || line.verb == "scene-audit" || line.verb == "audit" })
+    script.lines.any({ line => line.verb == "shot" || line.verb == "filmstrip" || line.verb == "scene-audit" || audit_needs_screen(line) })
+}
+
+priv fn audit_needs_screen(line: ScriptLine) -> bool {
+    if line.verb != "audit" { return false }
+    let tokens = split_quoted(line.command)
+    if tokens.contains("--scene") { return true }
+    // Bare `audit` runs UI + scene + errors (including rendered viewport check); `--ui` / `--errors` alone skip Xvfb.
+    !tokens.contains("--ui") && !tokens.contains("--errors")
 }
 
 /// Returns the exit status: 0 if every session passed.
@@ -132,7 +183,9 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
                 fail std.sys.IoError { kind, path }
             }
         }
-        let released = player.stop()?
+        let stop_ans = player.stop_answer()?
+        let released = stop_ans.text
+        if options.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
         if released != "" { result.notes.push("the session ended, and $released") }
         if !result.is_passed { failed += 1 }
         std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
@@ -198,6 +251,8 @@ priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> Scr
             score.checks += 1
             if line.is_still { score.still += 1 }
             why = line.doubt(before.lookup(at), result.input)
+        } else if line.verb == "audit" {
+            score.checks += 1
         }
         at += 1
     }

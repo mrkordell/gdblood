@@ -112,7 +112,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "press", "action", "key", "type", "click", "click-world", "camera", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -207,6 +207,8 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub before: Vec<bool> = []
     /// Lines whose input shows only by what moves without it too, and what that is.
     @std.Json(omit_empty) pub clocks: Vec<SeenClock> = []
+    /// Session CPU frame-time summary attached on `stop`.
+    @std.Json(omit_empty, raw: true) pub perf: str = ""
 }
 
 /// What all of `play` needs.
@@ -477,7 +479,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say" || verb == "pin"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say" || verb == "pin"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -1051,9 +1053,14 @@ priv fn Player.what_ended(p: Player) -> str {
 
 /// Returns what it let go: `released left at 700,450`.
 pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    p.stop_answer()?.text
+}
+
+/// Ends the session and returns the full `stop` reply (including any `perf` summary).
+pub fn Player.stop_answer(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
-    if folder == "" || !exists(folder) { return "" }
+    if folder == "" || !exists(folder) { return PlayAnswer { command: "stop" } }
     p.save()?
     // Whatever it answers, it has ended when the list in its folder is gone.
     let endpoint = (try read_play_endpoint(folder)).ok()
@@ -1061,15 +1068,14 @@ pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.
         send_to(ep, "{\"words\":[\"stop\"],\"token\":${std.json.encode<str>(ep.token)}}\n", 5000) catch { Stopped { .. } => "{}", std.sys.IoError { .. } => "{}" }
     } else { "{}" }
     let last = p.read_answer("stop", answer) catch { std.json.Bad { .. } => PlayAnswer { command: "stop" }, Stopped { .. } => PlayAnswer { command: "stop" } }
-    let released = last.text
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return released }
+        if is_session_over(folder) { return last }
         pause()
     }
     // It hangs, or its supervisor was killed and could not clean up.
     let _ = stop_play_session(folder)
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return released }
+        if is_session_over(folder) { return last }
         pause()
     }
     fail Stopped { reason: "the last game does not end. Its folder is $folder" }
@@ -1321,6 +1327,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
     if c.get_field("blocker")? is .Some(blocker) { answer.blocker = std.text.from_utf8_lossy(blocker.raw()?) }
     if c.get_field("candidates")? is .Some(candidates) { answer.candidates = std.text.from_utf8_lossy(candidates.raw()?) }
     if c.get_field("turn")? is .Some(turn) { answer.turn = std.text.from_utf8_lossy(turn.raw()?) }
+    if c.get_field("perf")? is .Some(perf) { answer.perf = std.text.from_utf8_lossy(perf.raw()?) }
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }

@@ -1,0 +1,85 @@
+namespace gdblood_cli
+
+test "play_command accepts click-world, hover-world, and camera commands" {
+    check_command("click-world 1,0,-2")?
+    check_command("click-world TargetCube right shift")?
+    check_command("click-world @Gate")?
+    check_command("hover-world 0,1,-3")?
+    check_command("hover-world @Gate")?
+    check_command("camera")?
+    check_command("camera look-at 0,0,-5")?
+    check_command("camera set 0,5,10 look-at TargetCube")?
+    check_command("camera turn 45,-15")?
+    check_command("audit --ignore missing_material --fail-on error")?
+    assert (try check_command("click-world")).is_err()
+    assert (try check_command("hover-world")).is_err()
+}
+
+test "click-world and hover-world are INPUT_VERBS without pixel anywhere requirement, camera is staging" {
+    assert INPUT_VERBS.contains("click-world")
+    assert INPUT_VERBS.contains("hover-world")
+    assert !INPUT_VERBS.contains("camera")
+
+    let script = read_script("world.play", "start --headless\ncamera set 0,3,8 look-at 0,0,0\nclick-world 1,0,-2 right shift\nhover-world 0,1,-3\nexpect $$Main.hits == 1\n")?
+    assert !script.lines[0].is_input()
+    assert script.lines[1].is_input()
+    assert script.lines[2].is_input()
+    assert script.expected_after(1).is_empty()
+    assert script.expected_after(2) == [3]
+}
+
+test "perf metrics are exempted from expected_after and doubt" {
+    let metrics = ["max_frame_ms", "p95_frame_ms", "avg_frame_ms", "last_frame_ms", "frame_count", "step_max_frame_ms", "step_p95_frame_ms", "step_avg_frame_ms"]
+    for m in metrics {
+        let cmd = "expect $m < 25"
+        assert uses_perf_metric(cmd)
+        let line = ScriptLine { number: 3, text: cmd.clone(), verb: "expect", command: cmd }
+        assert line.doubt(.None, "") == ""
+        assert line.doubt(.Some(true), "press Go") == ""
+        assert line.doubt(.Some(false), "press Go") == ""
+    }
+    assert !uses_perf_metric("expect $$Player.max_frame_ms < 25")
+    assert !uses_perf_metric("expect $$Player.text == \"max_frame_ms\"")
+
+    let script = read_script("perf.play", "start --headless\npress Go\nstep 30\nexpect max_frame_ms < 25\nexpect step_p95_frame_ms < 16\nexpect $$Player.score == 1\n")?
+    // Only `expect $$Player.score == 1` (index 4) is pre-checked before `press Go` (index 0).
+    assert script.expected_after(0) == [4]
+}
+
+test "bare audit counts as a check in read_script and ui/errors-only audits skip screen" {
+    let bare = read_script("bare.play", "start\nstep 5\naudit\n")?
+    assert script_needs_screen(bare)
+
+    let ui_only = read_script("ui.play", "start\naudit --ui\n")?
+    assert !script_needs_screen(ui_only)
+
+    let errs_only = read_script("err.play", "start\naudit --errors\n")?
+    assert !script_needs_screen(errs_only)
+
+    let ui_errs = read_script("ui_err.play", "start\naudit --ui --errors\n")?
+    assert !script_needs_screen(ui_errs)
+
+    let scene_flag = read_script("scene.play", "start\naudit --ui --scene\n")?
+    assert script_needs_screen(scene_flag)
+}
+
+test "format_perf_summary formats headless and render-loop-disabled summaries cleanly" {
+    let headless_json = "{\"mode\":\"cpu-work, headless\",\"frames\":35,\"avg_ms\":0.42,\"p95_ms\":0.81,\"max_ms\":1.35,\"last_ms\":0.39,\"worst_frame\":12,\"worst_command\":\"step 30\",\"draw_count\":0,\"draw_avg_ms\":0,\"draw_max_ms\":0}"
+    let line1 = format_perf_summary(headless_json)
+    assert line1.contains("35 frames")
+    assert line1.contains("avg=0.42ms")
+    assert line1.contains("p95=0.81ms")
+    assert line1.contains("max=1.35ms")
+    assert line1.contains("frame #12 `step 30`")
+    assert line1.contains("[cpu-work, headless]")
+    assert !line1.contains("draw_max=")
+
+    let gui_json = "{\"mode\":\"cpu-work, render-loop-disabled\",\"frames\":10,\"avg_ms\":1.2,\"p95_ms\":2.5,\"max_ms\":4.1,\"last_ms\":1.1,\"worst_frame\":7,\"worst_command\":\"press Go\",\"draw_count\":2,\"draw_avg_ms\":3.0,\"draw_max_ms\":5.25}"
+    let line2 = format_perf_summary(gui_json)
+    assert line2.contains("[cpu-work, render-loop-disabled]")
+    assert line2.contains("draw_max=5.25ms")
+
+    let zero_json = "{\"mode\":\"cpu-work, headless\",\"frames\":0}"
+    let line3 = format_perf_summary(zero_json)
+    assert line3 == "perf: 0 frames [cpu-work, headless]"
+}
