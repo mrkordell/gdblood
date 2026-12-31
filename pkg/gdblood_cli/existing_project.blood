@@ -34,26 +34,26 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
         std.sys.Stdio.write_out("$ADD_USAGE\n")?
         return 0
     }
-    let words = words.clone()
+    let args = words.clone()
     let command = USUAL_COMMAND.clone()
     let is_named = false
-    for at in 0..words.len() {
-        if words[at] != "--command" { continue }
-        if at + 1 == words.len() { fail Stopped { reason: "say after --command what starts gdblood in your project, such as `--command ./gd`" } }
-        command = words[at + 1].trim().clone()
+    for at in 0..args.len() {
+        if args[at] != "--command" { continue }
+        if at + 1 == args.len() { fail Stopped { reason: "say after --command what starts gdblood in your project, such as `--command ./gd`" } }
+        command = args[at + 1].trim().clone()
         is_named = true
         if !can_be_command(command) { fail Stopped { reason: "`$command` is no command that BLOOD.md could name" } }
-        let _: Option<str> = try words.remove(at)
-        let _: Option<str> = try words.remove(at)
+        let _: Option<str> = try args.remove(at)
+        let _: Option<str> = try args.remove(at)
         break
     }
-    if words.is_empty() || words.len() > 2 || words.any({ word => word.starts_with("-") }) { fail Stopped { reason: "name the folder with project.godot, and perhaps the package\n$ADD_USAGE" } }
-    let project = resolved(std.path.join(here, words[0]))?
+    if args.is_empty() || args.len() > 2 || args.any({ word => word.starts_with("-") }) { fail Stopped { reason: "name the folder with project.godot, and perhaps the package\n$ADD_USAGE" } }
+    let project = resolved(std.path.join(here, args[0]))?
     if !exists(std.path.join(project, "project.godot")) { fail Stopped { reason: "there is no project.godot in $project. For a new game use `gdblood new`" } }
     let place = PlaceForBlood.find(project, here, asked_root)?
     let root = place.root.clone()
-    let name = package_name(if words.len() == 2 { words[1].clone() } else { file_name(root) })?
-    let project_folder = if project == root { "" } else { project[root.len() + 1..project.len()].clone() }
+    let name = package_name(if args.len() == 2 { args[1].clone() } else { file_name(root) })?
+    let project_folder = if project == root { "" } else { project[root.len() + 1..].clone() }
     let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
     if root == real_gdblood || real_gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
     if !is_named { command = find_wrapper(root)? ?? command }
@@ -133,7 +133,7 @@ pub fn enable_plugin(text: str) -> Option<str> {
         let key: str = line[0..at].clone()
         if !is_inside || key.replace(" ", "") != "enabled=" { continue }
         let place = at + start.len()
-        let rest: str = line[place..line.len()].trim()
+        let rest: str = line[place..].trim()
         // The list may go on in the next line.
         let next: str = if rest == "" && i + 1 < lines.len() { lines[i + 1].trim() } else { rest }
         lines[i] = "${line[0..place]}\"$PLUGIN_PATH\"${if next.starts_with(")") { "" } else { ", " }}$rest${if lines[i].ends_with("\r") { "\r" } else { "" }}"
@@ -159,7 +159,7 @@ pub fn with_ignored(text: str, name: str, project: str) -> str {
     lines.push(".godot/")
     for line in lines {
         // Whoever has a rule for `.godot` has decided about it.
-        let is_there = known.any() { rule => rule == line || (line == ".godot/" && rule.contains(".godot")) }
+        let is_there = known.any { rule => rule == line || (line == ".godot/" && rule.contains(".godot")) }
         if !is_there { out.push("$line\n") }
     }
     out
@@ -169,7 +169,7 @@ pub fn with_ignored(text: str, name: str, project: str) -> str {
 priv fn guide_for(page: str, name: str, project: str) -> str {
     let code = "$CODE_FOLDER/$name"
     let place = if project == "" { "this folder" } else { "`$project/`" }
-    let rest = if (try page.find("| | |\n")) is .Ok(at) { page[at..page.len()].clone() } else { page.clone() }
+    let rest = if (try page.find("| | |\n")) is .Ok(at) { page[at..].clone() } else { page.clone() }
     """
     # Blood in this project
 

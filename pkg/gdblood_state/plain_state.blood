@@ -52,12 +52,16 @@ pub trait StatePart {
         gdblood_state.note_cannot_keep,
         gdblood_state.start_empty,
         gdblood_state.empty_map,
+        gdblood_state.empty_ordered_map,
+        gdblood_state.empty_btree_map,
         gdblood_state.empty_set,
         gdblood_state.load_value,
         gdblood_state.load_number,
         gdblood_state.load_list,
         gdblood_state.load_parts,
         gdblood_state.load_map,
+        gdblood_state.load_ordered_map,
+        gdblood_state.load_btree_map,
         gdblood_state.load_set,
         gdblood_state.open_saved,
         gdblood_state.is_variant,
@@ -68,6 +72,10 @@ pub trait StatePart {
         std.Set.items_view,
         std.Map.keys_view,
         std.Map.values_view,
+        gdblood_state.ordered_keys,
+        gdblood_state.ordered_values,
+        gdblood_state.btree_keys,
+        gdblood_state.btree_values,
     ],
     outputs: ["fn {T}.save", "fn {T}.load"],
 )
@@ -88,7 +96,7 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("a type that stands for a state must be a struct") }
     let b = std.meta.builder(s)
     let walk = StateWalk {}
-    for f in fields[1..fields.len()] {
+    for f in fields[1..] {
         let .Named { def, .. } = type_node(b, f.ty) else { continue }
         if std.meta.attr_bool(f.attrs, "unsaved")? { walk.unsaved.push(def.id) } else { walk.parts.push(def.id) }
     }
@@ -142,6 +150,7 @@ pub struct SavedLimits {
 }
 
 /// The types that are saved as they are.
+@sealed
 pub trait SavedAsIs {
     fn save(move x: Self) -> SavedValue
     fn load(value: SavedValue) -> Option<Self>

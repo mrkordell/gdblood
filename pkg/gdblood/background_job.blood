@@ -23,6 +23,7 @@
 namespace gdblood
 
 /// Says how far a background job is, and hears that it should stop. `par_map` can use it on every thread.
+@sealed
 pub shareable service Progress {
     /// How many steps there will be. A `u64`, as from `len()`; for another number write `count.to_u64()`.
     fn total(steps: u64)
@@ -85,6 +86,7 @@ pub enum JobResult<T> {
 /// A field of this type has room for one job: once it gets another, or `Run.none()`, the job that was in it is asked to
 /// stop and its handler is never called, even if it had already finished. To hear from both, give each its own field, or
 /// keep none of them: `let _ = me.start_job(..)`.
+@sealed
 @derive(Copy, Eq)
 pub struct Run {
     // Not `id`, by which `@derive(gdblood.Class)` knows an object of the engine.
@@ -147,12 +149,13 @@ pub fn start_job_sharing<T: ClassHandle, L: Lent + std.Copy + std.Storable + std
 }
 
 /// What a job can be lent: a `Frozen`, or a tuple of two or three.
+@sealed
 pub trait Lent {
     /// Ends the call with an error if one of them has no value.
     fn push_boxes(lent: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if one of them has its type.
     fn drop_box(mut is_dropped: bool, box: u64)
-    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64)
+    fn mend_box(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64)
 }
 
 impl<F: std.Portable + std.Shareable + std.Storable> Lent for Frozen<F> {
@@ -161,7 +164,7 @@ impl<F: std.Portable + std.Shareable + std.Storable> Lent for Frozen<F> {
         push_frozen<F>(mut out, lent)
     }
     fn drop_box(mut is_dropped: bool, box: u64) { drop_frozen<F>(mut is_dropped, box) }
-    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+    fn mend_box(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64) {
         mend_frozen<F>(mut is_right, box, place_of, counter)
     }
 }
@@ -175,7 +178,7 @@ impl<A: Lent + std.Copy + std.Storable + std.Portable, B: Lent + std.Copy + std.
         Lent.drop_box<A>(mut is_dropped, box)
         Lent.drop_box<B>(mut is_dropped, box)
     }
-    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+    fn mend_box(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64) {
         Lent.mend_box<A>(mut is_right, box, place_of, counter)
         Lent.mend_box<B>(mut is_right, box, place_of, counter)
     }
@@ -194,7 +197,7 @@ impl<
         Lent.drop_box<(A, B)>(mut is_dropped, box)
         Lent.drop_box<C>(mut is_dropped, box)
     }
-    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+    fn mend_box(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64) {
         Lent.mend_box<(A, B)>(mut is_right, box, place_of, counter)
         Lent.mend_box<C>(mut is_right, box, place_of, counter)
     }
@@ -225,7 +228,7 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
             .None => .None
         }
     }
-    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, _find: (Object, str, ObjectKind) -> u64) -> str {
         ": expected what a job of this handler's type gave, got ${value.describe_part()}"
     }
 }

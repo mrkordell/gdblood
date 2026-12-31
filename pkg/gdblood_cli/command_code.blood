@@ -76,7 +76,7 @@ pub fn Source.find_commands(source: Source, mut plan: GeneratedPlan) -> Vec<Game
         if !is_command(function) { continue }
         if source.read_command(i, function, mut plan) is .Some(command) { commands.push(command) }
     }
-    commands.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    commands.sort_by { a, b => std.text.cmp(a.name, b.name) }
     commands
 }
 
@@ -553,7 +553,7 @@ priv fn Source.write_value(source: Source, namespace_name: str, type_text: str, 
     let (space, text) = source.without_alias(namespace_name, type_text)
     let plain = without_std(text)
     let listed: Option<str> = if item_type(text) is .Some(item) { .Some(item) } else { set_item(text) }
-    let paired: Option<Vec<str>> = if type_arguments(text, "Map") is .Some(inner) { .Some(inner) } else { type_arguments(text, "OrderedMap") }
+    let paired: Option<Vec<str>> = if type_arguments(text, "Map") is .Some(inner) { .Some(inner) } else if type_arguments(text, "OrderedMap") is .Some(inner) { .Some(inner) } else { type_arguments(text, "BTreeMap") }
     if is_number(plain) {
         code.push(about, source, "${indent}out.number<$plain>($value)")
     } else if plain == "bool" {
@@ -580,11 +580,11 @@ priv fn Source.write_value(source: Source, namespace_name: str, type_text: str, 
     } else if paired is .Some(inner) && inner.len() == 2 {
         // JSON has only texts for keys. Other keys make a list of pairs.
         // An object has no order, which is part of what an `OrderedMap` says.
-        let is_ordered = type_arguments(text, "OrderedMap") is .Some(_)
+        let is_ordered = type_arguments(text, "OrderedMap") is .Some(_) || type_arguments(text, "BTreeMap") is .Some(_)
         let has_names = (inner[0] == "str" || is_integer(inner[0])) && !is_ordered
         let (opening, closing) = if has_names { ("{", "}") } else { ("[", "]") }
         code.push(about, source, "${indent}out.open(\"$opening\")")
-        if is_ordered { code.push(about, source, "${indent}$value.for_each() { k$depth, v$depth =>") } else {
+        if is_ordered { code.push(about, source, "${indent}$value.for_each { k$depth, v$depth =>") } else {
             code.push(about, source, "${indent}for k$depth in $value.keys_view() {")
             code.push(about, source, "$indent    let .Some(v$depth) = $value.get_view(k$depth) else { continue }")
         }

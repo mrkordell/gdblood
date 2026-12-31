@@ -92,10 +92,10 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
             continue
         }
         // `--at=5` is as good as `--at 5`.
-        let name: str = word[2..word.len()].clone()
+        let name: str = word[2..].clone()
         let value = ""
         if (try name.find("=")) is .Ok(equals) {
-            value = name[equals + 1..name.len()].clone()
+            value = name[equals + 1..].clone()
             name = name[0..equals].clone()
         } else {
             if i == words.len() { fail Stopped { reason: "--$name needs a value" } }
@@ -125,7 +125,9 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
             }
             "set" => {
                 let equals = (try value.find("=")).ok() ?? fail Stopped { reason: "--set needs a name and a value: --set gap=0.5" }
-                options.changes.push((value[0..equals].clone(), value[equals + 1..value.len()].clone()))
+                let key = value[0..equals].clone()
+                let rhs = value[equals + 1..].clone()
+                options.changes.push((key, rhs))
             }
             _ => options.values.push((name, value))
         }
@@ -304,7 +306,7 @@ pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } 
             if file.rows.recording != set.files[files[0]].rows.recording { fail Stopped { reason: "${file.path} and ${set.files[files[0]].path} are parts of two recordings: `${file.rows.recording}` and `${set.files[files[0]].rows.recording}`" } }
             if files.len() == 1 { continue }
             for name in file.names {
-                if seen.get_cloned(name) is .Some(other) { fail Stopped { reason: "the case $name is in $other and in ${file.path}, so they are no parts of one recording" } }
+                if seen.get_view(name) is .Some(other) { fail Stopped { reason: "the case $name is in $other and in ${file.path}, so they are no parts of one recording" } }
                 seen.insert(name.clone(), file.path.clone())
             }
         }
@@ -342,7 +344,7 @@ pub fn CaseSet.unpack(mut set: CaseSet, command: GameCommand, folder: str) needs
 priv fn split_case(word: str) -> Option<(str, str)> {
     if word.ends_with(".jsonl") { return .Some((word.clone(), "")) }
     let at = (try word.find(".jsonl:")).ok() ?? return .None
-    .Some((word[0..at + ".jsonl".len()].clone(), word[at + ".jsonl:".len()..word.len()].clone()))
+    .Some((word[0..at + ".jsonl".len()].clone(), word[at + ".jsonl:".len()..].clone()))
 }
 
 /// The files that go on with the cases of `cases.jsonl`: `cases_2.jsonl`, `cases_3.jsonl`.
@@ -535,7 +537,7 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
     let calls: Vec<CaseCall> = []
     for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i" }) }
-    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, options.has_memory, folder)?
+    let ends = run_all_cases(calls, CaseRunOptions { width: if cases.len() == 1 { 1 } else { options.jobs }, limit: options.limit, is_quiet: false, has_memory: options.has_memory }, folder)?
     let status: u8 = 0
     let shown: Vec<str> = []
     for i in 0..cases.len() {

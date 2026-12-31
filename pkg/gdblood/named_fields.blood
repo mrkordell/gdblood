@@ -53,7 +53,7 @@ pub fn wanted_all() -> u64 { 0 }
 pub fn dictionary_of(move entries: Vec<DictionaryEntry>) -> Variant { .Dictionary(move entries) }
 
 /// Takes the field `name` out of a `Dictionary`, where it most often is number `position` of what is left.
-pub fn read_named<T: GodotType>(mut value: Variant, name: str, position: u64, find: |Object, str, ObjectKind| -> u64) -> Option<T> {
+pub fn read_named<T: GodotType>(mut value: Variant, name: str, position: u64, find: (Object, str, ObjectKind) -> u64) -> Option<T> {
     let .Dictionary(entries) = move std.mem.replace(mut value, .Nil) else { return .None }
     let place = place_of(entries, name, position)
     let found: Variant = .Nil
@@ -81,7 +81,7 @@ pub fn read_named_or<T: GodotType>(
     name: str,
     position: u64,
     move default: T,
-    find: |Object, str, ObjectKind| -> u64,
+    find: (Object, str, ObjectKind) -> u64,
 ) -> Option<T> {
     let is_given = value is .Dictionary(entries) && place_of(entries, name, position) is .Some(_)
     if is_given { read_named<T>(mut value, name, position, find) } else { .Some(move default) }
@@ -113,7 +113,7 @@ priv fn has_name(entry: DictionaryEntry, name: str) -> bool {
 /// What is wrong with the field `name` of `value`, unless `said` is the answer already. `names` is that of the struct,
 /// and then those of all fields.
 @cold
-pub fn named_misfit<T: GodotType>(move said: str, value: Variant, name: str, names: str, has_default: bool, find: |Object, str, ObjectKind| -> u64) -> str {
+pub fn named_misfit<T: GodotType>(move said: str, value: Variant, name: str, names: str, has_default: bool, find: (Object, str, ObjectKind) -> u64) -> str {
     if said != "" { return move said }
     // `named_strangers` says it.
     let .Dictionary(entries) = value else { return "" }

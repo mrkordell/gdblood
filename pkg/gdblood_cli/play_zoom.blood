@@ -28,7 +28,7 @@ pub fn parse_crop_geometry(spec: str) -> (u64, u64, i64, i64) fails { Stopped } 
     let w = number_in(w_text) ?? fail Stopped { reason: "`zoom` geometry `$spec` has invalid width `$w_text`" }
     if w == 0 { fail Stopped { reason: "`zoom` geometry `$spec` width must be positive" } }
 
-    let rest = s[x_pos + 1..s.len()]
+    let rest = s[x_pos + 1..]
     let sign1 = find_sign_from(rest, 0) ?? fail Stopped {
         reason: "`zoom` geometry `$spec` must include `+X+Y` offsets (for example `120x48+640+300`)"
     }
@@ -40,7 +40,7 @@ pub fn parse_crop_geometry(spec: str) -> (u64, u64, i64, i64) fails { Stopped } 
         reason: "`zoom` geometry `$spec` must include both `+X` and `+Y` offsets"
     }
     let x_text = rest[sign1..sign2]
-    let y_text = rest[sign2..rest.len()]
+    let y_text = rest[sign2..]
     let x = parse_signed_offset(x_text, spec)?
     let y = parse_signed_offset(y_text, spec)?
     (w, h, x, y)
@@ -57,7 +57,7 @@ priv fn find_sign_from(text: str, start: u64) -> Option<u64> {
 priv fn parse_signed_offset(part: str, spec: str) -> i64 fails { Stopped } {
     if part.len() < 2 { fail Stopped { reason: "`zoom` geometry `$spec` has invalid offset `$part`" } }
     let sign = part.byte(0)
-    let digits = part[1..part.len()]
+    let digits = part[1..]
     let mag = number_in(digits) ?? fail Stopped { reason: "`zoom` geometry `$spec` has invalid offset `$part`" }
     if sign == '-' { -(mag.to_i64()) } else { mag.to_i64() }
 }
@@ -518,7 +518,7 @@ pub fn run_zoom_command(here: str, gdblood: str, is_json: bool, args: Vec<str>) 
     for line in stdout.lines() {
         let trimmed = line.trim()
         if trimmed.starts_with(marker) {
-            json_line = trimmed[marker.len()..trimmed.len()].clone()
+            json_line = trimmed[marker.len()..].clone()
             break
         }
     }

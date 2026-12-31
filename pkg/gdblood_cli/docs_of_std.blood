@@ -37,7 +37,7 @@ pub fn StdNames.parse(text: str) -> StdNames {
             if line.starts_with("std/") && line.ends_with(".blood:") { own_namespace = line.split("/")[1].split(".")[0].clone() }
             continue
         }
-        let declared: str = line["  pub ".len()..line.len()].clone()
+        let declared: str = line["  pub ".len()..].clone()
         let parts = declared.split("  // ")
         let words = parts[0].split(" ")
         // "linear struct" has a word more.
@@ -81,7 +81,7 @@ pub fn StdNames.describe(names: StdNames, asked: str) -> Option<DocsAnswer> {
 priv fn std_name(asked: str) -> str {
     let name = asked.replace("()", "")
     // Text has no type of its own in the library.
-    if name.starts_with("str.") { return "std.text.${name["str.".len()..name.len()]}" }
+    if name.starts_with("str.") { return "std.text.${name["str.".len()..]}" }
     if name.starts_with("std.") { name } else { "std.$name" }
 }
 
@@ -112,9 +112,9 @@ pub fn StdNames.methods(names: StdNames, kind: str) -> Vec<str> {
 /// What follows the colon of the first parameter: `std.Vec<T>) -> Option<T>` in `fn std.Vec.pop<T>(mut v: std.Vec<T>) -> Option<T>`.
 priv fn after_first_colon(signature: str) -> str {
     let start = (try signature.find("(")).ok() ?? return ""
-    let rest: str = signature[start..signature.len()].clone()
+    let rest: str = signature[start..].clone()
     let colon = (try rest.find(": ")).ok() ?? return ""
-    rest[colon + 2..rest.len()].clone()
+    rest[colon + 2..].clone()
 }
 
 /// Names that look like the one asked for.

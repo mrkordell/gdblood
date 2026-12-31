@@ -8,6 +8,7 @@ namespace gdblood
 /// back with `.get()`. While stored in a class's `State`, gdblood holds a reference to the Godot
 /// resource in the object's cell resource table and releases it automatically when overwritten,
 /// cleared, or when the object is freed. Live reloads preserve the resource and its refcount.
+@sealed
 @derive(Copy)
 pub struct Keep<T> {
     priv value: Option<T> = .None
@@ -160,7 +161,7 @@ impl<T: GodotType + IsObject + std.Copy> GodotType for Keep<T> {
     fn from_variant(move value: Variant) -> Option<Keep<T>> {
         GodotType.from_godot<Keep<T>>(move value, cannot_check)
     }
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Keep<T>> {
+    fn from_godot(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Keep<T>> {
         if value is .Nil { return .Some(Keep.none<T>()) }
         if value is .Object(raw) && raw.is_null() { return .Some(Keep.none<T>()) }
         let obj = GodotType.from_godot<T>(move value, find)?

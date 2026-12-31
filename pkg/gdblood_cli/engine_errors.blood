@@ -64,9 +64,9 @@ pub fn GameKnowledge.explain_engine_error(k: GameKnowledge, e: EngineError, stag
 
 /// `godot/hud.gd` for `res://hud.gd` or an absolute path.
 pub fn GameKnowledge.workspace_path(k: GameKnowledge, path: str) -> str {
-    let file = if path.starts_with("res://") { std.path.join(k.game.project_folder, path["res://".len()..path.len()].clone()) } else { path.clone() }
+    let file = if path.starts_with("res://") { std.path.join(k.game.project_folder, path["res://".len()..].clone()) } else { path.clone() }
     let root = "${k.workspace.root}/"
-    if file.starts_with(root) { file[root.len()..file.len()].clone() } else { file }
+    if file.starts_with(root) { file[root.len()..].clone() } else { file }
 }
 
 priv fn GameKnowledge.find_place(k: GameKnowledge, e: EngineError, mut p: Problem) {
@@ -161,7 +161,7 @@ priv fn GameKnowledge.explain_message(k: GameKnowledge, e: EngineError, mut p: P
 /// `ScoreChanged` for `score_changed`.
 priv fn signal_type(name: str) -> str {
     let out = ""
-    for word in name.split("_") { if word != "" { out.push("${word[0..1].upper()}${word[1..word.len()]}") } }
+    for word in name.split("_") { if word != "" { out.push("${word[0..1].upper()}${word[1..]}") } }
     out
 }
 
@@ -212,7 +212,7 @@ pub fn hang_is_nowhere(log: str) -> bool {
 /// The log from where `hang_watch.gd` ended the game, or nothing if it did not.
 priv fn after_hang(log: str) -> Option<str> {
     let start = (try log.find(HANG_START)).ok() ?? return .None
-    .Some(log[start..log.len()].clone())
+    .Some(log[start..].clone())
 }
 
 /// Whether Godot made this error itself while it answered the signal of `hang_watch.gd`. It asks `addr2line` for the lines
@@ -222,7 +222,7 @@ pub fn is_fault_of_crash_handler(log: str, e: EngineError) -> bool {
     let signal = (try end.find("handle_crash: Program crashed with signal 8\n")).ok() ?? return false
     let is_empty_list = e.message == "FATAL: Index p_index = 1 is out of bounds (size() = 0)." && e.file.ends_with("core/templates/cowdata.h")
     let answer = log.len() - end.len() + signal
-    is_empty_list && log[answer..log.len()].contains(e.message) && !log[0..answer].contains(e.message)
+    is_empty_list && log[answer..].contains(e.message) && !log[0..answer].contains(e.message)
 }
 
 /// A game that `hang_watch.gd` ended, from what Godot wrote about it, or nothing.
@@ -255,7 +255,7 @@ pub fn GameKnowledge.explain_hang(k: GameKnowledge, log: str, stage: str) -> Opt
 priv fn GameKnowledge.from_own_code(k: GameKnowledge, callers: Vec<Caller>) -> Vec<Caller> {
     for i in 0..callers.len() {
         let path = k.workspace_path(callers[i].file)
-        for file in k.source.files { if file.path == path { return callers[i..callers.len()].to_vec() } }
+        for file in k.source.files { if file.path == path { return callers[i..].to_vec() } }
     }
     callers.clone()
 }
@@ -274,9 +274,11 @@ priv fn callers_in(log: str, title: str) -> Vec<Caller> {
         if !text.starts_with("[") { break }
         let place = text_between("$text\n", " (", ")\n") ?? continue
         let colon = (try std.text.rfind(place, ":")).ok() ?? continue
+        let file = place[0..colon].clone()
+        let line_text = place[colon + 1..].clone()
         callers.push(Caller {
-            file: place[0..colon].clone()
-            line: number_in(place[colon + 1..place.len()].clone()) ?? 0
+            file
+            line: number_in(line_text) ?? 0
             function: text_between(text, "] ", " (") ?? ""
         })
     }

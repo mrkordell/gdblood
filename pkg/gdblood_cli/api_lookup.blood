@@ -61,8 +61,8 @@ pub fn ApiLookup.open(workspace: GameWorkspace, gdblood: str, generated_dir: str
     let whole = std.path.join(gdblood, "pkg/gdblood")
     let raw_generated = if generated_dir == "" { "$whole/generated" } else { generated_dir.clone() }
     // Joining the whole path of a gdblood elsewhere to the workspace's gives that path again.
-    let package = if whole.starts_with("${workspace.root}/") { whole[workspace.root.len() + 1..whole.len()].clone() } else { whole }
-    let generated = if raw_generated.starts_with("${workspace.root}/") { raw_generated[workspace.root.len() + 1..raw_generated.len()].clone() } else { raw_generated.clone() }
+    let package = if whole.starts_with("${workspace.root}/") { whole[workspace.root.len() + 1..].clone() } else { whole }
+    let generated = if raw_generated.starts_with("${workspace.root}/") { raw_generated[workspace.root.len() + 1..].clone() } else { raw_generated.clone() }
     let lookup = ApiLookup.empty()
     let files: Vec<SourceFile> = []
     for part in [package, generated.clone()] {
@@ -70,7 +70,7 @@ pub fn ApiLookup.open(workspace: GameWorkspace, gdblood: str, generated_dir: str
             if !entry.name.ends_with(".blood") || entry.name == "package.blood" { continue }
             let path = "$part/${entry.name}"
             let file = SourceFile.read(path, "gdblood", read_file(path_from(workspace.root, path))?)
-            if !entry.name.ends_with("_tests.blood") { lookup.api.add(file) }
+            if !is_test_path(entry.name) { lookup.api.add(file) }
             files.push(move file)
         }
     }
@@ -227,4 +227,4 @@ priv fn show_parameter(p: Parameter) -> str {
 }
 
 /// `Node` for `IsNode`, which every class below `Node` has.
-pub fn taken_by(bound: str) -> str { if bound.starts_with("Is") { bound[2..bound.len()].clone() } else { bound.clone() } }
+pub fn taken_by(bound: str) -> str { if bound.starts_with("Is") { bound[2..].clone() } else { bound.clone() } }

@@ -31,7 +31,7 @@ priv fn SingletonClasses.is_direct(classes: SingletonClasses, class: str, name: 
         let from = (try text.find("pub fn $class.$name$start")).ok() ?? continue
         let parameters = from + "pub fn $class.$name(".len()
         if end != "" { parameters = ((try text.find_from(end, parameters)).ok() ?? return false) + end.len() }
-        return !text[parameters..text.len()].starts_with("obj:")
+        return !text[parameters..].starts_with("obj:")
     }
     // `Engine.add_max_fps` is only written once some code names it.
     changes_named(name).any({ change => change.write(class, text) is .Some(_) })
@@ -67,7 +67,7 @@ pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> 
         let is_end = at + 7 >= file.tokens.len() || file.token_is(at + 7, "}") || file.token_is(at + 7, ";") || (file.tokens[at + 7].line > file.tokens[at + 6].line && !file.token_is(at + 7, "."))
         if is_end { classes.rewrite_variable(file, at, class, mut edits) }
     }
-    edits.sort_by() { a, b => a.0.cmp(b.0) }
+    edits.sort_by { a, b => a.0.cmp(b.0) }
     let text = ""
     let from: u64 = 0
     for (start, end, by) in edits {
@@ -75,7 +75,7 @@ pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> 
         text.push(by)
         from = end
     }
-    text.push(file.text[from..file.text.len()])
+    text.push(file.text[from..])
     text
 }
 

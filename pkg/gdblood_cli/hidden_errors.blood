@@ -87,7 +87,7 @@ priv fn GameKnowledge.is_consequence(mut k: GameKnowledge, r: Rejection, made: V
     if (r.code == "dot_call" || r.code == "trait_impl") && (k.source.class_of(class_of_state(receiver) ?? receiver) != "") { return true }
     if r.code == "unbound_name" && k.source.class_of(r.message.split(" ")[0]) != "" { return true }
     let file = k.source.find_file(r.path) ?? return false
-    k.source.declared.constant_uses.any() { used => used.file == file && used.line == r.line && k.source.class_of(used.owner) != "" && r.message.contains(used.name) }
+    k.source.declared.constant_uses.any { used => used.file == file && used.line == r.line && k.source.class_of(used.owner) != "" && r.message.contains(used.name) }
 }
 
 /// Whether the function that an error is in has this name in it.
@@ -142,7 +142,7 @@ priv fn GameKnowledge.stand_in_for(k: GameKnowledge, r: Rejection) -> Option<Sta
             longest = known_name.len()
             namespace_name = known_name.clone()
             package = k.source.files[known_file].package.clone()
-            name = said[longest + 1..said.len()].clone()
+            name = said[longest + 1..].clone()
         }
     }
     if name.starts_with("std.") || package == "" || namespace_name == "" { return .None }

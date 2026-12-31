@@ -154,9 +154,38 @@ wait "$godot"
         end_all(mark)
 
 
+def watch_killed_during_import(work: pathlib.Path, game: pathlib.Path, launcher: pathlib.Path) -> str:
+    """Killing `watch` with SIGTERM while it is running `godot --import` leaves no launcher or Godot behind."""
+    uid = game / "godot/.godot/uid_cache.bin"
+    started = work / "import_started"
+    mark = f"watch-import-{os.getpid()}"
+    uid.unlink(missing_ok=True)
+    try:
+        env = {**os.environ, "GODOT": str(launcher), "STARTED": str(started), "GDBLOOD_ENDS": mark}
+        watch = subprocess.Popen([game / "gdblood/gdblood", "watch"], cwd=game, env=env, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not wait_until(started.exists, 120):
+            return "`watch` did not start `--import`"
+        time.sleep(0.5)
+        os.kill(watch.pid, signal.SIGTERM)
+        wait_until(lambda: not with_mark(mark), 10)
+        left = with_mark(mark)
+        if left:
+            end_all(mark)
+            return f"still there: {left}"
+        watch.wait(timeout=5)
+        return ""
+    finally:
+        uid.parent.mkdir(parents=True, exist_ok=True)
+        uid.write_bytes(b"")
+        end_all(mark)
+
+
 def main() -> int:
     game = pathlib.Path(sys.argv[1]).resolve()
     subprocess.run([ROOT / "gdblood", "new", game], check=True, capture_output=True)
+    # No real Godot runs here, so mark the project imported so commands start the game instead of `--import`.
+    (game / "godot/.godot").mkdir(parents=True, exist_ok=True)
+    (game / "godot/.godot/uid_cache.bin").write_bytes(b"")
     launcher, started = game.parent / "launcher", game.parent / "started"
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
@@ -187,7 +216,7 @@ def main() -> int:
             for one in left:
                 os.kill(int(one.split()[0]), signal.SIGKILL)
     work = pathlib.Path(tempfile.mkdtemp(dir=game.parent))
-    for case, asks in ((leaves_a_file, (work,)), (answers_in_time, (work,)), (asked_twice, (work,)), (waits_no_more, (work, game))):
+    for case, asks in ((leaves_a_file, (work,)), (answers_in_time, (work,)), (asked_twice, (work,)), (waits_no_more, (work, game)), (watch_killed_during_import, (work, game, launcher))):
         fault = case(*asks)
         print(f"{'FAIL' if fault else 'ok  '} {case.__name__}{': ' if fault else ''}{fault}", flush=True)
         failed += bool(fault)

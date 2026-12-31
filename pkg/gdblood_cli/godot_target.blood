@@ -38,7 +38,7 @@ pub fn godot_api_in_workspace(text: str) -> str fails { Stopped } {
         let line: str = raw_line.trim()
         let is_marker = line == GODOT_MARKER || line.starts_with("$GODOT_MARKER ") || line.starts_with("$GODOT_MARKER\t")
         if !is_marker { continue }
-        let rest: str = line[GODOT_MARKER.len()..line.len()].trim()
+        let rest: str = line[GODOT_MARKER.len()..].trim()
         let version = parse_godot_api(rest)?
         if found is .Some(prev) && prev != version {
             fail Stopped { reason: "workspace.blood specifies conflicting Godot API versions (`$prev` and `$version`)" }
@@ -148,7 +148,7 @@ pub fn sync_gdextension_minimum(workspace: GameWorkspace, force_version: Option<
     let is_forced = force_version is .Some(_)
     if !is_forced && target == DEFAULT_GODOT_API { return }
     for game in workspace.games {
-        let rel = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+        let rel = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
         let full = std.path.join(workspace.root, rel)
         let before = read_file(full)?
         let current = read_compatibility_minimum(before)
@@ -236,7 +236,7 @@ priv fn codegen_stamp(gdblood: str, version: str) -> str needs { std.sys.Fs } fa
     let codegen_dir = std.path.join(gdblood, "pkg/gdblood_codegen")
     for entry in list_folder(codegen_dir)? {
         if !(entry.kind is .File) { continue }
-        let keep = (entry.name.ends_with(".blood") && !entry.name.ends_with("_tests.blood")) || entry.name == "made_up_properties.tsv"
+        let keep = (entry.name.ends_with(".blood") && !is_test_path(entry.name)) || entry.name == "made_up_properties.tsv"
         if keep { paths.push("pkg/gdblood_codegen/${entry.name}") }
     }
     let dumps_dir = std.path.join(gdblood, "third_party/godot")

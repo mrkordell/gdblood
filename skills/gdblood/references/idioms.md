@@ -174,10 +174,13 @@ pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
 }
 ```
 
-## 9. Pure-Blood math & background threads
+## 9. Pure-Blood math, background threads, and `Frozen<T>` live reload
 
 - `Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`, `Transform3D`, `Rect2`, and `AABB` methods run in pure Blood without `needs { gdblood.Godot }` (except 3 version-divergent `Quaternion` methods).
 - Offload heavy work with `/// @background` functions taking immutable `gdblood.Frozen<T>` snapshots and tracking active jobs in a `gdblood.Run` field (`gdblood docs heavy-work-on-other-threads`).
+- **`Frozen<T>` fields are saved across live reload** whenever the inner type `T` is saveable (plain structs, `Vec`, `Map`, `std.BTreeMap`, `std.OrderedMap`, etc.). Two nuances to keep in mind:
+  - If two fields shared the same `Frozen<T>` handle before reload, each receives its own copy afterwards.
+  - If `T` contains an unsaved type (or a background job that did not stop still holds a reference during reload), the field starts from `Frozen.none()` and gdblood logs a reload note naming the inner field.
 
 ## 10. Debug-only trace ring buffer (`gdblood.trace` / `gdblood.trace_decision`)
 
@@ -206,5 +209,43 @@ pub fn Player._input(_me: Player, event: gdblood.InputEvent) needs { gdblood.God
     if event.is_pressed() && !event.is_echo() && key.get_keycode() == .SPACE {
         gdblood.print_godot("jump")
     }
+}
+```
+
+## 12. Structured pure-rule logging with `std.Log` & `std.Log.Sim`
+
+Log from pure game rules without depending on Godot by asking for `needs { std.Log }` (which defaults to `std.Log.Null` when no sink is wired). In unit tests, capture and assert structured events in memory with `provide { std.Log.Sim }` and `std.sim.Log.events()`:
+
+```blood
+pub fn apply_xp(mut hero: Hero, gained: i64) needs { std.Log } {
+    hero.xp += gained
+    if hero.xp >= 100 {
+        hero.xp -= 100
+        hero.level += 1
+        std.Log.info("level up", [.Int("level", hero.level), .Int("xp", hero.xp)])
+    }
+}
+
+test "apply_xp logs level up" {
+    provide { std.Log.Sim } {
+        let hero = Hero { level: 1, xp: 40 }
+        apply_xp(mut hero, 80)
+        let events = std.sim.Log.events()
+        assert events.len() == 1 && events[0].msg == "level up"
+    }
+}
+```
+
+`std.sim.Log` also exposes `.records()`, `.spans()`, `.drain()`, `.clear()`, `.len()`, and `.set_min_level(...)`, with zero clock or filesystem dependencies.
+
+## 13. Deterministic maps (`std.BTreeMap` & `std.OrderedMap`)
+
+When map iteration order must stay deterministic across removals or sorted by key (leaderboards, turn queues, deterministic simulations), prefer `std.BTreeMap<K, V>` (always ascending key order; `K: std.Ord`) or `std.OrderedMap<K, V>` (preserves insertion order even after `.remove()`). Both are supported by `gdblood_state` live-reload serialization (`StateCode`), `StateComparison`, and `@derive(gdblood_state.Difference)` state diffing:
+
+```blood
+@derive(gdblood_state.Difference)
+pub struct TurnBoard {
+    pub initiative: std.BTreeMap<i64, str> = std.BTreeMap.new()
+    pub queue: std.OrderedMap<str, i64> = std.OrderedMap.new()
 }
 ```

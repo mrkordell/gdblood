@@ -46,3 +46,23 @@ test "missing_imports detects newly added assets even when .godot/imported alrea
         assert missing_imports("/game", "client")?.is_empty()
     }
 }
+
+test "missing_imports requires .godot/uid_cache.bin when scenes or scripts exist" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game/godot")?
+        std.sys.write_text("/game/godot/project.godot", "config_version=5\n")?
+        // Without scenes or scripts, no uid_cache.bin is required.
+        assert missing_imports("/game", "godot")?.is_empty()
+
+        // Once a scene or script is present, missing .godot/uid_cache.bin triggers import.
+        std.sys.write_text("/game/godot/main.tscn", "[gd_scene format=3]\n")?
+        let found = missing_imports("/game", "godot")?
+        let made: Vec<str> = [item.made.clone() for item in found]
+        assert made == [".godot/uid_cache.bin"]
+
+        // Once Godot's import writes .godot/uid_cache.bin, subsequent runs stay fast and idempotent.
+        std.sys.Fs.make_dir_all("/game/godot/.godot")?
+        std.sys.write_text("/game/godot/.godot/uid_cache.bin", "uid")?
+        assert missing_imports("/game", "godot")?.is_empty()
+    }
+}

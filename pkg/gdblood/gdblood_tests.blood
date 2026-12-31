@@ -102,7 +102,7 @@ priv struct Shelf {
 }
 
 @derive(StateCode)
-priv struct Shelf.GdbloodStateCode { pub whole: Shelf }
+priv linear struct Shelf.GdbloodStateCode { pub whole: Shelf }
 
 impl StatePart for Shelf {
     fn save(part: Shelf, depth: u64) -> Variant { Shelf.GdbloodStateCode.save(part, depth + 1) }
@@ -423,7 +423,7 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert new.dice == old.dice && new.dice.randi() == old.dice.randi()
     // Neither has a number that the other type could be.
     assert new.depth == 4 && new.seed == 2
-    assert all.notes.any() { note => note.contains("`Gate.depth` does not fit") } && all.notes.any() { note => note.contains("`Gate.seed` does not fit") }
+    assert all.notes.any { note => note.contains("`Gate.depth` does not fit") } && all.notes.any { note => note.contains("`Gate.seed` does not fit") }
     assert all.notes.len() == 5
     assert all.notes[0].contains("no field `tag`")
 }
@@ -653,7 +653,7 @@ test "a struct by name refuses what was written for other fields, and says where
 }
 
 /// Beside each other in an `Array`.
-@derive(gdblood.GodotType)
+@derive(Copy, gdblood.GodotType)
 priv struct Limits { low: f64, high: f64 }
 
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name)
@@ -701,10 +701,10 @@ test "the error names the item that does not fit, and what it is" {
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Mixed { load: Vec<i32>, pace: f64, rate: Option<f64>, limit: i64 = 8, plan: Relaxed = Relaxed {} }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Relaxed { speed: f64 = 1.5, retries: i64 = 3 }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Bare {}
 
 /// The next of a row of numbers that looks random and is the same in every run.
@@ -802,7 +802,7 @@ test "records come from a Dictionary by cell, and an error names the cell" {
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct TreeRecord { name: str, children: Vec<TreeRecord> = [], by_name: Map<str, TreeRecord> = Map.new(), other: Vec<CellRecord> = [] }
 
-@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+@derive(Copy, gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct Crate<T> { it: T }
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
 priv struct TwoCrates { number: Crate<i64>, record: Crate<CellRecord> }
@@ -957,7 +957,7 @@ priv struct FrozenOther { pub count: i64 }
 priv struct EditTarget { pub sum: i64 = 0, pub tags: Vec<str> = [] }
 
 @inline(always)
-priv fn inline_edit_target<R>(mut target: EditTarget, body: |mut EditTarget| -> R) -> R {
+priv fn inline_edit_target<R>(mut target: EditTarget, body: (mut EditTarget) -> R) -> R {
     body(mut target)
 }
 
@@ -992,7 +992,7 @@ test "Frozen GodotType round-trips live handles and rejects forged or mistyped h
     let snap = freeze_again<FrozenSnap>([FrozenSnap { value: 77, label: "ok" }])
     let encoded = GodotType.to_variant<Frozen<FrozenSnap>>(snap)
     let .Some(decoded) = GodotType.from_variant<Frozen<FrozenSnap>>(encoded.clone()) else { assert false; return }
-    assert decoded == snap && decoded.read() { s => s.value } == 77
+    assert decoded == snap && decoded.read { s => s.value } == 77
 
     // Wrong type and forged integers are cleanly refused.
     assert GodotType.from_variant<Frozen<FrozenOther>>(encoded.clone()) is .None
@@ -1083,7 +1083,7 @@ priv enum HandStep {
     Batch { hands: Vec<Hand>, note: Option<str> }
 }
 
-@derive(GodotType, Eq)
+@derive(Copy, GodotType, Eq)
 priv enum MaybeTwo<T> {
     Empty
     One(T)
@@ -1131,7 +1131,7 @@ test "a payload enum crosses as an Array starting with the variant name" {
     assert misfit_of<HandStep>(encoded_step) == ""
 
     let generic_one: MaybeTwo<i64> = .Named { first: 10, second: 20 }
-    let encoded_gen = GodotType.to_variant<MaybeTwo<i64>>(generic_one.clone())
+    let encoded_gen = GodotType.to_variant<MaybeTwo<i64>>(generic_one)
     assert same_variant(encoded_gen, .Array([.String("Named"), .Int(10), .Int(20)]))
     assert GodotType.from_variant<MaybeTwo<i64>>(move encoded_gen) == .Some(generic_one)
     let generic_empty: MaybeTwo<str> = .Empty
@@ -1211,10 +1211,10 @@ test "a derived signal carries payload enums and reports malformed ones" {
     assert Signal.misfit<HandChosen>(0, .Array([.String("Bogus")]), cannot_check) == "[0]: `Hand` has no variant `Bogus` (expected one of Nothing, Paint, Pair, Move)"
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastZeroSig {}
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastFourSig {
     pub flag: bool
     pub count: i32
@@ -1222,7 +1222,7 @@ priv struct FastFourSig {
     pub cell: Vector2i
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FastObjSig {
     pub node: Node2D
     pub wall: FakeWall
@@ -1230,7 +1230,7 @@ priv struct FastObjSig {
     pub big: u64
 }
 
-@derive(Signal)
+@derive(Copy, Signal)
 priv struct FiveArgSig {
     pub a: i64
     pub b: i64
@@ -1453,4 +1453,44 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
     free_block<TestPlainSmall.State>(handle)
     // Non-plain class immediately returns -1.
     assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5) { mut _s, _dt => } == -1
+}
+
+@derive(Class)
+priv struct TestOrderedMaps.State {
+    pub node: Object
+    pub ordered: std.OrderedMap<str, i64> = std.OrderedMap.new()
+    pub sorted: std.BTreeMap<i64, str> = std.BTreeMap.new()
+}
+
+@derive(StateCode)
+priv linear struct TestOrderedMaps.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestOrderedMaps.State
+}
+
+impl ClassState for TestOrderedMaps.State {
+    fn save(state: TestOrderedMaps.State, mut out: Vec<DictionaryEntry>, only: str) { TestOrderedMaps.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestOrderedMaps.State, mut saved: SavedFields, mut objects: SavedObjects) { TestOrderedMaps.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestOrderedMaps.State, mut out: Vec<u64>) { TestOrderedMaps.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestOrderedMaps.State>> { state_key<TestOrderedMaps.State>() }
+}
+
+test "ClassState saves and restores OrderedMap and BTreeMap fields" {
+    let before: TestOrderedMaps.State = Class.create<TestOrderedMaps.State>(Object.none())
+    before.ordered.insert("second", 2)
+    before.ordered.insert("first", 1)
+    before.sorted.insert(20, "twenty")
+    before.sorted.insert(5, "five")
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<TestOrderedMaps.State>(before, mut entries, "")
+
+    let after: TestOrderedMaps.State = Class.create<TestOrderedMaps.State>(Object.none())
+    let fields = SavedFields { type_name: "TestOrderedMaps", entries }
+    let objects = SavedObjects {}
+    Class.load<TestOrderedMaps.State>(mut after, mut fields, mut objects)
+    assert after.ordered.keys() == ["second", "first"]
+    assert after.ordered.get_cloned("second") == .Some(2)
+    assert after.ordered.get_cloned("first") == .Some(1)
+    assert after.sorted.keys_cloned() == [5, 20]
+    assert after.sorted.get_cloned(5) == .Some("five")
+    assert after.sorted.get_cloned(20) == .Some("twenty")
 }

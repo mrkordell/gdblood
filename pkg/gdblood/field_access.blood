@@ -41,7 +41,7 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move value: V,
-    change: |mut T, move V| -> R,
+    change: (mut T, move V) -> R,
 ) -> R needs { Godot } {
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (out_shared, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
@@ -70,7 +70,7 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move value: V,
-    change: |mut T, move V| -> R,
+    change: (mut T, move V) -> R,
 ) -> R needs { Godot } {
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (changed, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
@@ -90,7 +90,7 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move empty: V,
-    change: |mut T, move V| -> V,
+    change: (mut T, move V) -> V,
 ) -> V needs { Godot } {
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (changed, out_plain, taken) = apply_field_change<T, V, V>(move shared, move plain, guard, move empty, change)
@@ -181,7 +181,7 @@ pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: s
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move element: E,
-    push: |mut T, move NewElement<E>| -> Option<RefusedElement<E>>,
+    push: (mut T, move NewElement<E>) -> Option<RefusedElement<E>>,
 ) needs { Godot } {
     let given = NewElement { element: move element, room: Vec.new() }
     loop {
@@ -197,7 +197,7 @@ pub fn push_kept<T: Class + std.Storable + std.Portable + std.Shareable, E: std.
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move element: E,
-    push: |mut T, move NewElement<E>| -> Option<RefusedElement<E>>,
+    push: (mut T, move NewElement<E>) -> Option<RefusedElement<E>>,
 ) needs { Godot } {
     let given = NewElement { element: move element, room: Vec.new() }
     loop {
@@ -228,7 +228,7 @@ priv fn apply_field_change<T: Class + std.Storable + std.Portable + std.Shareabl
     move plain: Option<T>,
     guard: Shared<std.sync.Mutex<bool>>,
     move value: V,
-    change: |mut T, move V| -> R,
+    change: (mut T, move V) -> R,
 ) -> (Option<Shared<CountedValue<T>>>, Option<T>, R) {
     // A closure can neither move what is outside it nor return what it made from that, so all of it goes through
     // these.

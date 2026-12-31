@@ -95,7 +95,7 @@ priv fn forget_programs(kept: str, most: u64) needs { std.sys.Fs } fails { Stopp
         let about = (try std.sys.Fs.stat(path)).ok() ?? continue
         found.push((about.modified.ns, path[0..path.len() - ".used".len()].clone()))
     }
-    found.sort_by() { a, b => b.0.cmp(a.0) }
+    found.sort_by { a, b => b.0.cmp(a.0) }
     for i in most..std.num.max(most, found.len()) {
         // Another command may have done it, and a program that runs goes on.
         for path in [found[i].1.clone(), "${found[i].1}.used"] { let _ = (try std.sys.Fs.remove(path)).is_ok() }
@@ -209,9 +209,18 @@ priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u6
 /// Up to this many for each of `--jobs`, every case has a process of its own.
 pub const CASES_ALONE: u64 = 4
 
-/// Runs the calls in as few processes as it can, `width` of them at once. Where one stops, by a mistake in the rule or
+@derive(Copy)
+pub struct CaseRunOptions {
+    pub width: u64
+    pub limit: u64
+    pub is_quiet: bool = false
+    pub has_memory: bool = false
+}
+
+/// Runs the calls in as few processes as it can, `opts.width` of them at once. Where one stops, by a mistake in the rule or
 /// because it takes too long, the others go on in a new one.
-pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool, has_memory: bool, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn run_all_cases(calls: Vec<CaseCall>, opts: CaseRunOptions, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let (width, limit, is_quiet, has_memory) = (opts.width, opts.limit, opts.is_quiet, opts.has_memory)
     if has_memory || calls.len() <= width * CASES_ALONE { return run_cases(calls, width, limit, is_quiet)? }
     let ends: Vec<CaseEnd> = Vec.filled(calls.len(), CaseEnd { status: 2, why: "it was not run" })
     let waiting: Vec<u64> = [i for i in 0..calls.len()]
@@ -363,7 +372,7 @@ priv fn trap_text(errors: str) -> str {
     for line in errors.lines() {
         if !line.starts_with("blood trap: ") { continue }
         let at = (try line.find(" at ")).ok() ?? break
-        let place = line[at + " at ".len()..line.len()].clone()
+        let place = line[at + " at ".len()..].clone()
         let function = (text_between(line, " in ", " at ") ?? "").split(":")
         if find_unfit_stop(errors) is .Some(stop) { return stop.text() }
         // Some mistakes, such as a division by zero, have no more to say than their kind.

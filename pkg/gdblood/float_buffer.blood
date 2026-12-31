@@ -137,7 +137,7 @@ pub fn FloatBuffer.set_translations3d(mut buf: FloatBuffer, start_instance: u64,
 
 /// Streams writes into `buf` in L1-friendly chunks of at most `chunk_len` floats without allocating
 /// a full-size `Vec<f32>`. `body` receives `(offset, mut chunk)` and fills every element of `chunk`.
-pub fn FloatBuffer.write_chunks(mut buf: FloatBuffer, chunk_len: u64, body: |u64, mut [f32]| -> ()) needs { Godot } {
+pub fn FloatBuffer.write_chunks(mut buf: FloatBuffer, chunk_len: u64, body: (u64, mut [f32]) -> ()) needs { Godot } {
     if buf.length == 0 { return }
     let size = if chunk_len == 0 { 1024 } else if chunk_len > buf.length { buf.length } else { chunk_len }
     let scratch: Vec<f32> = Vec.filled(size, 0.0f32)
@@ -152,7 +152,7 @@ pub fn FloatBuffer.write_chunks(mut buf: FloatBuffer, chunk_len: u64, body: |u64
 }
 
 /// Like `write_chunks`, pre-loading the existing floats of each chunk before calling `body`.
-pub fn FloatBuffer.edit_chunks(mut buf: FloatBuffer, chunk_len: u64, body: |u64, mut [f32]| -> ()) needs { Godot } {
+pub fn FloatBuffer.edit_chunks(mut buf: FloatBuffer, chunk_len: u64, body: (u64, mut [f32]) -> ()) needs { Godot } {
     if buf.length == 0 { return }
     let size = if chunk_len == 0 { 1024 } else if chunk_len > buf.length { buf.length } else { chunk_len }
     let scratch: Vec<f32> = Vec.filled(size, 0.0f32)

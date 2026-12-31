@@ -87,12 +87,13 @@ priv fn hash_source_at_once_in(root: str, gdblood: str) -> str needs { std.sys.F
     let parts: Vec<Vec<SourcePath>> = []
     for _ in 0..READERS { parts.push([]) }
     for i in 0..files.len() { parts[i * READERS / files.len()].push(files[i].clone()) }
-    let read = std.tasks.par_map(parts.view_of(), |part: Vec<SourcePath>| -> Result<Vec<str>, Stopped> {
-        try {
+    let read = std.tasks.par_map(parts.view_of(), { part =>
+        let res: Result<Vec<str>, Stopped> = try {
             let lines: Vec<str> = []
             for file in part { lines.push(hash_line(file)?) }
             lines
         }
+        res
     })
     let lines: Vec<str> = []
     for part in read { for line in part.clone()? { lines.push(line.clone()) } }
@@ -207,7 +208,7 @@ priv fn bytes_without_returns(bytes: [u8]) -> std.bytes.Bytes {
         kept.push_bytes(bytes[start..i])
         start = i + 1
     }
-    kept.push_bytes(bytes[start..bytes.len()])
+    kept.push_bytes(bytes[start..])
     kept
 }
 

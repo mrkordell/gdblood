@@ -47,13 +47,13 @@ pub fn closest_names(wrong: str, names: Vec<str>, count: u64, least: f64) -> Vec
         let score = word_likeness(wrong.lower(), name.lower())
         // `text` is meant by `txet`, and it is `set_text` here.
         for way in ["set_", "get_", "is_", "on_"] {
-            if name.starts_with(way) && !wrong.starts_with(way) { score = std.num.max(score, word_likeness(wrong.lower(), name[way.len()..name.len()].clone())) }
+            if name.starts_with(way) && !wrong.starts_with(way) { score = std.num.max(score, word_likeness(wrong.lower(), name[way.len()..].clone())) }
         }
         // `look_up` for `lookup`.
         if name.replace("_", "").lower() == wrong.replace("_", "").lower() { score = std.num.max(score, 1.4) }
         if score >= least { scored.push((score, name.clone())) }
     }
-    scored.sort_by() { a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1, b.1) } }
+    scored.sort_by { a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1, b.1) } }
     let out: Vec<str> = []
     for entry in scored { if out.len() < count { out.push(entry.1.clone()) } }
     out

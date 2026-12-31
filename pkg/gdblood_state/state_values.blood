@@ -12,6 +12,7 @@ pub const LARGE: str = "large number"
 pub struct NotKept {}
 
 /// The numbers Godot has no type of its own for.
+@sealed
 pub trait SavedNumber {
     fn save(x: Self) -> i64
     fn load(value: i64) -> Option<Self>
@@ -63,6 +64,12 @@ pub fn add_to_list<T>(mut list: Vec<T>, move item: T) { list.push(move item) }
 pub fn empty_map<K: std.Eq + std.Hash, V>() -> Map<K, V> { Map.new() }
 
 @cold
+pub fn empty_ordered_map<K: std.Eq + std.Hash, V>() -> std.OrderedMap<K, V> { std.OrderedMap.new() }
+
+@cold
+pub fn empty_btree_map<K: std.Ord, V>() -> std.BTreeMap<K, V> { std.BTreeMap.new() }
+
+@cold
 pub fn empty_set<T: std.Eq + std.Hash>() -> Set<T> { Set.new() }
 
 @cold
@@ -75,6 +82,44 @@ pub fn load_map<K: std.Eq + std.Hash, V>(move keys: Vec<K>, move values: Vec<V>)
         let .Some(value) = waiting.pop_front() else { fail NotKept {} }
         out.insert(move key, move value)
     }
+    out
+}
+
+@cold
+pub fn load_ordered_map<K: std.Eq + std.Hash, V>(move keys: Vec<K>, move values: Vec<V>) -> std.OrderedMap<K, V> fails { NotKept } {
+    if keys.len() != values.len() { fail NotKept {} }
+    let out: std.OrderedMap<K, V> = std.OrderedMap.new()
+    let waiting: std.VecDeque<V> = std.VecDeque.new()
+    for value in move values { waiting.push_back(move value) }
+    for key in move keys {
+        let .Some(value) = waiting.pop_front() else { fail NotKept {} }
+        out.insert(move key, move value)
+    }
+    out
+}
+
+@cold
+pub fn load_btree_map<K: std.Ord, V>(move keys: Vec<K>, move values: Vec<V>) -> std.BTreeMap<K, V> fails { NotKept } {
+    if keys.len() != values.len() { fail NotKept {} }
+    let out: std.BTreeMap<K, V> = std.BTreeMap.new()
+    let waiting: std.VecDeque<V> = std.VecDeque.new()
+    for value in move values { waiting.push_back(move value) }
+    for key in move keys {
+        let .Some(value) = waiting.pop_front() else { fail NotKept {} }
+        out.insert(move key, move value)
+    }
+    out
+}
+
+pub fn ordered_keys<K: std.Clone, V>(map: std.OrderedMap<K, V>) -> Vec<K> { map.keys() }
+
+pub fn ordered_values<K, V: std.Clone>(map: std.OrderedMap<K, V>) -> Vec<V> { map.values() }
+
+pub fn btree_keys<K: std.Clone, V>(map: std.BTreeMap<K, V>) -> Vec<K> { map.keys_cloned() }
+
+pub fn btree_values<K, V: std.Clone>(map: std.BTreeMap<K, V>) -> Vec<V> {
+    let out: Vec<V> = Vec.with_capacity(map.len())
+    map.for_each { _k, v => out.push(v.clone()) }
     out
 }
 

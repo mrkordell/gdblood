@@ -91,6 +91,8 @@ pub trait StatePart {
         gdblood.note_cannot_keep,
         gdblood.start_empty,
         gdblood_state.empty_map,
+        gdblood_state.empty_ordered_map,
+        gdblood_state.empty_btree_map,
         gdblood_state.empty_set,
         gdblood.load_exported,
         gdblood.load_value,
@@ -101,7 +103,13 @@ pub trait StatePart {
         gdblood.load_list,
         gdblood.load_parts,
         gdblood_state.load_map,
+        gdblood_state.load_ordered_map,
+        gdblood_state.load_btree_map,
         gdblood_state.load_set,
+        gdblood_state.ordered_keys,
+        gdblood_state.ordered_values,
+        gdblood_state.btree_keys,
+        gdblood_state.btree_values,
         gdblood.open_saved,
         gdblood.is_variant,
         gdblood_state.no_such_variant,
@@ -133,7 +141,7 @@ pub fn derive_state_code(s: std.meta.Schema) -> std.meta.DerivePlan {
 }
 
 priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
-    let fields = struct_fields(s, "a type that stands for a state")?
+    let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("", "a type that stands for a state must be a struct") }
     let b = std.meta.builder(s)
     let whole = fields[0].ty
     let .Named { def, args } = gdblood_state.type_node(b, whole) else { fail refuse("", "the first field has to be a struct or an enum") }

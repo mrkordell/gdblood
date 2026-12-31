@@ -60,7 +60,7 @@ pub fn RowNames.find_field(rows: RowNames, path: str) -> Option<Columns> {
 
 /// What a part of the result is called in the file: `days[2].built` -> `want.days[2].built`
 pub fn RowNames.path_of(rows: RowNames, path: str) -> str {
-    if rows.is_single && (path == "result" || path.starts_with("result.") || path.starts_with("result[")) { return "want${path["result".len()..path.len()]}" }
+    if rows.is_single && (path == "result" || path.starts_with("result.") || path.starts_with("result[")) { return "want${path["result".len()..]}" }
     if path == "" { "want" } else { "want.$path" }
 }
 
@@ -345,7 +345,7 @@ pub fn Columns.match_row(columns: Columns, row: Node, other: Node) -> MatchedRow
 
 /// The number that means "none" in a column, if there is one.
 pub fn Columns.none_of(columns: Columns, name: str) -> Option<i64> {
-    if columns.none.contains(name) { columns.none.get_cloned(name) ?? .None } else { columns.none.get_cloned("*") ?? .None }
+    if columns.none.get_cloned(name) is .Some(found) { found } else { columns.none.get_cloned("*") ?? .None }
 }
 
 /// Whether the column has names, and none for this number.

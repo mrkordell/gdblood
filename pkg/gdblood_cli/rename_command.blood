@@ -483,7 +483,7 @@ priv fn rename_in_code(workspace: GameWorkspace, sources: Vec<SourceFile>, class
     let rules = "Migration { rules: [\n"
     for name in sorted {
         let from = full_name(class.namespace_name, name)
-        let to = full_name(class.namespace_name, "${options.new}${name[options.old.len()..name.len()]}")
+        let to = full_name(class.namespace_name, "${options.new}${name[options.old.len()..]}")
         rules.push("    .Rename { from: \"$from\", to: \"$to\", origin: .Workspace }\n")
     }
     rules.push("] }\n")
@@ -559,7 +559,7 @@ pub fn replace_tokens(file: SourceFile, indexes: Vec<u64>, by: str) -> str {
         text.push(by)
         from = file.tokens[index].end
     }
-    text.push(file.text[from..file.text.len()])
+    text.push(file.text[from..])
     text
 }
 
@@ -681,7 +681,7 @@ priv fn without_links(root: str, options: RenameOptions, files: Vec<ChangedFile>
             outside.push("${file.path} is $real")
             continue
         }
-        let path: str = real[real_root.len() + 1..real.len()].clone()
+        let path: str = real[real_root.len() + 1..].clone()
         let is_new = true
         for other in found {
             if other.path != path { continue }

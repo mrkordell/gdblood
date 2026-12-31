@@ -51,7 +51,7 @@ pub fn Harbour.State.ship_comes(mut s: Harbour.State) {
 
 /// @handler with id
 pub fn Harbour.State.send(mut s: Harbour.State, id: i64) {
-    s.ships.retain() { ship => ship.id != id }
+    s.ships.retain { ship => ship.id != id }
     s.sent += 1
 }
 
@@ -76,7 +76,7 @@ test "a ship is sent" {
 - **`changed`** shows them. It runs after `_ready` and each change. Don't call it.
   Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
-  `me.edit() { mut s => s.send(3) }`. Inside `edit` call no engine: return what it needs, call after.
+  `me.edit { mut s => s.send(3) }`. Inside `edit` call no engine: return what it needs, call after.
 - `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_input` need nothing.
 
 ## How Blood writes it
@@ -105,7 +105,7 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
     let names: Vec<str> = []  // An empty list needs its type
     for i in 0..cranes.len() { names.push(cranes[i].name.clone()) }
     for c in mut cranes { wreck(mut c) }  // `mut` for a function, none for a method
-    if (cranes.any() { c => c.load == .Empty }) || cranes[0].load == (Cargo.Coal(3)) { names.sort() }
+    if (cranes.any { c => c.load == .Empty }) || cranes[0].load == (Cargo.Coal(3)) { names.sort() }
     let number: Option<i64> = try std.num.parse_i64(text)  // `.None` if it fails
     let twice = cranes[0].lift(number ?? 1) catch { Broken { why } => 0 }
     let .Some(first) = names.get_cloned(0) else { return .None }

@@ -73,7 +73,7 @@ test "in the generated files, only what has no object first is called on a singl
             let classes = SingletonClasses.read("../..", sources)?
             let names: Vec<(str, bool)> = [("clone", false), ("connect", false), ("id", false), ("has_meta", false)]
             for line in (classes.files.get_cloned(class) ?? "").lines() {
-                let rest = if line.starts_with("pub fn $class.") { line["pub fn $class.".len()..line.len()].clone() } else { continue }
+                let rest = if line.starts_with("pub fn $class.") { line["pub fn $class.".len()..].clone() } else { continue }
                 let name = rest.split("(")[0].split("<")[0].clone()
                 if name != "singleton" { names.push((name, !rest.contains("(obj:"))) }
             }
@@ -110,4 +110,14 @@ test "a change shows its lines and no others" {
         ("a\nb\nc\nd", "a\nC\nd", "  2 - b\n  2 + C\n  3 - c\n"),
         ("a", "a\nb", "  2 + b\n"),
     ] { assert show_changes(ChangedFile { path: "f", before: before.clone(), after: after.clone() }) == "f\n$shown" }
+}
+
+test "upgrade reports the pinned Blood version and blood rewrite --from --to --in hint" {
+    assert blood_in_workspace("Workspace {\n    toolchain: \"0.0.28\"\n    members: [\"game\"]\n}\n") == "0.0.28"
+    assert blood_in_workspace("Workspace { members: [\"game\"] }\n") == ""
+    assert rewrite_hint("", "0.0.29", ["game"]) == ""
+    assert rewrite_hint("0.0.28", "", ["game"]) == ""
+    assert rewrite_hint("0.0.29", "0.0.29", ["game"]) == ""
+    assert rewrite_hint("0.0.28", "0.0.29", ["game", "rules"]) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in game --in rules` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in game --in rules --apply`."
+    assert rewrite_hint("0.0.28", "0.0.29", []) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in <pkg>` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in <pkg> --apply`."
 }

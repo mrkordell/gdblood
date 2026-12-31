@@ -43,7 +43,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood setup [GAME]` | Build library and run initial Godot import in a fresh clone/worktree |
 | `gdblood check [GAME] [--quick] [--json]` | Fail-fast verification including `.tscn`/`.tres`/`[sub_resource]` property checks (`--quick` skips Godot; exit `0`/`1`/`2`) |
 | `gdblood doctor [--json]` | Diagnose Blood, compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
-| `gdblood test [GAME] [-- BLOOD ARGS]` | Generate bindings, type-check all extension code, and run Blood unit tests |
+| `gdblood test [GAME] [-k PATTERN] [-- BLOOD ARGS]` | Generate bindings, type-check all extension code, and run Blood unit tests (`-k` / `--filter` filters tests directly) |
 | `gdblood build [GAME] [--release\|--debug\|--for-debugger\|--exports]` | Build native extension (`--to FILE` writes a standalone library) |
 | `gdblood build [GAME] --target TARGET` | Cross-compile (`linux-x86_64`, `windows-x86_64`, `macos-arm64`, `macos-x86_64`, `all`) + `.made-from` hashes |
 | `gdblood run / watch [GAME] [-- GODOT ARGS]` | Build and run; `watch` rebuilds on save and live-applies `.tres` edits on Linux (`--build-only` for editor) |
@@ -58,7 +58,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood version` (`--version`, `-V`) | Print gdblood version, active Blood version, and host target |
 | `gdblood source LOG` | Identify the exact source/commit that built the library named in a player's log |
 
-## Modern v0.5 architecture & idioms
+## Modern v0.6 architecture & idioms
 
 - **Pure `State` first, Godot second:** put game data and rules on `Foo.State` (`fn Foo.State.tick(mut s: Foo.State)`), including pure frame ticks `pub fn Foo.State._process(mut s: Foo.State, delta: f64)` (uses gdblood's direct plain-state fast path — zero Godot boundary overhead and directly unit-testable!).
 - **Reactive `changed(me, s)`:** runs after `_ready` and whenever state mutates. Sync UI with `gdblood.show_rows(...)` (one per container) and `line.show_text(s.name)` (preserves caret). Never call `changed` manually.
