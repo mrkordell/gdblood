@@ -1016,7 +1016,7 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     ]
     if p.session.is_headless { godot_args.push("--headless") }
     let godot_env = godot_environment(godot, [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"), ("GDBLOOD_PLAY_ROOT", p.root()),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"), ("GDBLOOD_PLAY_ROOT", p.root()), ("GDBLOOD_PLAY_QUIET", if p.is_quiet { "1" } else { "0" }),
     ])
     p.session.folder = launch_play_session(p.root(), p.gdblood, p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot, godot_args, godot_env)?
     p.session.is_stopped = false
@@ -1249,6 +1249,15 @@ pub fn split_quiet_flag(command: str) -> (str, bool) {
     }
 }
 
+priv fn matches_ascii_at(text: str, at: u64, needle: str) -> bool {
+    let m = needle.len()
+    if at + m > text.len() { return false }
+    for j in 0..m {
+        if text.byte(at + j) != needle.byte(j) { return false }
+    }
+    true
+}
+
 priv fn strip_one_quiet_flag(command: str) -> (str, bool) {
     let quote: u8 = 0
     let escaped = false
@@ -1272,7 +1281,7 @@ priv fn strip_one_quiet_flag(command: str) -> (str, bool) {
             i += 1
             continue
         }
-        if i + 7 <= n && command[i..i + 7] == "--quiet" {
+        if ch == '-' && matches_ascii_at(command, i, "--quiet") {
             let before_ok = i == 0 || command.byte(i - 1) == ' '
             let after_ok = i + 7 == n || command.byte(i + 7) == ' '
             if before_ok && after_ok {
