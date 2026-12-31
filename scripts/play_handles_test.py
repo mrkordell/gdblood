@@ -66,6 +66,7 @@ var card_clicks: int = 0
 var dropped: String = ""
 var _ticks: int = 0
 var settle_result: Dictionary = {}
+var _detached: Node = null
 
 
 func _ready() -> void:
@@ -110,6 +111,30 @@ func _process(_delta: float) -> void:
 func remove_temp() -> void:
 	if has_node("TempBtn"):
 		get_node("TempBtn").free()
+
+
+func detach_node() -> void:
+	if has_node("DetachBtn"):
+		_detached = get_node("DetachBtn")
+		remove_child(_detached)
+
+
+func _exit_tree() -> void:
+	if _detached != null and is_instance_valid(_detached):
+		_detached.free()
+		_detached = null
+
+
+func check_invalid_handles() -> Array[bool]:
+	var tree_ref: SceneTree = get_tree()
+	var handles_val: Variant = tree_ref.get("handles")
+	var out: Array[bool] = []
+	if handles_val is Object:
+		var h: Object = handles_val
+		for tok: String in ["@", "@0", "@-1", "@abc", "@1foo"]:
+			var res: Variant = h.call("is_handle", tok)
+			out.append(res is bool and res == true)
+	return out
 
 
 func run_smart_settle() -> void:
@@ -274,6 +299,13 @@ offset_right = 280.0
 offset_bottom = 300.0
 text = "Vanish"
 
+[node name="DetachBtn" type="Button" parent="."]
+offset_left = 300.0
+offset_top = 260.0
+offset_right = 420.0
+offset_bottom = 300.0
+text = "Detach"
+
 [node name="DragSrc" type="ColorRect" parent="."]
 offset_left = 20.0
 offset_top = 330.0
@@ -349,6 +381,7 @@ def main() -> int:
         h_name = find_handle(handles1, "NameField")
         h_pass = find_handle(handles1, "PasswordField")
         h_temp = find_handle(handles1, "TempBtn")
+        h_detach = find_handle(handles1, "DetachBtn")
         h_status = find_handle(handles1, "Status")
 
         assert h_buy_a != h_buy_b
@@ -403,18 +436,45 @@ def main() -> int:
         run_play(project, "say --clear")
         print("ok: @N targeting in click, press, hover, say --at, and changed_handles")
 
-        # 4. `type @N "..."` and masked `LineEdit.secret`
+        # 4. `type @N "..."`, literal `@123 Main St`, empty quotes, non-text guard, and masked `LineEdit.secret`
         type_name = parse_last_json(run_play(project, f'type {h_name} "Aria"', "--json"))
         assert not type_name.get("error"), type_name
         assert parse_last_json(run_play(project, "get $NameField.text", "--json"))["value"] == "Aria"
 
+        # Typing literal text starting with `@<digits> ` into an already-focused field must NOT be hijacked as a handle!
+        run_play(project, "set NameField.text = ''")
+        lit_type = parse_last_json(run_play(project, "type @123 Main St", "--json"))
+        assert not lit_type.get("error"), f"literal '@123 Main St' was wrongly hijacked: {lit_type}"
+        assert parse_last_json(run_play(project, "get $NameField.text", "--json"))["value"] == "@123 Main St"
+
+        # Empty quotes `type @N ""` must not type literal `""` characters.
+        run_play(project, "set NameField.text = ''")
+        empty_type = parse_last_json(run_play(project, f'type {h_name} ""', "--json"))
+        assert not empty_type.get("error"), empty_type
+        assert parse_last_json(run_play(project, "get $NameField.text", "--json"))["value"] == ""
+
+        # Targeting a non-text BaseButton with `type @Btn "..."` must be refused instead of clicking the button.
+        bad_type = run_play(project, f'type {h_buy_a} "nope"', "--json")
+        assert bad_type.returncode == 1
+        assert "not a text input" in parse_last_json(bad_type).get("error", ""), bad_type.stdout
+
         type_secret = parse_last_json(run_play(project, f'type {h_pass} "s3cr3t!"', "--json"))
         assert not type_secret.get("error"), type_secret
-        assert "s3cr3t!" not in json.dumps(type_secret.get("changed", [])), f"secret leaked in changed: {type_secret}"
+        type_secret_out = {k: v for k, v in type_secret.items() if k != "command"}
+        assert "s3cr3t!" not in json.dumps(type_secret_out), f"secret leaked in type response: {type_secret_out}"
+        assert "*******" in type_secret.get("text", ""), type_secret
         look_after_pass = parse_last_json(run_play(project, "look", "--json"))
         assert "s3cr3t!" not in json.dumps(look_after_pass), f"secret leaked in look: {look_after_pass}"
         assert look_after_pass["handles"][h_pass]["words"] == "*******", look_after_pass["handles"][h_pass]
-        print("ok: type @N and masked LineEdit.secret (zero plaintext leakage)")
+        tree_plain = run_play(project, "tree")
+        assert "s3cr3t!" not in tree_plain.stdout and "*******" in tree_plain.stdout, tree_plain.stdout
+        tree_json = parse_last_json(run_play(project, "tree", "--json"))
+        assert "s3cr3t!" not in json.dumps(tree_json), f"secret leaked in tree --json: {tree_json}"
+        get_plain = run_play(project, "get PasswordField")
+        assert "s3cr3t!" not in get_plain.stdout and "*******" in get_plain.stdout, get_plain.stdout
+        get_json = parse_last_json(run_play(project, "get PasswordField", "--json"))
+        assert "s3cr3t!" not in json.dumps(get_json), f"secret leaked in get PasswordField --json: {get_json}"
+        print("ok: type @N, literal @123 Main St, empty quotes, non-text guard, and masked LineEdit.secret across look/tree/get/type")
 
         # 5. `drag @Src @Dst` using handles obtained from `tree --json`
         tree_root = parse_last_json(run_play(project, "tree", "Main", "--json"))["value"]["children"]
@@ -440,6 +500,12 @@ def main() -> int:
         assert noop_plain.returncode == 0
         assert "All that changed has also changed without input before" in noop_plain.stdout, noop_plain.stdout
 
+        # When a real change accompanies the ambient ticking clock, `only_by_itself` must NOT be true!
+        real_with_clock = parse_last_json(run_play(project, f"press {h_buy_b}", "--json"))
+        assert not real_with_clock.get("error"), real_with_clock
+        assert real_with_clock.get("changed"), real_with_clock
+        assert not real_with_clock.get("only_by_itself"), f"expected only_by_itself absent/false on real change: {real_with_clock}"
+
         # Smart settle: ClockLabel ticks every single frame, yet is already known ambient, so
         # `handles.settle(8, 2)` finishes immediately in 2 quiet frames instead of stalling to 8!
         run_play(project, "get $Main.run_smart_settle()")
@@ -447,17 +513,25 @@ def main() -> int:
         sr = parse_last_json(run_play(project, "get $Main.settle_result", "--json"))["value"]
         assert sr.get("settled") is True, f"smart settle should settle despite ambient clock: {sr}"
         assert int(sr.get("frames", 99)) == 2, f"smart settle stalled instead of finishing in 2 quiet frames: {sr}"
-        print(f"ok: smart settle finished in {sr['frames']} frames despite continuously ticking clock + only_by_itself note")
+        print(f"ok: smart settle finished in {sr['frames']} frames despite continuously ticking clock + only_by_itself true/false")
 
-        # 7. Freed handle error & unknown handle error
+        # 7. Freed handle error, detached handle error, unknown handle error, and invalid `@` tokens
         run_play(project, "get $Main.remove_temp()")
         freed_click = run_play(project, f"click {h_temp}", "--json")
         assert freed_click.returncode == 1
-        assert "is gone" in parse_last_json(freed_click).get("error", ""), freed_click.stdout
+        assert "is gone (the node was freed)" in parse_last_json(freed_click).get("error", ""), freed_click.stdout
+
+        run_play(project, "get $Main.detach_node()")
+        detached_click = run_play(project, f"click {h_detach}", "--json")
+        assert detached_click.returncode == 1
+        assert "is detached (no longer in the scene tree)" in parse_last_json(detached_click).get("error", ""), detached_click.stdout
 
         unknown_click = run_play(project, "click @99999", "--json")
         assert unknown_click.returncode == 1
         assert "no handle @99999" in parse_last_json(unknown_click).get("error", ""), unknown_click.stdout
+
+        invalid_checks = parse_last_json(run_play(project, "get $Main.check_invalid_handles()", "--json"))["value"]
+        assert invalid_checks == [False, False, False, False, False], f"invalid @ tokens must not match is_handle: {invalid_checks}"
 
         # 8. Also verify `ui-audit` and `scene-audit` run cleanly inside strict warnings-as-errors project
         ua = parse_last_json(run_play(project, "ui-audit", "--json"))

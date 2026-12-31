@@ -23,7 +23,7 @@ func words(node: Node) -> String:
 		var own := text_of(node)
 		if own:
 			return own
-		if node is BaseButton or (node is Control and play.handles and play.handles.is_active(node)):
+		if node is BaseButton or (node is Control and play.handles and play.handles.listens(node)):
 			var inside := labels_in(node)
 			if inside:
 				return clean(" ".join(inside))

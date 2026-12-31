@@ -754,7 +754,7 @@ func cmd_say(rest: String) -> void:
 			if play.handles and play.handles.is_handle(at_arg):
 				var target: Node = play.node_for(at_arg)
 				if target == null:
-					play.reply.error = "%s is gone (the node was freed)" % at_arg if play.handles.is_known_handle(at_arg) else "there is no handle %s" % at_arg
+					play.reply.error = play.handles.why_missing(at_arg)
 					return
 				if target is Control:
 					var rect: Rect2 = (target as Control).get_global_transform_with_canvas() * Rect2(Vector2.ZERO, (target as Control).size)

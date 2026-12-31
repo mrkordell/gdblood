@@ -480,7 +480,7 @@ func place_of(text: String) -> Dictionary:
 	if play.handles and play.handles.is_handle(text):
 		var target: Node = play.node_for(text)
 		if target == null:
-			play.reply.error = "%s is gone (the node was freed)" % text if play.handles.is_known_handle(text) else "there is no handle %s. `look` lists current handles" % text
+			play.reply.error = play.handles.why_missing(text)
 			return {}
 		return await _place_of_node(target)
 	var parts := text.split(",")
@@ -933,7 +933,7 @@ func press(wanted: String, frames: int) -> void:
 	if play.handles and play.handles.is_handle(wanted):
 		var target: Node = play.node_for(wanted)
 		if target == null:
-			play.reply.error = "%s is gone (the node was freed)" % wanted if play.handles.is_known_handle(wanted) else "there is no handle %s. `look` lists current handles" % wanted
+			play.reply.error = play.handles.why_missing(wanted)
 			return
 		if target is BaseButton:
 			if can_press(target):
@@ -1414,21 +1414,36 @@ func focused() -> Control:
 	return play.root.gui_get_focus_owner()
 
 
+func _unquote_type_payload(raw: String) -> String:
+	if raw.length() >= 2 and raw[0] in "\"'" and raw[-1] == raw[0]:
+		return raw.substr(1, raw.length() - 2).replace("\\\"", "\"")
+	return raw
+
+
 func type(text: String) -> void:
 	if play.handles:
 		var m := _type_handle_re.search(text)
 		if m != null:
 			var token := m.get_string(1)
-			var payload := unquoted(m.get_string(2))
-			var target: Node = play.node_for(token)
-			if target == null:
-				play.reply.error = "%s is gone (the node was freed)" % token if play.handles.is_known_handle(token) else "there is no handle %s. `look` lists current handles" % token
+			var raw_rest := m.get_string(2)
+			var is_quoted := raw_rest.length() >= 2 and raw_rest[0] in "\"'" and raw_rest[-1] == raw_rest[0]
+			var cur_focus := focused()
+			var is_known: bool = play.handles.is_known_handle(token)
+			var as_target := (is_known and (is_quoted or cur_focus == null)) or (cur_focus == null and is_quoted)
+			if as_target:
+				var payload := _unquote_type_payload(raw_rest)
+				var target: Node = play.node_for(token)
+				if target == null:
+					play.reply.error = play.handles.why_missing(token)
+					return
+				if not (target is LineEdit or target is TextEdit):
+					play.reply.error = "%s (%s) is not a text input (LineEdit or TextEdit)" % [name_of(target), target.get_class()]
+					return
+				var place: Dictionary = await _place_of_node(target)
+				if not place:
+					return
+				await with_changes(type_into.bind(place, target, payload))
 				return
-			var place: Dictionary = await _place_of_node(target)
-			if not place:
-				return
-			await with_changes(type_into.bind(place, target, payload))
-			return
 	await with_changes(type_letters.bind(text))
 
 
@@ -1441,6 +1456,9 @@ func type_into(place: Dictionary, target: Node, text: String) -> void:
 	if is_instance_valid(target) and target is Control and target.is_inside_tree() and focused() != target:
 		(target as Control).grab_focus()
 		await play.frames(1)
+	if text.is_empty():
+		play.reply.text = "focused %s (empty text)" % name_of(target)
+		return
 	await type_letters(text)
 
 
@@ -1453,7 +1471,8 @@ func type_letters(text: String) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "text_changed" in ear.heard and is_instance_valid(control):
-		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(control.text)]
+		var shown_text: String = play.handles.text_of(control) if (play.handles and control is LineEdit and control.secret) else str(control.text)
+		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(shown_text)]
 	elif control is LineEdit or control is TextEdit:
 		var why := "`play` does not know why"
 		if not control.editable:

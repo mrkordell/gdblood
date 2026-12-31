@@ -457,7 +457,7 @@ func find(path: String) -> Node:
 		var resolved: Node = handles.node_for(path)
 		if resolved:
 			return resolved
-		reply.error = "%s is gone (the node was freed)" % path if handles.is_known_handle(path) else "there is no handle %s. `look` lists current handles" % path
+		reply.error = handles.why_missing(path)
 		return null
 	if current_scene:
 		if path == str(current_scene.name) or path == ".":
@@ -626,10 +626,16 @@ func plain(value: Variant) -> Variant:
 	return str(value)
 
 
+func _shown_node_text(node: Node) -> String:
+	if node is LineEdit and node.secret:
+		return handles.text_of(node) if handles else "*".repeat(node.text.length())
+	return str(node.text)
+
+
 func tree_value(node: Node, deepest: int) -> Dictionary:
 	var entry := {"name": str(node.name), "class": node.get_class()}
 	if "text" in node and str(node.text):
-		entry.text = str(node.text)
+		entry.text = _shown_node_text(node)
 	elif node is Control and player.names.words(node):
 		entry.called = player.names.words(node)
 	if node is CanvasItem or node is Node3D:
@@ -657,7 +663,7 @@ func node_value(node: Node) -> Dictionary:
 	for property in node.get_property_list():
 		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
 		if property.name != "script" and (is_own or property.usage & PROPERTY_USAGE_STORAGE):
-			var value: Variant = node.get(property.name)
+			var value: Variant = _shown_node_text(node) if (property.name == "text" and node is LineEdit and node.secret) else node.get(property.name)
 			if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
 				entry.properties[property.name] = plain(value)
 	return entry
@@ -666,7 +672,7 @@ func node_value(node: Node) -> Dictionary:
 func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) -> void:
 	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
 	if "text" in node and str(node.text):
-		line += " " + player.names.readable(str(node.text), "get " + short_path(node))
+		line += " " + player.names.readable(_shown_node_text(node), "get " + short_path(node))
 	elif node is Control and player.names.words(node):
 		line += " called " + player.names.quoted(player.names.words(node))
 	if (node is CanvasItem or node is Node3D) and not node.visible:
@@ -714,7 +720,7 @@ func describe(node: Node) -> String:
 		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
 		if not is_own and not (property.usage & PROPERTY_USAGE_STORAGE):
 			continue
-		var value: Variant = node.get(property.name)
+		var value: Variant = _shown_node_text(node) if (property.name == "text" and node is LineEdit and node.secret) else node.get(property.name)
 		if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
 			lines.append("  %s = %s" % [property.name, show(value)])
 	var groups := node.get_groups().filter(func(g): return not str(g).begins_with("_"))

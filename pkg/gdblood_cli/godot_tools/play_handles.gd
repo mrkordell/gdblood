@@ -14,6 +14,8 @@ extends RefCounted
 const AMBIENT_NOTE := "All that changed has also changed without input before"
 const DEFAULT_SETTLE_MAX_FRAMES := 12
 const DEFAULT_SETTLE_QUIET_FRAMES := 2
+const MAX_BY_ITSELF := 512
+const MOVING_TTL_MS := 60000
 
 var play: SceneTree              # play_server.gd
 var numbers := {}                # instance_id (int) -> handle number N (int, 1-based)
@@ -24,6 +26,7 @@ var latest := {}                 # latest snapshot items dict
 var there := {}                  # snapshot items dict when `known` was recorded
 var by_itself := {}              # change key -> count of autonomous (non-input) changes
 var only_by_itself := false      # true when the last action saw only known ambient changes
+var _snapshot_count := 0
 
 var _handle_re := RegEx.create_from_string("^@([1-9]\\d*)$")
 var _spaces := RegEx.create_from_string("\\s+")
@@ -75,6 +78,23 @@ func node_for(token: String) -> Node:
 	return node if node.is_inside_tree() else null
 
 
+# Explains why `node_for(token)` returned null: unknown handle, freed node, or detached node.
+func why_missing(token: String) -> String:
+	var trimmed := token.strip_edges()
+	var m := _handle_re.search(trimmed)
+	if m == null:
+		return "there is no handle %s. `look` lists current handles" % trimmed
+	var n := int(m.get_string(1))
+	if not nodes.has(n):
+		return "there is no handle %s. `look` lists current handles" % trimmed
+	var obj: Object = instance_from_id(int(nodes[n]))
+	if obj == null or not is_instance_valid(obj):
+		return "%s is gone (the node was freed)" % trimmed
+	if obj is Node and not (obj as Node).is_inside_tree():
+		return "%s is detached (no longer in the scene tree)" % trimmed
+	return "there is no handle %s. `look` lists current handles" % trimmed
+
+
 # ---------------------------------------------------------------------------
 # 2. Composite text (`words_of`) and interactive control detection (`is_active`)
 # ---------------------------------------------------------------------------
@@ -93,8 +113,6 @@ func has_rows(node: Node) -> bool:
 
 func listens(node: Node) -> bool:
 	if not node.get_signal_connection_list("gui_input").is_empty():
-		return true
-	if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
 		return true
 	return node.get_script() != null and (node.has_method("_gui_input") or node.has_method("_GuiInput"))
 
@@ -135,7 +153,7 @@ func words_of(node: Node) -> String:
 				if fallback is String and not clean(fallback).is_empty():
 					return clean(fallback)
 		return ""
-	if node is BaseButton or (node is Control and is_active(node)):
+	if node is BaseButton or (node is Control and listens(node)):
 		var parts: PackedStringArray = []
 		_gather_words(node, parts)
 		if not parts.is_empty():
@@ -150,7 +168,7 @@ func words_of(node: Node) -> String:
 
 func _gather_words(node: Node, parts: PackedStringArray) -> void:
 	for child in node.get_children(true):
-		if (child is CanvasItem and not child.visible) or child is Window or is_active(child):
+		if (child is CanvasItem and not child.visible) or (child is CanvasLayer and not child.visible) or child is Window or is_active(child):
 			continue
 		var child_text := text_of(child)
 		if not child_text.is_empty():
@@ -163,9 +181,38 @@ func _gather_words(node: Node, parts: PackedStringArray) -> void:
 # ---------------------------------------------------------------------------
 
 func note_ambient(key: String) -> int:
+	if not by_itself.has(key) and by_itself.size() >= MAX_BY_ITSELF:
+		_prune_by_itself()
 	var count := int(by_itself.get(key, 0)) + 1
 	by_itself[key] = count
 	return count
+
+
+func _prune_by_itself() -> void:
+	var target := MAX_BY_ITSELF / 2
+	for key in by_itself.keys():
+		if by_itself.size() <= target:
+			return
+		if int(by_itself[key]) < 2:
+			by_itself.erase(key)
+	for key in by_itself.keys():
+		if by_itself.size() <= target:
+			return
+		by_itself.erase(key)
+
+
+func prune(now_ms := -1) -> void:
+	var now: int = Time.get_ticks_msec() if now_ms < 0 else now_ms
+	for key in moving.keys():
+		var stale := now - int(moving[key]) > MOVING_TTL_MS
+		var dead := key is int and not is_instance_valid(instance_from_id(key))
+		if stale or dead:
+			moving.erase(key)
+	for key in known.keys():
+		if key is int and not is_instance_valid(instance_from_id(key)):
+			known.erase(key)
+	if by_itself.size() > MAX_BY_ITSELF:
+		_prune_by_itself()
 
 
 func ambient_count(key: String) -> int:
@@ -173,6 +220,9 @@ func ambient_count(key: String) -> int:
 
 
 func snapshot() -> Dictionary:
+	_snapshot_count += 1
+	if _snapshot_count % 64 == 0 or moving.size() > 256:
+		prune()
 	var items := {}
 	if play == null or play.root == null:
 		return {"items": items, "scene": 0, "paused": false}
@@ -257,6 +307,7 @@ func has_novel_motion(old: Dictionary, cur: Dictionary) -> bool:
 
 func mark_ambient_moving(within_ms: int) -> Array[String]:
 	var now := Time.get_ticks_msec()
+	prune(now)
 	var recent: Array = []
 	for key in moving:
 		if now - int(moving[key]) <= within_ms:
