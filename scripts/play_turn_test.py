@@ -750,6 +750,39 @@ def main() -> int:
                "`GDBLOOD_PLAY_UI_ONLY=1` did not skip state_changes while keeping modals", (env_proc.returncode, env_ans))
         run_play("key", "Escape")
 
+        # Regression: auto-started one-shot `--ui-only` or `GDBLOOD_PLAY_UI_ONLY=1` must NOT poison follow-up commands!
+        run_play("stop")
+        rc_a1, ans_a1, err_a1 = run_play("--ui-only", "click", "Trigger Trace")
+        expect(rc_a1 == 0 and len(ans_a1) >= 2
+               and ans_a1[-1].get("turn", {}).get("state_changes") == []
+               and ans_a1[-1].get("turn", {}).get("visible_modals") == 1,
+               "auto-started one-shot `--ui-only` failed", (rc_a1, ans_a1, err_a1))
+        run_play("key", "Escape")
+        rc_a2, ans_a2, err_a2 = run_play("click", "Trigger Trace")
+        expect(rc_a2 == 0 and "TurnLab.clicks: 1 -> 2" in ans_a2[0].get("turn", {}).get("state_changes", []),
+               "auto-started one-shot `--ui-only` permanently poisoned follow-up command", (rc_a2, ans_a2, err_a2))
+        run_play("key", "Escape")
+
+        run_play("stop")
+        env_auto = subprocess.run(
+            [str(GAME / "gdblood/gdblood"), "play", "--json", "click", "Trigger Trace"],
+            cwd=GAME,
+            env={**os.environ, "GDBLOOD_PLAY_UI_ONLY": "1"},
+            capture_output=True,
+            text=True,
+            timeout=1500,
+        )
+        env_auto_ans = [json.loads(line) for line in env_auto.stdout.splitlines() if line.strip()]
+        expect(env_auto.returncode == 0 and len(env_auto_ans) >= 2
+               and env_auto_ans[-1].get("turn", {}).get("state_changes") == []
+               and env_auto_ans[-1].get("turn", {}).get("visible_modals") == 1,
+               "auto-started one-shot `GDBLOOD_PLAY_UI_ONLY=1` failed", (env_auto.returncode, env_auto_ans, env_auto.stderr))
+        run_play("key", "Escape")
+        rc_a3, ans_a3, err_a3 = run_play("click", "Trigger Trace")
+        expect(rc_a3 == 0 and "TurnLab.clicks: 1 -> 2" in ans_a3[0].get("turn", {}).get("state_changes", []),
+               "auto-started one-shot `GDBLOOD_PLAY_UI_ONLY=1` permanently poisoned follow-up command", (rc_a3, ans_a3, err_a3))
+        run_play("key", "Escape")
+
         # Sticky `play start --ui-only`: skips `dvr.init_baseline()` AND skips state_changes on follow-up commands.
         rc_su, ans_su, err_su = run_play("start", "--ui-only", "--scene", "res://turn_lab.tscn")
         expect(rc_su == 0 and ans_su and not ans_su[0].get("error"), "failed sticky `play start --ui-only`", (rc_su, ans_su, err_su))

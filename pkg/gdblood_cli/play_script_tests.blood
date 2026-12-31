@@ -85,6 +85,13 @@ test "parse_command_line unifies .play and CLI syntax while leaving type and quo
     let typed = parse_command_line(6, "type hello quiet anywhere # keep literal")
     assert typed.verb == "type" && typed.command == "type hello quiet anywhere # keep literal" && !typed.is_quiet && !typed.is_anywhere
 
+    let say_q = parse_command_line(6, "say be quiet")
+    assert say_q.verb == "say" && say_q.command == "say be quiet" && !say_q.is_quiet
+    let say_any = parse_command_line(6, "say click anywhere")
+    assert say_any.verb == "say" && say_any.command == "say click anywhere" && !say_any.is_anywhere
+    let say_hash = parse_command_line(6, "say check #2")
+    assert say_hash.verb == "say" && say_hash.command == "say check #2"
+
     let still_check = parse_command_line(7, "expect still $$Player.lives == 3 # stay")
     assert still_check.verb == "expect" && still_check.command == "expect $$Player.lives == 3" && still_check.is_still
 
@@ -126,6 +133,15 @@ test "parse_pid_dir and is_direct_play_script recognize run/oneshot dirs and dir
 
     assert is_direct_play_script(["tests/smoke.play"])
     assert is_direct_play_script(["a.play", "b.play"])
+    assert is_direct_play_script(["--jobs", "2", "a.play", "b.play"])
+    assert is_direct_play_script(["--jobs=2", "a.play"])
+    assert is_direct_play_script(["-j", "2", "a.play", "b.play"])
+    assert is_direct_play_script(["-j2", "a.play"])
+    assert is_direct_play_script(["--max-fps", "60", "a.play"])
+    assert is_direct_play_script(["--shot-on-fail", "shots", "a.play"])
+    assert is_direct_play_script(["--turn-deltas", "--ui-only", "a.play"])
+    assert !is_direct_play_script(["--jobs", "2"])
+    assert !is_direct_play_script(["--jobs", "2", "click", "Buy"])
     assert !is_direct_play_script(["shot foo.play"])
     assert !is_direct_play_script(["run", "a.play"])
     assert !is_direct_play_script([])

@@ -349,18 +349,58 @@ priv fn worker_timeout_ns() -> u64 needs { std.sys.Env } {
 }
 
 priv fn finish_active_workers(root: str, move active: Vec<ActiveWorker>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let pending: Vec<ActiveWorker> = Vec.new_linear()
+    let places: Vec<str> = []
+    // Signal all active workers (and their sessions) upfront so shutdown runs in parallel.
     let list = move active
     while !list.is_empty() {
         let w = list.pop_linear() catch { NotFound { .. } => break }
-        let ActiveWorker { place, child, .. } = move w
-        ask_to_end_within(mut child, 2 * 1000 * MILLISECOND)
-        child.abort()
-        stop_worker_session(root, place)
+        let ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child } = move w
+        let pid = child.pid().to_u64()
+        if pid > 0 { let _ = (try std.sys.Process.kill(pid, 15)).is_ok() }
+        if ((try read_session(root, place)).ok() ?? .None) is .Some(sess) {
+            if sess.folder != "" && exists(sess.folder) && is_own_session_folder(sess.folder) {
+                let _ = try write_file(std.path.join(sess.folder, "stop"), "stop\n")
+            }
+        }
+        places.push(place.clone())
+        pending.push_linear(ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child: move child })
     }
     list.drain_with({ move w =>
         let ActiveWorker { child, .. } = move w
         child.abort()
     })
+    // Wait once up to 2s total across all workers instead of 2s * jobs sequentially.
+    let deadline = std.sys.Clock.now() + 2 * 1000 * MILLISECOND
+    while !pending.is_empty() && std.sys.Clock.now() < deadline {
+        let still: Vec<ActiveWorker> = Vec.new_linear()
+        while !pending.is_empty() {
+            let w = pending.pop_linear() catch { NotFound { .. } => break }
+            let ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child } = move w
+            let done: Option<std.sys.Exit> = match try child.try_wait() {
+                .Ok(status) => status
+                .Err(_) => .Some(.Unknown)
+            }
+            if done is .Some(_) {
+                child.abort()
+            } else {
+                still.push_linear(ActiveWorker { index, script_path, place, result_path, stderr_path, started_ns, child: move child })
+            }
+        }
+        pending.drain_with({ move w =>
+            let ActiveWorker { child, .. } = move w
+            child.abort()
+        })
+        pending = move still
+        if !pending.is_empty() { pause() }
+    }
+    pending.drain_with({ move w =>
+        let ActiveWorker { child, .. } = move w
+        child.abort()
+    })
+    for place in places {
+        stop_worker_session(root, place)
+    }
 }
 
 priv fn read_worker_result(w_file: str, result_path: str, stderr_path: str, status: std.sys.Exit) -> ScriptResult needs { std.sys.Fs } {

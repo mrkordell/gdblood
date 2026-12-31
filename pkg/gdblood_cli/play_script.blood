@@ -62,11 +62,12 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
 
 /// Parses a single `play` command line (shared by `.play` scripts and CLI invocations):
 /// strips `#` comments outside quotes, trailing `quiet` and `anywhere` modifiers, and `expect still`,
-/// while leaving `type ...` verbatim and quoted words like `press "Be quiet"` untouched.
+/// while leaving `type ...` and `say ...` verbatim and quoted words like `press "Be quiet"` untouched.
 pub fn parse_command_line(number: u64, raw: str) -> ScriptLine {
     let text = raw.trim().clone()
-    // Everything after it is what a player writes.
+    // Everything after `type ` or `say ` is literal text.
     if text.starts_with("type ") { return ScriptLine { number, text: text.clone(), verb: "type", command: text } }
+    if text.starts_with("say ") { return ScriptLine { number, text: text.clone(), verb: "say", command: text } }
     let command = without_comment(text)
     let is_quiet = false
     let is_anywhere = false

@@ -471,11 +471,24 @@ priv fn tail_lines(text: str, count: u64) -> str {
     std.text.join(lines.slice(start, lines.len()), "\n")
 }
 
-/// Whether `left` begins with a `.play` script path (so `gdblood play path/to/test.play` forwards to `run_scripts`).
+/// Whether `left` invokes `.play` scripts directly (with optional leading `run` flags),
+/// so `gdblood play [--jobs N] [--max-fps N] path/to/test.play ..` forwards to `run_scripts`.
 pub fn is_direct_play_script(left: Vec<str>) -> bool {
-    if left.is_empty() { return false }
-    let first = left[0]
-    first.ends_with(".play") && !VERBS.contains(first.split(" ")[0])
+    let i: u64 = 0
+    while i < left.len() {
+        let word = left[i]
+        if word == "--turn-deltas" || word == "--ui-only" || word.starts_with("--jobs=") || (word.starts_with("-j") && word.len() > 2) {
+            i += 1
+            continue
+        }
+        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" {
+            if i + 1 >= left.len() { return false }
+            i += 2
+            continue
+        }
+        return word.ends_with(".play") && !VERBS.contains(word.split(" ")[0])
+    }
+    false
 }
 
 /// Sweeps dead `.gdblood/play/oneshot-<pid>-*` directories left behind by crashed or killed `--close` runs.
@@ -1151,7 +1164,8 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     if p.session.is_headless { godot_args.push("--headless") }
-    let effective_ui_only = p.is_ui_only || p.session.is_ui_only || is_env_ui_only()
+    // Only sticky session `--ui-only` (e.g. `play start --ui-only` or `.play` `start --ui-only`) is baked into
+    // the background Godot server process; one-shot `--ui-only` and `GDBLOOD_PLAY_UI_ONLY=1` apply per request.
     let env_changes: Vec<(str, str)> = [
         ("GDBLOOD_INSPECT", "1")
         ("GDBLOOD_SAY_BUILD", "quietly")
@@ -1162,7 +1176,7 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
         ("GDBLOOD_PLAY_SEED", "${p.session.seed}")
         ("GDBLOOD_PLAY_ROOT", p.root())
         ("GDBLOOD_PLAY_QUIET", if p.is_quiet { "1" } else { "0" })
-        ("GDBLOOD_PLAY_UI_ONLY", if effective_ui_only { "1" } else { "0" })
+        ("GDBLOOD_PLAY_UI_ONLY", if p.session.is_ui_only { "1" } else { "0" })
     ]
     if p.user_data_dir != "" {
         std.sys.Fs.make_dir_all(p.user_data_dir)?
