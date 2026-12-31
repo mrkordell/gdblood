@@ -1,0 +1,76 @@
+namespace gdblood_cli
+
+test "play_command accepts ui-audit, scene-audit, filmstrip, and diff-shot verbs" {
+    check_command("ui-audit")?
+    check_command("ui-audit Main")?
+    check_command("scene-audit")?
+    check_command("scene-audit --max-nodes 500")?
+    check_command("filmstrip out.png")?
+    check_command("filmstrip out.png --frames 30 --shots 6")?
+    check_command("diff-shot a.png b.png --out diff.png --expect-same")?
+    assert (try check_command("filmstrip")).is_err()
+    assert (try check_command("diff-shot")).is_err()
+}
+
+test "parse_filmstrip_args defaults, overrides, and validation" {
+    let def = parse_filmstrip_args(["strip.png"], "/tmp/work")?
+    assert def.out == "/tmp/work/strip.png"
+    assert def.frames == 60
+    assert def.shots == 6
+
+    let custom = parse_filmstrip_args(["/abs/out.png", "--frames", "120", "--shots", "8"], "/tmp/work")?
+    assert custom.out == "/abs/out.png"
+    assert custom.frames == 120
+    assert custom.shots == 8
+
+    let zero_frames = parse_filmstrip_args(["shot.png", "--frames", "0", "--shots", "1"], "")?
+    assert zero_frames.frames == 0
+    assert zero_frames.shots == 1
+
+    assert (try parse_filmstrip_args([], "/tmp/work")).is_err()
+    assert (try parse_filmstrip_args(["a.png", "--shots", "0"], "")).is_err()
+    assert (try parse_filmstrip_args(["a.png", "--shots", "37"], "")).is_err()
+    assert (try parse_filmstrip_args(["a.png", "--unknown"], "")).is_err()
+}
+
+test "parse_diff_shot_args paths, flags, and validation" {
+    let basic = parse_diff_shot_args(["a.png", "b.png"], "/tmp/work")?
+    assert basic.a == "/tmp/work/a.png"
+    assert basic.b == "/tmp/work/b.png"
+    assert basic.out == ""
+    assert !basic.expect_same
+    assert basic.threshold == 0
+
+    let full = parse_diff_shot_args(["a.png", "/abs/b.png", "--out", "d.png", "--expect-same", "--threshold", "4"], "/tmp/work")?
+    assert full.a == "/tmp/work/a.png"
+    assert full.b == "/abs/b.png"
+    assert full.out == "/tmp/work/d.png"
+    assert full.expect_same
+    assert full.threshold == 4
+
+    assert (try parse_diff_shot_args(["only_one.png"], "")).is_err()
+    assert (try parse_diff_shot_args(["a.png", "b.png", "c.png"], "")).is_err()
+    assert (try parse_diff_shot_args(["a.png", "b.png", "--threshold", "256"], "")).is_err()
+    assert (try parse_diff_shot_args(["a.png", "b.png", "--bad"], "")).is_err()
+}
+
+test "build_diff_shot_answer handles same, diff, expect-same, and error" {
+    let same_json = "{\"same\":true,\"text\":\"identical (10x10, 0 changed pixels)\",\"value\":{\"same\":true,\"changed_pixels\":0}}"
+    let a1 = build_diff_shot_answer("diff-shot a.png b.png", same_json, true)?
+    assert a1.error == ""
+    assert a1.text.starts_with("identical")
+    assert a1.value.contains("\"changed_pixels\":0")
+
+    let diff_json = "{\"same\":false,\"text\":\"5 of 100 pixels changed (5.00%)\",\"value\":{\"same\":false,\"changed_pixels\":5}}"
+    let a2 = build_diff_shot_answer("diff-shot a.png b.png", diff_json, false)?
+    assert a2.error == ""
+    assert a2.value.contains("\"changed_pixels\":5")
+
+    let a3 = build_diff_shot_answer("diff-shot a.png b.png --expect-same", diff_json, true)?
+    assert a3.error.contains("images differ:")
+    assert a3.value.contains("\"changed_pixels\":5")
+
+    let err_json = "{\"error\":\"cannot read missing.png: file not found\"}"
+    let a4 = build_diff_shot_answer("diff-shot missing.png b.png", err_json, false)?
+    assert a4.error.contains("file not found")
+}

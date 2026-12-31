@@ -31,6 +31,7 @@ var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
 var proofs: RefCounted
 var places: RefCounted
+var audit: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -82,6 +83,8 @@ func _initialize() -> void:
 	player.things.play = self
 	places = load(get_script().resource_path.get_base_dir().path_join("play_places.gd")).new()
 	places.play = self
+	audit = load(get_script().resource_path.get_base_dir().path_join("play_audit.gd")).new()
+	audit.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -350,6 +353,14 @@ func run(ask: Dictionary) -> void:
 			await player.type(rest)
 		"shot":
 			shoot(words[1] if words.size() > 1 else "")
+		"ui-audit":
+			audit.ui_audit(rest)
+		"scene-audit":
+			audit.scene_audit(rest)
+		"filmstrip":
+			await audit.filmstrip(ask)
+		"diff-shot":
+			audit.diff_shot(ask)
 		_:
 			reply.error = "there is no command `%s`" % words[0]
 
