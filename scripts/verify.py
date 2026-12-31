@@ -396,6 +396,7 @@ PARTS = [
         Check("the game to play", 'folder="$(mktemp -d "$work/play.XXXXXX")"; echo "$folder" >"$work/played"; python3 scripts/check_command_test.py "$folder" --only-make', ("cli", "play-command", "c"), 300, godot="one", makes=True),
         Check("play", 'python3 scripts/play_command_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
         Check("the game's answers", 'python3 scripts/play_server_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
+        Check("unified session core (@N handles and smart settle)", 'mkdir -p "$work/handles" && python3 scripts/play_handles_test.py "$work/handles"', ("cli", "play-command"), 300, godot="one"),
         Check("visual audits, filmstrip, and diff-shot", 'mkdir -p "$work/audit" && python3 scripts/play_audit_test.py "$work/audit"', ("cli", "play-command"), 300, godot="one"),
         Check("turn deltas and input diagnostics", 'python3 scripts/play_turn_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
     ]),

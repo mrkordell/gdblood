@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # What only the game can name: a tile of the ground, a plant in a bed, a strip that a Control draws. The game marks the rule that its
 # own mouse uses, `_play_pointed`, and may mark another that lists what there is, `_play_places`.
 

@@ -5,6 +5,7 @@ extends RefCounted
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+@warning_ignore_start("redundant_await", "unused_private_class_variable", "confusable_local_declaration", "confusable_local_usage")
 # The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
 # answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
 # larger or smaller than that.
@@ -34,6 +35,7 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var _type_handle_re := RegEx.create_from_string("^(@[1-9]\\d*)\\s+([\\s\\S]+)$")
 var kept := {}                   # What `hold` keeps down: {"left": {"button"}, "W": {"key"}, "shift": {"modifier"}}.
 var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
@@ -627,8 +629,14 @@ func scroll_to(control: Control) -> String:
 	return ", after scrolling %s" % " and ".join(moved) if moved else ""
 
 
-# A place `320,200`, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
+# A place `320,200`, a `@N` session handle, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
 func place_of(text: String, pick_index := -1, check_blocked := false) -> Dictionary:
+	if play.handles and play.handles.is_handle(text):
+		var target: Node = play.node_for(text)
+		if target == null:
+			play.reply.error = play.handles.why_missing(text)
+			return {}
+		return await _place_of_node(target, check_blocked)
 	var parts := text.split(",")
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
 		if play.proofs.is_asked and not play.proofs.is_anywhere:
@@ -718,6 +726,10 @@ func place_of(text: String, pick_index := -1, check_blocked := false) -> Diction
 				set_ambiguous_error(others, "--index %d is out of range for 1 control called \"%s\" (0..0)" % [pick_index, text])
 				return {}
 			node = others[0]
+	return await _place_of_node(node, check_blocked)
+
+
+func _place_of_node(node: Node, check_blocked := false) -> Dictionary:
 	if node is Control:
 		if not node.is_visible_in_tree():
 			play.reply.error = "%s is hidden" % name_of(node)
@@ -1114,6 +1126,21 @@ func press(wanted: String, frames: int) -> void:
 		return
 	var pick_index: int = idx_info.index
 	wanted = unquoted(idx_info.text)
+	if play.handles and play.handles.is_handle(wanted):
+		var target: Node = play.node_for(wanted)
+		if target == null:
+			play.reply.error = play.handles.why_missing(wanted)
+			return
+		if target is BaseButton:
+			if can_press(target):
+				await with_changes(press_button.bind(target, frames))
+		elif target is Control:
+			await press_listener(target, frames)
+		else:
+			var place: Dictionary = await _place_of_node(target)
+			if place:
+				await with_changes(click_at.bind(place, read_hands([]), frames))
+		return
 	var found := buttons_called(wanted)
 	if found.size() > 1:
 		if pick_index >= 0:
@@ -1608,8 +1635,52 @@ func focused() -> Control:
 	return play.root.gui_get_focus_owner()
 
 
+func _unquote_type_payload(raw: String) -> String:
+	if raw.length() >= 2 and raw[0] in "\"'" and raw[-1] == raw[0]:
+		return raw.substr(1, raw.length() - 2).replace("\\\"", "\"")
+	return raw
+
+
 func type(text: String) -> void:
+	if play.handles:
+		var m := _type_handle_re.search(text)
+		if m != null:
+			var token := m.get_string(1)
+			var raw_rest := m.get_string(2)
+			var is_quoted := raw_rest.length() >= 2 and raw_rest[0] in "\"'" and raw_rest[-1] == raw_rest[0]
+			var cur_focus := focused()
+			var is_known: bool = play.handles.is_known_handle(token)
+			var as_target := (is_known and (is_quoted or cur_focus == null)) or (cur_focus == null and is_quoted)
+			if as_target:
+				var payload := _unquote_type_payload(raw_rest)
+				var target: Node = play.node_for(token)
+				if target == null:
+					play.reply.error = play.handles.why_missing(token)
+					return
+				if not (target is LineEdit or target is TextEdit):
+					play.reply.error = "%s (%s) is not a text input (LineEdit or TextEdit)" % [name_of(target), target.get_class()]
+					return
+				var place: Dictionary = await _place_of_node(target)
+				if not place:
+					return
+				await with_changes(type_into.bind(place, target, payload))
+				return
 	await with_changes(type_letters.bind(text))
+
+
+func type_into(place: Dictionary, target: Node, text: String) -> void:
+	move(place.at, place.outlet)
+	turn(MOUSE_BUTTON_LEFT, true, place.at, place.outlet)
+	await play.frames(1)
+	turn(MOUSE_BUTTON_LEFT, false, place.at, place.outlet)
+	await play.frames(1)
+	if is_instance_valid(target) and target is Control and target.is_inside_tree() and focused() != target:
+		(target as Control).grab_focus()
+		await play.frames(1)
+	if text.is_empty():
+		play.reply.text = "focused %s (empty text)" % name_of(target)
+		return
+	await type_letters(text)
 
 
 func type_letters(text: String) -> void:
@@ -1621,7 +1692,8 @@ func type_letters(text: String) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "text_changed" in ear.heard and is_instance_valid(control):
-		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(control.text)]
+		var shown_text: String = play.handles.text_of(control) if (play.handles and control is LineEdit and control.secret) else str(control.text)
+		play.reply.text = "typed into %s, which says %s" % [name_of(control), changes.shorten(shown_text)]
 	elif control is LineEdit or control is TextEdit:
 		var why := "`play` does not know why"
 		if not control.editable:
