@@ -1217,7 +1217,8 @@ pub fn ClickCounter.load_alias(_me: ClickCounter, path: SavePath) -> std.Result<
 
 def try_ungenerated_class_hint(game: Path, _name: str) -> str:
     """Plain `blood check` on a newly referenced Godot class points to `gdblood generate`."""
-    subprocess.run([game / "gdblood/gdblood", "generate"], cwd=game, check=True, capture_output=True)
+    # Earlier cases in the shared workspace (such as `linear Ref in state`) may have generated `ImageTexture`.
+    subprocess.run([game / "gdblood/gdblood", "generate", "--clean"], cwd=game, check=True, capture_output=True)
     append(game, COUNTER, """
 pub fn ClickCounter.make_tex(_me: ClickCounter, img: gdblood.Image) -> Option<gdblood.Ref<gdblood.ImageTexture>> needs { gdblood.Godot } {
     gdblood.ImageTexture.create_from_image(img)
