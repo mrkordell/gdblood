@@ -30,12 +30,14 @@ static var _can_tie := -1
 ## Returns the build's exit code, or `STOPPED` if somebody pressed Esc or it could not start.
 ##
 ## With `--if-needed` in the command, nobody sees anything of it until it says that it has something to build.
-func run(title: String, command: PackedStringArray) -> int:
+func run(title: String, command: PackedStringArray, env_overrides := {}) -> int:
 	_title = title
 	# This hands over each argument as it is. `OS.execute` would have a shell read them.
 	var program := command[0]
 	command = _tied_to_editor(command)
+	var saved_env := _apply_env(env_overrides)
 	var started := OS.execute_with_pipe(command[0], command.slice(1), false)
+	_restore_env(saved_env)
 	if started.is_empty():
 		output = "%s could not be started." % program
 		return STOPPED
@@ -75,9 +77,28 @@ func run(title: String, command: PackedStringArray) -> int:
 
 
 ## Starts a build that nobody waits for or hears of. Returns its process, or -1.
-func start(command: PackedStringArray) -> int:
+func start(command: PackedStringArray, env_overrides := {}) -> int:
 	command = _tied_to_editor(command)
-	return OS.create_process(command[0], command.slice(1))
+	var saved_env := _apply_env(env_overrides)
+	var pid := OS.create_process(command[0], command.slice(1))
+	_restore_env(saved_env)
+	return pid
+
+
+func _apply_env(overrides: Dictionary) -> Dictionary:
+	var saved := {}
+	for key: String in overrides:
+		saved[key] = {"had": OS.has_environment(key), "value": OS.get_environment(key)}
+		OS.set_environment(key, str(overrides[key]))
+	return saved
+
+
+func _restore_env(saved: Dictionary) -> void:
+	for key: String in saved:
+		if saved[key]["had"]:
+			OS.set_environment(key, str(saved[key]["value"]))
+		else:
+			OS.unset_environment(key)
 
 
 # The build ends when the editor does, also when that crashes. Only Linux has a program for it. Elsewhere gdblood looks after

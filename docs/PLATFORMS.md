@@ -13,6 +13,13 @@ with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.ym
 
 ## One-step toolchain installer
 
+Games do **not** need to commit `.dll`, `.dylib`, or `.so` binaries to git (`godot/bin/` is gitignored by default in
+new projects). Just like Godot .NET or Rust `gdext` projects, each developer installs the local toolchain once and
+lets Godot's editor plugin build natively on Play. If `gdblood`, Blood, or the platform C compiler is missing or out of
+date when opening a project or pressing Play, Godot opens the **Set up GDBlood** dialog with a live checklist,
+one-click **Install Now**, and **Check Again & Build** (detecting the fresh install immediately without restarting
+Godot).
+
 The installers fetch and SHA-256-verify the latest release archive from GitHub Releases together with the pinned Blood
 `0.0.28` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a
 `--version` smoke test. Both scripts are idempotent and safe to re-run.

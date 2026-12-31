@@ -6,12 +6,16 @@ extends RichTextLabel
 signal old_build_chosen
 signal reopening_chosen(is_told: bool)
 signal tools_chosen
+signal setup_guide_chosen
+signal check_and_build_chosen
 
 const NOT_SAVED := "Not saved:"
 const OLD_BUILD := "gdblood:old-build"
 const REOPEN := "gdblood:reopen"
 const REOPEN_ANYWAY := "gdblood:reopen-anyway"
 const TOOLS := "gdblood:tools"
+const OPEN_SETUP := "gdblood:open-setup"
+const CHECK_AND_BUILD := "gdblood:check-and-build"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
 const WINDOWS_INSTALL_COMMAND := "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
@@ -27,9 +31,25 @@ var _copy_command := ""
 var _copied_note_shown := false
 
 
+static func _has_editor_node() -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var tree := loop as SceneTree
+	if tree.root == null:
+		return false
+	for child: Node in tree.root.get_children():
+		if child.get_class() == "EditorNode":
+			return true
+	return false
+
+
 func _init() -> void:
 	name = "Blood"
-	custom_minimum_size.y = 200 * EditorInterface.get_editor_scale()
+	var scale := EditorInterface.get_editor_scale() if _has_editor_node() else 1.0
+	custom_minimum_size.y = 200 * scale
 	selection_enabled = true
 	context_menu_enabled = true
 	focus_mode = Control.FOCUS_ALL
@@ -113,6 +133,14 @@ func offer_tools(has_old_build: bool) -> void:
 	push_meta(TOOLS)
 	add_text("Install them")
 	pop()
+	add_text("   |   ")
+	push_meta(OPEN_SETUP)
+	add_text("Open Setup Guide")
+	pop()
+	add_text("   |   ")
+	push_meta(CHECK_AND_BUILD)
+	add_text("Check Again & Build")
+	pop()
 	if has_old_build:
 		add_text("\n\n")
 		push_meta(OLD_BUILD)
@@ -158,7 +186,7 @@ static func install_guide(os_name: String, wanted_blood: String) -> Dictionary:
 	}
 
 
-static func _current_os() -> String:
+static func current_os() -> String:
 	if OS.has_feature("windows"):
 		return "windows"
 	if OS.has_feature("macos"):
@@ -166,33 +194,65 @@ static func _current_os() -> String:
 	return "linux"
 
 
+static func _current_os() -> String:
+	return current_os()
+
+
 ## Quiet, non-blocking info note when a prebuilt library matches the source on disk and GDBlood/Blood is not installed.
 func show_prebuilt_info(wanted_blood: String) -> void:
 	clear()
 	_copied_note_shown = false
-	var guide := install_guide(_current_os(), wanted_blood)
+	var guide := install_guide(current_os(), wanted_blood)
 	_copy_command = guide["command"]
-	add_text("Using prebuilt library — install GDBlood to edit .blood files on this machine.\n\n")
+	add_text("Using prebuilt library — install GDBlood to edit .blood files on this machine.\n")
+	push_meta(OPEN_SETUP)
+	add_text("Open Setup Guide")
+	pop()
+	add_text("   |   ")
+	push_meta(CHECK_AND_BUILD)
+	add_text("Check Again & Build")
+	pop()
+	add_text("\n\n")
 	_add_install_section(guide)
 	scroll_to_line(0)
 
 
-## Honest onboarding banner when GDBlood/Blood is missing, separating Playtester and Developer flows.
+## Honest onboarding banner when GDBlood/Blood is missing or outdated, separating Playtester and Developer flows.
 ## `status` is `"outdated"` (source actually changed), `"unverified"` (library exists without matching `.made-from`),
-## or `"missing_library"` (no prebuilt library exists for this platform).
-func show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String) -> void:
+## `"wrong_blood"` (an older Blood version is installed), or `"missing_library"` (no prebuilt library exists).
+func show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String, probe := {}) -> void:
 	clear()
 	_copied_note_shown = false
-	var guide := install_guide(_current_os(), wanted_blood)
+	var guide := install_guide(current_os(), wanted_blood)
 	_copy_command = guide["command"]
+	var blood_info: Dictionary = probe.get("blood", {})
+	var is_wrong_blood := status == "wrong_blood" or str(blood_info.get("status", "")) == "wrong_version"
 	var headline := "GDBlood / Blood is not installed on this machine."
 	if status == "outdated":
 		headline = "Your Blood code has changed, and GDBlood / Blood is not installed on this machine."
-	_add_banner_headline(headline, status == "missing_library")
-	if status == "unverified":
+	elif status == "missing_compiler":
+		headline = "No C compiler is installed on this machine."
+	elif is_wrong_blood:
+		var found_ver := str(blood_info.get("version", ""))
+		headline = "This project's gdblood/ requires Blood %s, but Blood %s is installed on this machine." % [wanted_blood, found_ver]
+	_add_banner_headline(headline, status == "missing_library" or status == "missing_compiler" or is_wrong_blood)
+	if is_wrong_blood:
+		add_text("Run the one-step installer (or `gdblood update`) to install Blood %s, then click Check Again & Build — no Godot restart needed.\n" % wanted_blood)
+	elif status == "missing_compiler":
+		add_text("Install a C compiler (e.g. clang on Linux, or run the one-step installer on Windows for llvm-mingw), then click Check Again & Build — no Godot restart needed.\n")
+	elif status == "unverified":
 		add_text("A prebuilt library is present, but GDBlood could not verify it matches the .blood files on disk (missing or mismatched .made-from note).\n")
 	elif status == "missing_library":
 		add_text("No prebuilt library was found for this platform, so this project must be built with GDBlood before Play can run.\n")
+	newline()
+	push_meta(OPEN_SETUP)
+	add_text("Open Setup Guide")
+	pop()
+	add_text("   |   ")
+	push_meta(CHECK_AND_BUILD)
+	add_text("Check Again & Build")
+	pop()
+	newline()
 	if has_library:
 		newline()
 		push_bold()
@@ -314,6 +374,10 @@ func _open(meta: String) -> void:
 		reopening_chosen.emit(true)
 	elif meta == TOOLS:
 		tools_chosen.emit()
+	elif meta == OPEN_SETUP:
+		setup_guide_chosen.emit()
+	elif meta == CHECK_AND_BUILD:
+		check_and_build_chosen.emit()
 	elif meta == COPY_COMMAND:
 		if not _copy_command.is_empty():
 			DisplayServer.clipboard_set(_copy_command)
