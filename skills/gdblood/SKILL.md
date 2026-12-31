@@ -1,6 +1,6 @@
 ---
 name: gdblood
-description: Build, test, playtest, and ship Godot 4 (4.7/4.8) games written in Blood 0.0.28 with gdblood. Use when a task touches a gdblood workspace (`workspace.blood`), `@derive(gdblood.Class)` nodes, `/// @script` `.blood` scripts, `gdblood` CLI commands (`check`, `play`, `game`, `docs`, `build --target`, `rename`, `upgrade`, `update`), or Godot GDExtension errors in a Blood project.
+description: Build, test, playtest, and ship Godot 4 (4.7/4.8) games written in Blood 0.0.28 with gdblood. Use when a task touches a gdblood workspace (`workspace.blood`), `@derive(gdblood.Class)` nodes, `/// @script` `.blood` scripts, `gdblood` CLI commands (`check`, `doctor`, `play`, `game`, `docs`, `build --target`, `rename`, `upgrade`, `update`), or Godot GDExtension errors in a Blood project.
 ---
 
 # gdblood
@@ -22,7 +22,7 @@ Native Blood (`0.0.28`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Cl
    ```
 3. **Before finishing (boots Godot headlessly):**
    ```sh
-   gdblood check                  # full build, scene/script/signal validation, 120-frame headless run
+   gdblood check                  # full build, .tscn/.tres/[sub_resource]/script/signal checks, 120-frame run
    ```
 4. **Drive the game like a player (always call `stop` when done):**
    ```sh
@@ -42,13 +42,14 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game (`--rules` for pure rules without Godot) |
 | `gdblood add PROJECT [NAME]` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
 | `gdblood setup [GAME]` | Build library and run initial Godot import in a fresh clone/worktree |
-| `gdblood check [GAME] [--quick] [--json]` | Fail-fast verification (`--quick` skips Godot; exit `0` pass, `1` issues, `2` could not run) |
+| `gdblood check [GAME] [--quick] [--json]` | Fail-fast verification including `.tscn`/`.tres`/`[sub_resource]` property checks (`--quick` skips Godot; exit `0`/`1`/`2`) |
+| `gdblood doctor [--json]` | Diagnose Blood, compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
 | `gdblood test [GAME] [-- BLOOD ARGS]` | Generate bindings, type-check all extension code, and run Blood unit tests |
 | `gdblood build [GAME] [--release\|--debug\|--for-debugger\|--exports]` | Build native extension (`--to FILE` writes a standalone library) |
 | `gdblood build [GAME] --target TARGET` | Cross-compile (`linux-x86_64`, `windows-x86_64`, `macos-arm64`, `macos-x86_64`, `all`) + `.made-from` hashes |
 | `gdblood run / watch [GAME] [-- GODOT ARGS]` | Build and run; `watch` rebuilds on save and live-applies `.tres` edits on Linux (`--build-only` for editor) |
-| `gdblood play start \| COMMAND \| run FILE \| again \| stop` | Headless/offscreen UI & scene driver (`look`, `places`, `press`, `click`, `drag`, `step`, `wait`, `shot`, `expect`) |
-| `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits, and line-profile `/// @command` pure rules in release mode without Godot |
+| `gdblood play start \| COMMAND \| run FILE \| replay \| stop` | Headless/offscreen UI & scene driver (`look`, `press`, `ui-audit`, `scene-audit`, `filmstrip`, `diff-shot`, `state`, `diff`, `record`/`replay`, `say`, `trace`) |
+| `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits, and profile `/// @command` rules with hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
 | `gdblood docs NAME \| --find WORD \| guides` | Offline signature, description, and verified example lookup |
 | `gdblood generate [--clean] [--godot 4.7\|4.8]` | Regenerate bindings; `--godot 4.8` opts the workspace into Godot 4.8 APIs (`// @godot 4.8`) |
 | `gdblood rename Old New [--dry-run]` | Rename a class or exported field (`Class.old Class.new`) across Blood, `.tscn`, `.tres`, and scripts |
@@ -68,6 +69,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 - **Typed signals & payload enums:** mark enums `@derive(gdblood.GodotType)` and signals `@derive(gdblood.Signal)`, emit with `me.emit(MyClass.Event { ... })`, handle with `/// @handler` (`MyClass.ON_EVENT`).
 - **Decoupled callbacks -> `Callback<A, R>`:** erase target class via `MyClass.HANDLER.on(me)`, invoke via `.call(...)` / `.ask(...)` / `.call_deferred(...)`.
 - **Attachable `.blood` scripts:** add `/// @script` (or `/// @script global`) above `@derive(gdblood.Class) pub struct Foo.State` to attach directly to any Godot node with independent per-instance state.
+- **Debug-only trace ring buffer:** emit zero-cost-in-release events via `gdblood.trace(tag, actor, msg)` and `gdblood.trace_decision(tag, actor, decision, detail)`, then inspect live with `gdblood play trace [--tag TAG] [--actor ID]`.
 - **Godot 4.8 APIs:** opt in with `gdblood new --godot 4.8 my-game` or `gdblood generate --godot 4.8` (writes `// @godot 4.8` to `workspace.blood` and raises `.gdextension` `compatibility_minimum = "4.8"`).
 
 See [references/idioms.md](references/idioms.md) for copy-paste examples of every pattern.

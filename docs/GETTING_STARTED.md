@@ -85,9 +85,10 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood build` | Build only. Play in the editor does it too, and an export makes [a library of its own](PLATFORMS.md#exporting) |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
-| `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
+| `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, and a short run](#is-it-good) |
+| `gdblood doctor [--json]` | Check Blood version, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
-| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen), plus visual audits (`ui-audit`, `scene-audit`, `filmstrip`, `diff-shot`) and live DVR (`state`, `diff`, `record`/`replay`, `say`, `trace`) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |

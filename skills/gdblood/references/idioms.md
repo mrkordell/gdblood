@@ -178,3 +178,20 @@ pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
 
 - `Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`, `Transform3D`, `Rect2`, and `AABB` methods run in pure Blood without `needs { gdblood.Godot }` (except 3 version-divergent `Quaternion` methods).
 - Offload heavy work with `/// @background` functions taking immutable `gdblood.Frozen<T>` snapshots and tracking active jobs in a `gdblood.Run` field (`gdblood docs heavy-work-on-other-threads`).
+
+## 10. Debug-only trace ring buffer (`gdblood.trace` / `gdblood.trace_decision`)
+
+Record structured runtime events and AI/gameplay decisions in gdblood's fixed-capacity, zero-allocation ring buffer. Both calls compile to zero-cost no-ops in release builds (`-O2`):
+
+```blood
+pub fn Guard.choose_action(me: Guard, actor_id: i64, dist: f64) needs { gdblood.Godot } {
+    gdblood.trace("ai", actor_id, "evaluating target distance=$dist")
+    if dist < 4.0 {
+        gdblood.trace_decision("ai", actor_id, "attack", "in melee range")
+    } else {
+        gdblood.trace_decision("ai", actor_id, "chase", "closing gap")
+    }
+}
+```
+
+Query or clear events live from a running session with `gdblood play "trace --tag ai --actor 1"` / `gdblood play "trace --clear"` (or read in-process via `gdblood.trace_count()`, `gdblood.trace_json()`, and `gdblood.trace_clear()`).
