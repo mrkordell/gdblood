@@ -221,6 +221,87 @@ priv fn example_name(system: str) -> str { if system == "windows" { "my_game.dll
 
 priv fn add_new(mut list: Vec<str>, path: str) { if !list.contains(path) { list.push(path.clone()) } }
 
+/// Reads `compatibility_minimum` from `[configuration]` of a `.gdextension` file, if present.
+pub fn read_compatibility_minimum(text: str) -> Option<str> {
+    let r = ConfigReader { text: text.clone() }
+    let found: Option<str> = .None
+    let section = ""
+    let key = ""
+    while r.at < text.len() {
+        let c = text.byte(r.at)
+        if c == ';' {
+            r.skip_line()
+        } else if c == '[' && key == "" {
+            let start = r.at + 1
+            while r.at < text.len() && text.byte(r.at) != ']' { r.step() }
+            section = text[start..r.at].clone()
+            r.step()
+        } else if c == '"' {
+            key = (try r.read_text()).ok() ?? return found
+        } else if c != '=' {
+            let start = r.at
+            r.step()
+            if c > ' ' { key.push(text[start..r.at]) }
+        } else {
+            r.step()
+            r.skip_blanks()
+            let value: Option<str> = if byte_at(text, r.at) == '"' {
+                (try r.read_text()).ok()
+            } else {
+                r.skip_value() catch { Stopped { .. } => return found }
+                .None
+            }
+            if section == "configuration" && key == "compatibility_minimum" && value is .Some(v) {
+                found = .Some(v)
+            }
+            key = ""
+        }
+    }
+    found
+}
+
+/// Returns the `.gdextension` text with `compatibility_minimum = "<version>"` inside `[configuration]`,
+/// or `.None` if it already matches `version` or has no `[configuration]` section.
+pub fn set_compatibility_minimum(text: str, version: str) -> Option<str> {
+    if read_compatibility_minimum(text) == .Some(version.clone()) { return .None }
+    let cr = if text.contains("\r\n") { "\r" } else { "" }
+    let lines = text.split("\n")
+    let in_config = false
+    let config_line: Option<u64> = .None
+    let entry_line: Option<u64> = .None
+    for i in 0..lines.len() {
+        let raw = lines[i].clone()
+        let line_cr = if raw.ends_with("\r") { "\r" } else { "" }
+        let clean: str = if line_cr != "" { raw[0..raw.len() - 1].clone() } else { raw }
+        let trimmed: str = clean.trim()
+        if trimmed.starts_with("[") {
+            in_config = trimmed == "[configuration]"
+            if in_config { config_line = .Some(i) }
+            continue
+        }
+        if !in_config { continue }
+        let no_comment: str = trimmed.split(";")[0].trim()
+        if no_comment.starts_with("compatibility_minimum") {
+            let rest: str = no_comment["compatibility_minimum".len()..no_comment.len()].trim()
+            if rest.starts_with("=") {
+                lines[i] = "compatibility_minimum = \"$version\"$line_cr"
+                return .Some(std.text.join(lines, "\n"))
+            }
+        }
+        if no_comment.starts_with("entry_symbol") {
+            let rest: str = no_comment["entry_symbol".len()..no_comment.len()].trim()
+            if rest.starts_with("=") { entry_line = .Some(i) }
+        }
+    }
+    let anchor = entry_line ?? config_line ?? return .None
+    let out: Vec<str> = []
+    for i in 0..lines.len() {
+        out.push(lines[i].clone())
+        if i == anchor { out.push("compatibility_minimum = \"$version\"$cr") }
+    }
+    .Some(std.text.join(out, "\n"))
+}
+
 /// What Godot calls the processor `blood build` builds for.
 pub fn this_processor() -> str needs { std.sys.Env } fails { Stopped } {
     // Blood builds for no other on Windows, and a computer with an ARM processor runs Godot for this one as well.

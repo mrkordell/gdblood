@@ -18,8 +18,8 @@ priv const LIVE_POLL_MS: i64 = 20
 priv fn game_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     // An editor imports by itself, and shows how far it is.
     let waits: Vec<Wait> = []
-    if !opens_editor(godot_arguments) && !godot_arguments.contains("--import") { import_if_needed(built.root, built.game.project_folder, mut waits)? }
-    let godot = find_godot()?
+    if !opens_editor(godot_arguments) && !godot_arguments.contains("--import") { import_if_needed(built.root, built.game.project_folder, mut waits, built.godot_api)? }
+    let godot = find_godot_for(built.godot_api)?
     let project = std.path.join(built.root, built.game.project_folder)
     let arguments: Vec<str> = ["--path", project]
     // Godot takes the last of two, so what the author wrote wins.

@@ -1,0 +1,93 @@
+namespace gdblood_cli
+
+test "godot_api_in_workspace defaults to 4.7 and reads // @godot markers" {
+    let plain = "Workspace {\n    members: [\n        \"my_game\"\n    ]\n}\n"
+    assert godot_api_in_workspace(plain)? == "4.7"
+    assert godot_api_in_workspace("// @godot 4.8\n$plain")? == "4.8"
+    assert godot_api_in_workspace("// @command ./gd\n  // @godot\t4.8  \n$plain")? == "4.8"
+    assert godot_api_in_workspace("// @godot 4.7\n$plain")? == "4.7"
+    // Unrelated comment starting with `@godot_` must be ignored.
+    assert godot_api_in_workspace("// @godot_notes something\n$plain")? == "4.7"
+
+    // Invalid or conflicting markers fail cleanly.
+    let bad = try godot_api_in_workspace("// @godot 4.9\n$plain")
+    assert bad is .Err(Stopped { reason }) && reason.contains("4.9") && reason.contains("4.8")
+    let empty = try godot_api_in_workspace("// @godot\n$plain")
+    assert empty is .Err(Stopped { reason }) && reason.contains("Supported versions")
+    let conflict = try godot_api_in_workspace("// @godot 4.7\n// @godot 4.8\n$plain")
+    assert conflict is .Err(Stopped { reason }) && reason.contains("conflicting")
+}
+
+test "with_godot_api adds, updates, and preserves workspace formatting" {
+    let plain = "Workspace {\n    members: []\n}\n"
+    assert with_godot_api(plain, "4.7") == plain
+    let opted = with_godot_api(plain, "4.8")
+    assert opted == "// @godot 4.8\n$plain"
+    assert with_godot_api(opted, "4.8") == opted
+    assert with_godot_api(opted, "4.7") == "// @godot 4.7\n$plain"
+
+    // Keeps `// @command` on line 1 when present.
+    let with_cmd = "// @command ./gd\n$plain"
+    assert with_godot_api(with_cmd, "4.8") == "// @command ./gd\n// @godot 4.8\n$plain"
+}
+
+test "read_compatibility_minimum and set_compatibility_minimum preserve .gdextension layout" {
+    let ext = "[configuration]\n\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n; keep comment\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/liba.so\"\n"
+    assert read_compatibility_minimum(ext) == .Some("4.7")
+    assert set_compatibility_minimum(ext, "4.7") is .None
+    let .Some(updated) = set_compatibility_minimum(ext, "4.8") else { assert false }
+    assert read_compatibility_minimum(updated) == .Some("4.8")
+    assert updated.contains("; keep comment")
+    assert updated.contains("reloadable = false")
+    assert set_compatibility_minimum(updated, "4.8") is .None
+
+    // Inserts compatibility_minimum when absent from [configuration].
+    let without_min = "[configuration]\nentry_symbol = \"gdblood_library_init\"\n\n[libraries]\n"
+    assert read_compatibility_minimum(without_min) is .None
+    let .Some(inserted) = set_compatibility_minimum(without_min, "4.8") else { assert false }
+    assert read_compatibility_minimum(inserted) == .Some("4.8")
+}
+
+test "parse_godot_version_line and is_godot_version_at_least compare major.minor accurately" {
+    assert parse_godot_version_line("4.8.stable.official.6b1d9928d\n") == .Some("4.8")
+    assert parse_godot_version_line("4.7.2.stable.mono.official.ed1daf0bf\n") == .Some("4.7.2")
+    assert parse_godot_version_line("warning: something\n4.8.1.stable.official.abc\n") == .Some("4.8.1")
+    assert parse_godot_version_line("no version here\n") is .None
+
+    assert is_godot_version_at_least("4.8", "4.8")
+    assert is_godot_version_at_least("4.8.0", "4.8")
+    assert is_godot_version_at_least("4.10.1", "4.8")
+    assert is_godot_version_at_least("5.0", "4.8")
+    assert !is_godot_version_at_least("4.7.2", "4.8")
+    assert !is_godot_version_at_least("4.7", "4.8")
+    assert is_godot_version_at_least("4.7.2", "4.7")
+}
+
+test "sync_gdextension_minimum upgrades 4.7 gdextension when workspace opts into 4.8" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game/my_game")?
+        std.sys.Fs.make_dir_all("/game/godot")?
+        std.sys.write_text("/game/workspace.blood", "// @godot 4.8\nWorkspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"my_game\"\n    ]\n}\n")?
+        std.sys.write_text("/game/my_game/package.blood", "Package {\n    name: \"my_game\"\n    deps: [Dep { name: \"gdblood\", allow_ffi: true }]\n    ffi: Ffi { symbols: [\"gdblood_*\"] }\n}\n")?
+        std.sys.write_text("/game/godot/project.godot", "config_version=5\n")?
+        std.sys.write_text("/game/godot/my_game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libmy_game.so\"\n")?
+
+        let ws = GameWorkspace.open("/game")?
+        assert ws.godot_api == "4.8"
+        let said: Vec<str> = []
+        sync_gdextension_minimum(ws, .None, mut said)?
+        assert said.len() == 1 && said[0].contains("compatibility_minimum = \"4.8\"")
+        assert read_compatibility_minimum(read_file("/game/godot/my_game.gdextension")?) == .Some("4.8")
+
+        // Second run is a no-op.
+        let again: Vec<str> = []
+        sync_gdextension_minimum(ws, .None, mut again)?
+        assert again.is_empty()
+
+        // Explicit downgrade via --godot 4.7 resets compatibility_minimum.
+        let down: Vec<str> = []
+        sync_gdextension_minimum(ws, .Some("4.7"), mut down)?
+        assert down.len() == 1 && down[0].contains("compatibility_minimum = \"4.7\"")
+        assert read_compatibility_minimum(read_file("/game/godot/my_game.gdextension")?) == .Some("4.7")
+    }
+}

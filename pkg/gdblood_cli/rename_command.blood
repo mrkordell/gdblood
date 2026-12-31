@@ -152,7 +152,7 @@ pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sy
 priv const AFTER_RENAME: str = "Now run `gdblood build`. If the Godot editor is open, choose Project > Reload Current Project before you save anything there: it still has the old scenes."
 
 /// Changes what an interrupted run has not. The files need not be in git: the author could only commit them half done.
-priv fn finish_rename(gdblood: str, here: str, move options: RenameOptions, move unfinished: UnfinishedRename) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn finish_rename(gdblood: str, here: str, move options: RenameOptions, move unfinished: UnfinishedRename) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let root = workspace.root.clone()
     options.finishing = unfinished.command()
@@ -213,9 +213,10 @@ priv fn GameWorkspace.present_projects(workspace: GameWorkspace, options: Rename
     present
 }
 
-priv fn Renaming.find(gdblood: str, here: str, move options: RenameOptions) -> Renaming needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+priv fn Renaming.find(gdblood: str, here: str, move options: RenameOptions) -> Renaming needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let (workspace, generated) = generate_and_say(gdblood, here)?
-    let bindings = read_bindings(gdblood)?
+    let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
+    let bindings = read_bindings(gdblood, generated_dir)?
     for name in [options.old.clone(), options.new.clone()] {
         if bindings.refuse_class_name(name) is .Some(why) { fail Stopped { reason: "nothing was renamed: $why" } }
     }

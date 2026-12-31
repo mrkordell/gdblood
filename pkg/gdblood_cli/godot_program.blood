@@ -24,6 +24,14 @@ pub fn find_godot() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fail
     godot
 }
 
+/// Like `find_godot`, also failing cleanly if the workspace targets a newer Godot API (such as `4.8`) than `godot`.
+pub fn find_godot_for(required: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let godot = program_from("GODOT", "godot", "Put Godot $required or newer on your PATH as `godot`")?
+    check_godot_version(godot, required)?
+    tell("gdblood: starting Godot")
+    godot
+}
+
 /// Godot for a player: with a window, sound and all the frames it wants.
 pub fn godot_command(folder: str, godot: str, args: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let command = command_in(folder, godot, args)

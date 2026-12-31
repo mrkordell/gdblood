@@ -73,6 +73,8 @@ pub const OVERTAKEN: str = "the source changed during the build"
 pub struct BuiltGame {
     pub game: Game
     pub root: str
+    /// Target Godot API version of the workspace (`"4.7"` or `"4.8"`).
+    pub godot_api: str = DEFAULT_GODOT_API
     pub libraries: ChosenLibraries
     pub builds: Vec<PlannedBuild>
     /// Whether a library differs from the one that was there, which another command can have made from the same source.
@@ -202,6 +204,7 @@ pub fn give_up(has_passed: bool, reason: str) -> Stopped {
 /// The libraries of `game` as Blood wrote them, not yet in the Godot project.
 priv struct CompiledGame {
     game: Game
+    godot_api: str = DEFAULT_GODOT_API
     libraries: ChosenLibraries
     builds: Vec<PlannedBuild>
     /// What Blood wrote for each of `builds`, or nothing where the libraries are up to date.
@@ -247,7 +250,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
     for i in 0..plan.class_docs.len() { if workspace.games[i].package == game.package { class_docs = plan.class_docs[i].clone() } }
-    CompiledGame { game, libraries, builds, compiled, class_docs }
+    CompiledGame { game, godot_api: workspace.godot_api.clone(), libraries, builds, compiled, class_docs }
 }
 
 /// Builds from the source with the hash `source`. Returns the path of the library.
@@ -457,7 +460,7 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
         // The number first: if the file is replaced after that, the number is none that anybody can run.
         let file = file_number(std.path.join(root, compiled.builds[0].paths[0]))
         if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
-        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
+        BuiltGame { game, root: root.clone(), godot_api: compiled.godot_api.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 

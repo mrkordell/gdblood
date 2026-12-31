@@ -233,19 +233,15 @@ nothing. Only gdblood's own workspace, this repository, reads them all, which ta
 
 ## Supported Godot versions
 
-One build of `gdblood` supports Godot 4.7 and newer 4.x versions; 4.7 and 4.8 are
-tested. There is no version switch: bindings and the vendored `gdextension_interface.h` come from
-the oldest supported version, `third_party/godot/4.7-stable/`, and newer dumps
-such as `third_party/godot/4.8-stable/` exist only to check that build against.
+By default, one build of `gdblood` targets Godot 4.7 and runs on Godot 4.7 and newer 4.x versions; 4.7 and 4.8 are
+tested. The default pre-generated bindings (`pkg/gdblood/generated/`) and vendored `gdextension_interface.h` come from
+the oldest supported version, `third_party/godot/4.7-stable/`.
 
 This works because GDExtension is forward compatible within Godot 4. An
 extension runs on its API version or newer, never older; when a method's
 signature changes, Godot keeps accepting the old hash through
-`hash_compatibility`. `godot-rust` and `godot-cpp` follow the same rule and also
-let users select an API version (`api-4-x` features, `api_version`). `gdblood`
-does not need that yet: every method bound from 4.7 still resolves in 4.8, the C header differs by one unused typedef,
-and every interface function the C shim loads exists in 4.7. A selector would double the
-builds to test and gain nothing until a newer API is worth requiring.
+`hash_compatibility`. Every method bound from 4.7 still resolves in 4.8, the C header differs by one unused typedef,
+and every interface function the C shim loads exists in 4.7.
 
 4.7 is the floor because the C shim uses `classdb_construct_object3` and
 `classdb_register_extension_class6`, both added in 4.7.
@@ -255,14 +251,21 @@ accepts each generated method hash, virtual hash, C shim hash and interface
 function name, and that `float_64` builtin layouts have not moved.
 `scripts/verify.sh` and CI also compile and test the C shim against each header.
 
-To use an API that only a newer Godot has, generate from that dump in your own
-copy and raise `compatibility_minimum` in your `.gdextension` file to match. The
-result no longer loads on older versions:
+### Opting into Godot 4.8 APIs
+
+To call APIs added in Godot 4.8 (such as `Label.set_resize_font_to_fit`, `Control.play_theme_sound`,
+`PhysicsDirectSpaceState3D.intersect_ray_into`, or `FuzzySearch`), opt the workspace into Godot 4.8:
 
 ```sh
-blood run gdblood_codegen.main -- \
-  third_party/godot/4.8-stable/extension_api.json pkg/gdblood/generated
+gdblood generate --godot 4.8
+# or create a new project targeting 4.8 from the start:
+gdblood new --godot 4.8 my-game
 ```
+
+This adds `// @godot 4.8` to `workspace.blood`, raises `compatibility_minimum = "4.8"` in each `.gdextension` file,
+and generates + caches Godot 4.8 bindings on demand from `third_party/godot/4.8-stable/extension_api.json` (shared
+across workspaces under your `gdblood` cache folder after the first run). Running a 4.8 workspace against Godot 4.7
+fails cleanly before launching Godot; switch back with `gdblood generate --godot 4.7`.
 
 ### Adding a newer Godot version
 

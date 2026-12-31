@@ -29,6 +29,8 @@ pub struct Game {
 pub struct GameWorkspace {
     /// The absolute folder of `workspace.blood`.
     pub root: str
+    /// Target Godot API version (`"4.7"` by default, or `"4.8"` via `// @godot 4.8`).
+    pub godot_api: str = DEFAULT_GODOT_API
     /// The author's. gdblood's own, in `ENGINE_FOLDER`, are not among them.
     pub packages: Vec<Package> = []
     pub games: Vec<Game> = []
@@ -73,9 +75,11 @@ pub fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { Stopped } 
 }
 
 pub fn GameWorkspace.open(root: str) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
-    let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))
+    let manifest_text = read_file(std.path.join(root, "workspace.blood"))?
+    let godot_api = godot_api_in_workspace(manifest_text)?
+    let members = members_in(SourceFile.read("workspace.blood", "", manifest_text))
     check_engine_members(members)?
-    GameWorkspace.with_members(root, members)?
+    GameWorkspace.with_members(root, members, godot_api)?
 }
 
 /// The `members` of a `workspace.blood`.
@@ -88,8 +92,8 @@ pub fn members_in(manifest: SourceFile) -> Vec<str> {
 }
 
 /// The workspace with these members, whatever its file says.
-pub fn GameWorkspace.with_members(root: str, members: Vec<str>) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
-    let workspace = GameWorkspace { root: root.clone() }
+pub fn GameWorkspace.with_members(root: str, members: Vec<str>, godot_api: str = DEFAULT_GODOT_API) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
+    let workspace = GameWorkspace { root: root.clone(), godot_api: godot_api.clone() }
     for member in members {
         // It may not be there yet.
         if member.starts_with("$ENGINE_FOLDER/") { continue }

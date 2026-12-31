@@ -23,7 +23,7 @@ pub struct MissingImport {
 }
 
 /// Lets Godot import the project if something that its scripts and scenes need is not there.
-pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_godot: str = DEFAULT_GODOT_API) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let left = std.path.join(root, "$LEFT_FILE-${project.replace("_", "__").replace("/", "_")}")
     if missing_imports(root, project)?.is_empty() {
         forget(left) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
@@ -37,7 +37,7 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>) needs { s
         if missing.is_empty() || is_known { return }
         tell("gdblood: Godot imports the project first, because ${missing[0].made} is missing${if missing.len() > 1 { ", and ${missing.len() - 1} more" } else { "" }}")
         let earlier = waits.len()
-        let output = run_godot(root, quiet_godot(root, find_godot()?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import", mut waits)?
+        let output = run_godot(root, quiet_godot(root, find_godot_for(required_godot)?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import", mut waits)?
         let still = missing_imports(root, project)?
         if still.is_empty() {
             forget(left)?
