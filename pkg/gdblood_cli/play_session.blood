@@ -113,7 +113,9 @@ pub fn read_play_endpoint(folder: str) -> PlayEndpoint needs { std.sys.Fs } fail
     }
 }
 
-/// Spawns `gdblood _play-session run ...` detached in its own session, redirecting stdout/stderr to `log`.
+/// Spawns `gdblood _play-session run|run-tied ...` detached in its own session, redirecting stdout/stderr to `log`.
+/// When `tie_to_starter` is true, the supervisor stops Godot + Xvfb as soon as the starter process exits,
+/// even after `<folder>/play` has been published (used by `play run` workers and `play start --close`).
 /// Returns the newly created session folder path.
 pub fn launch_play_session(
     root: str,
@@ -123,6 +125,7 @@ pub fn launch_play_session(
     godot: str,
     godot_args: Vec<str>,
     godot_env: Vec<str>,
+    tie_to_starter: bool = false,
 ) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Stopped, std.sys.IoError } {
     let folder = create_session_folder()?
     let self_bin = std.sys.Process.self_path()?
@@ -132,7 +135,7 @@ pub fn launch_play_session(
         args.push(gdblood.clone())
     }
     args.push("_play-session")
-    args.push("run")
+    args.push(if tie_to_starter { "run-tied" } else { "run" })
     args.push(folder.clone())
     args.push("${std.os.current_pid()}")
     args.push(size.clone())
@@ -235,7 +238,7 @@ pub fn stop_play_session(folder: str) -> bool needs { std.sys.Clock, std.sys.Fs,
     false
 }
 
-/// Internal subcommand `gdblood _play-session run|stop ...` (not in public `USAGE`).
+/// Internal subcommand `gdblood _play-session run|run-tied|stop ...` (not in public `USAGE`).
 pub fn run_play_session_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
     std.sys.Env
@@ -248,15 +251,16 @@ pub fn run_play_session_command(words: Vec<str>) -> u8 needs {
     if words.len() >= 2 && words[0] == "stop" {
         return if stop_play_session(words[1]) { 0 } else { 1 }
     }
-    if words.len() >= 5 && words[0] == "run" {
+    if words.len() >= 5 && (words[0] == "run" || words[0] == "run-tied") {
+        let tie_to_starter = words[0] == "run-tied"
         let folder = words[1].clone()
         let starter = number_in(words[2]) ?? 0
         let size = words[3].clone()
         let godot = words[4].clone()
         let godot_args = words.slice(5, words.len())
-        return run_play_supervisor(folder, starter, size, godot, godot_args)?
+        return run_play_supervisor(folder, starter, size, godot, godot_args, tie_to_starter)?
     }
-    fail Stopped { reason: "`_play-session` expects `run FOLDER STARTER SIZE GODOT [ARGS..]` or `stop FOLDER`" }
+    fail Stopped { reason: "`_play-session` expects `run|run-tied FOLDER STARTER SIZE GODOT [ARGS..]` or `stop FOLDER`" }
 }
 
 priv fn signal_arrived(watcher: Option<std.sys.SignalWatcher>) -> bool needs { std.sys.Signals } {
@@ -338,6 +342,7 @@ priv fn run_play_supervisor(
     size: str,
     godot: str,
     godot_args: Vec<str>,
+    tie_to_starter: bool,
 ) -> u8 needs {
     std.sys.Clock
     std.sys.Env
@@ -450,7 +455,11 @@ priv fn run_play_supervisor(
                         break
                     }
                     let want_stop = exists(stop_file) || signal_arrived(watcher)
-                    let starter_left = starter > 0 && exists(list_file) && !exists(play_file) && is_starter_gone(starter) && !exists(play_file)
+                    let starter_left = if tie_to_starter {
+                        starter > 0 && is_starter_gone(starter)
+                    } else {
+                        starter > 0 && exists(list_file) && !exists(play_file) && is_starter_gone(starter) && !exists(play_file)
+                    }
                     if want_stop || starter_left {
                         ask_to_end_within(mut game, 3 * 1000 * MILLISECOND)
                         break

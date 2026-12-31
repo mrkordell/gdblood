@@ -50,10 +50,62 @@ var _recent_errors: Array[Dictionary] = []
 var _error_seq := 0
 
 var _active := false
+var _ui_only := false
 var _turn_verb := ""
 var _before_versions := {}       # instance_id -> {"path": String, "version": Variant}
 var _before_error_seq := 0
 var _before_trace_seq := 0
+
+
+func _workspace_root() -> String:
+	if play.dvr:
+		return play.dvr._workspace_root()
+	var env_root := OS.get_environment("GDBLOOD_PLAY_ROOT")
+	if not env_root.is_empty():
+		return env_root
+	return ProjectSettings.globalize_path("res://").trim_suffix("/")
+
+
+func _load_ignore_patterns() -> Array[String]:
+	var root := _workspace_root()
+	var loaded: Array[String] = []
+	for rel in [".gdblood-play-ignore", ".gdblood/play-ignore"]:
+		var path := root.path_join(rel)
+		if not FileAccess.file_exists(path):
+			continue
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null:
+			continue
+		var text := file.get_as_text()
+		file.close()
+		for raw_line in text.split("\n"):
+			var line := raw_line.strip_edges()
+			if line.is_empty() or line.begins_with("#"):
+				continue
+			loaded.append(line)
+	return loaded
+
+
+func _is_field_ignored(path: String, field: String, patterns: Array[String]) -> bool:
+	if patterns.is_empty():
+		return false
+	var full := "%s.%s" % [path, field]
+	var base := "%s.%s" % [path.get_file(), field]
+	for pat in patterns:
+		if pat.contains("."):
+			if pat.contains("/"):
+				if full.match(pat):
+					return true
+			else:
+				if full.match(pat) or base.match(pat):
+					return true
+		elif pat.contains("/"):
+			if path.match(pat):
+				return true
+		else:
+			if field.match(pat):
+				return true
+	return false
 
 
 # Records a Godot/script error or warning into the bounded session ring buffer (thread-safe).
@@ -212,6 +264,7 @@ func _collect_state_changes() -> Array[String]:
 	var lines: Array[String] = []
 	if not play.dvr:
 		return lines
+	var ignore_patterns := _load_ignore_patterns()
 	var start_us := Time.get_ticks_usec()
 	var deadline_us := start_us + MAX_TURN_US
 	var any_budget_hit := false
@@ -264,8 +317,12 @@ func _collect_state_changes() -> Array[String]:
 		var other_names: Array[String] = []
 		var summary_names: Array[String] = []
 		var heavy_names: Array[String] = []
+		var ignored_count := 0
 		for fname in sorted_names:
 			var key := str(fname)
+			if _is_field_ignored(path, key, ignore_patterns):
+				ignored_count += 1
+				continue
 			if play.dvr.is_heavy_field(id, key):
 				heavy_names.append(key)
 			elif prev_fields.has(key):
@@ -287,6 +344,7 @@ func _collect_state_changes() -> Array[String]:
 			"new_fields": {},
 			"skipped_heavy": [],
 			"detected": false,
+			"ignored_count": ignored_count,
 			"tiers": [scalar_names, other_names, summary_names],
 			"heavy_names": heavy_names,
 		})
@@ -361,7 +419,7 @@ func _collect_state_changes() -> Array[String]:
 					var hname: String = h
 					if not summary_full and not _append_bounded(summary_lines, summary_bytes, "%s.%s: changed (large field)" % [item_path, hname]):
 						summary_full = true
-			else:
+			elif int(item.ignored_count) == 0:
 				if not summary_full and not _append_bounded(summary_lines, summary_bytes, "%s: state changed" % item_path):
 					summary_full = true
 
@@ -395,6 +453,7 @@ func _collect_state_changes() -> Array[String]:
 
 func begin_turn(ask: Dictionary) -> void:
 	_active = false
+	_ui_only = false
 	if bool(ask.get("quiet", false)):
 		return
 	var words: Variant = ask.get("words", [])
@@ -405,7 +464,8 @@ func begin_turn(ask: Dictionary) -> void:
 		return
 	_active = true
 	_turn_verb = verb
-	_before_versions = _snapshot_versions()
+	_ui_only = bool(ask.get("ui_only", false)) or OS.get_environment("GDBLOOD_PLAY_UI_ONLY") == "1"
+	_before_versions = {} if _ui_only else _snapshot_versions()
 	_before_error_seq = _current_error_seq()
 	_before_trace_seq = _latest_trace_seq()
 
@@ -416,7 +476,9 @@ func end_turn(ask: Dictionary) -> void:
 	_active = false
 	if play.reply.get("stops", false):
 		return
-	var state_changes := _collect_state_changes()
+	var state_changes: Array[String] = []
+	if not _ui_only:
+		state_changes = _collect_state_changes()
 	var fresh_errors := recent_errors(_before_error_seq)
 	if fresh_errors.size() > MAX_TURN_ERRORS:
 		fresh_errors = fresh_errors.slice(fresh_errors.size() - MAX_TURN_ERRORS, fresh_errors.size())
