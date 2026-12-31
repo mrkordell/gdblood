@@ -23,8 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WALKER, COUNTER = "ball/walker.blood", "ball/click_counter.blood"
-HUD, SCENE = "godot/hud.gd", "godot/main.tscn"
-GOOD = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn"}
+HUD, SCENE, SKIN, LAMP, WARES = "godot/hud.gd", "godot/main.tscn", "godot/skin.tres", "godot/lamp.tres", "godot/wares.gd"
+GOOD = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn", SKIN: "skin.tres", LAMP: "lamp.tres", WARES: "wares.gd"}
 MOVE = "me.node().set_position(position)"
 COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
@@ -188,6 +188,17 @@ MISTAKES = {
         "scenes", SCENE, "_on_walker_moved", "takes 2"),
     "property that the class lacks": ([(SCENE, 'text = "', 'texxt = "')], "scenes", SCENE, "texxt", "Did you mean `text`?"),
     "property with another type": ([(SCENE, 'text = "', 'visible = Vector2(1, 2)\ntext = "')], "scenes", SCENE, "visible", "is a bool, and the scene gives it a Vector2"),
+    "property that a resource lacks": ([(SKIN, "bg_color", "bg_colour")], "scenes", SKIN, "bg_colour", "Did you mean `bg_color`?"),
+    "property of a resource with another type": ([(SKIN, "top_left = 4", 'top_left = "4px"')], "scenes", SKIN, "4px", "is a int, and the file gives it a String"),
+    "resource of another class": ([(SKIN, 'gradient = SubResource("dusk")', 'gradient = SubResource("panel")')],
+        "scenes", SKIN, "gradient = ", "is a Gradient, and the file gives it a StyleBoxFlat"),
+    "name in a theme": ([(SKIN, "Panel/styles/", "Panel/style/")], "scenes", SKIN, "Panel/style/", "has no property `Panel/style/panel`"),
+    "name for a resource that nothing else has": ([(SKIN, 'gradient = Sub', 'gradiant = Sub')], "scenes", SKIN, "gradiant", "Did you mean `gradient`?"),
+    "resource in a scene": ([(SCENE, "[node ", '[sub_resource type="LabelSettings" id="big"]\nfont_sise = 30\n\n[node ')],
+        "scenes", SCENE, "font_sise", "Did you mean `font_size`?"),
+    "property that a resource's script lacks": ([(LAMP, "price", "cost")], "scenes", LAMP, "cost", "has no property `cost`"),
+    "value above the script": ([(LAMP, 'script = ExtResource("1")\nresource_name = "Brass Lamp"\nprice = 12\n', 'price = 12\nscript = ExtResource("1")\nresource_name = "Brass Lamp"\n')],
+        "scenes", LAMP, "price", "Move `script` to the top"),
     "mistake in a script": ([(HUD, "(steps: int)", "()")], "scenes", HUD, "text = ", "steps"),
     "class of a scene": ([(SCENE, 'type="Walker"', 'type="Waker"')], "scenes", SCENE, 'type="Waker"', "ClickCounter, Walker"),
     "misspelled node": ([(WALKER, 'get_node("Label")', 'get_node("Lable")')],
@@ -552,13 +563,15 @@ frames = SubResource("frames")
 
 TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn %s\n'
 
-# Name: what to append to which file, the header in the scene below which `mana = 3` stands, and why nobody can be sure
+# Name: what to append to which file, which scene/resource file and line `mana = 3` stands below, and why nobody can be sure
 # that it is a mistake. Empty where Godot says that the value was taken.
 UNSURE = {
-    "`_set` that takes it": (HUD, TAKES_MANA % 'property == &"mana"', '[node name="Hud" type="Label" parent="."]', ""),
-    "`_set` in a script": (HUD, TAKES_MANA % "false", '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
+    "`_set` that takes it": (HUD, TAKES_MANA % 'property == &"mana"', SCENE, '[node name="Hud" type="Label" parent="."]', ""),
+    "`_set` in a script": (HUD, TAKES_MANA % "false", SCENE, '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
     "`_set` in a Blood class": (WALKER, "\npub fn Walker._set(me: Walker, property: str, value: gdblood.Variant) -> bool { property == \"mana\" }\n",
-        '[node name="Walker" type="Walker" parent="."]', "`Walker` has a `_set`"),
+        SCENE, '[node name="Walker" type="Walker" parent="."]', "`Walker` has a `_set`"),
+    "`_set` on a resource that takes it": (WARES, TAKES_MANA % 'property == &"mana"', LAMP, "price = 12", ""),
+    "`_set` on a resource script": (WARES, TAKES_MANA % "false", LAMP, "price = 12", "its script has a `_set`"),
 }
 
 
@@ -691,12 +704,12 @@ def try_not_ours(game: Path, name: str) -> str:
 
 
 def try_unsure(game: Path, name: str) -> str:
-    path, code, header, reason = UNSURE[name]
+    path, code, target, header, reason = UNSURE[name]
     append(game, path, code)
-    replace(game, SCENE, header, header + "\nmana = 3")
+    replace(game, target, header, header + "\nmana = 3")
     status, answer = check(game)
     said = [found for found in answer["warnings"] if "no property `mana`" in found["message"]]
-    if status != 0 or len(said) != (1 if reason else 0) or reason and (said[0]["file"] != SCENE or reason not in said[0]["message"]):
+    if status != 0 or len(said) != (1 if reason else 0) or reason and (said[0]["file"] != target or reason not in said[0]["message"]):
         return f"not {'a warning with its reason' if reason else 'silent'}\n{json.dumps(answer, indent=2)}"
     if not reason:
         return ""
@@ -1235,8 +1248,54 @@ pub fn ClickCounter.make_tex(_me: ClickCounter, img: gdblood.Image) -> Option<gd
     return ""
 
 
+def try_doctor_command(game: Path, _name: str) -> str:
+    """`gdblood doctor --json` reports healthy inside/outside a project and fails on unimported assets."""
+    # Ensure project is healthy & imported first.
+    status, answer = check(game)
+    if status != 0 or not answer["ok"]:
+        return f"baseline check before doctor failed:\n{json.dumps(answer, indent=2)}"
+
+    # Inside workspace: healthy -> exit 0, in_workspace=true, all required checks present.
+    run = subprocess.run([game / "gdblood/gdblood", "doctor", "--json"], cwd=game, capture_output=True, text=True, timeout=120)
+    try:
+        report = json.loads(run.stdout)
+    except json.JSONDecodeError:
+        return f"doctor --json invalid JSON ({run.returncode}):\n{run.stdout}\n{run.stderr}"
+    if run.returncode != 0 or not report.get("ok") or not report.get("in_workspace"):
+        return f"expected healthy doctor inside workspace, got {run.returncode}:\n{json.dumps(report, indent=2)}"
+    names = {c["name"] for c in report.get("checks", [])}
+    needed = {"gdblood", "blood", "compiler", "godot", "blood_host", "imports", "cross_windows", "cross_macos"}
+    if not needed <= names:
+        return f"doctor missing expected checks {sorted(needed - names)}:\n{json.dumps(report, indent=2)}"
+
+    # Outside workspace: still works and exits 0 with in_workspace=false.
+    outside = game.parent / "doctor_outside"
+    outside.mkdir(exist_ok=True)
+    out_run = subprocess.run([game / "gdblood/gdblood", "doctor", "--json", "--in", str(outside)], cwd=outside, capture_output=True, text=True, timeout=120)
+    try:
+        out_report = json.loads(out_run.stdout)
+    except json.JSONDecodeError:
+        return f"doctor --json outside workspace invalid JSON ({out_run.returncode}):\n{out_run.stdout}\n{out_run.stderr}"
+    if out_run.returncode != 0 or not out_report.get("ok") or out_report.get("in_workspace"):
+        return f"expected healthy doctor outside workspace, got {out_run.returncode}:\n{json.dumps(out_report, indent=2)}"
+
+    # Unimported asset triggers imports fail + exit 1 + copy-paste fix.
+    unimported = game / "godot/doctor_unimported.png"
+    unimported.write_bytes(b"png")
+    try:
+        bad_run = subprocess.run([game / "gdblood/gdblood", "doctor", "--json"], cwd=game, capture_output=True, text=True, timeout=120)
+        bad_report = json.loads(bad_run.stdout)
+        imports_check = next((c for c in bad_report.get("checks", []) if c["name"] == "imports"), None)
+        if bad_run.returncode != 1 or bad_report.get("ok") or not imports_check or imports_check["status"] != "fail" or "gdblood setup" not in imports_check.get("fix", ""):
+            return f"expected imports fail from doctor, got {bad_run.returncode}:\n{json.dumps(bad_report, indent=2)}"
+    finally:
+        unimported.unlink(missing_ok=True)
+    return ""
+
+
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
+    "doctor command": try_doctor_command,
     "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "edit check blocked": try_edit_check_could_not_check, "ref to_variant refused": try_ref_to_variant_refused, "test timeout": try_test_timeout, "pointing aliases": try_pointing_aliases, "ungenerated class hint": try_ungenerated_class_hint, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},

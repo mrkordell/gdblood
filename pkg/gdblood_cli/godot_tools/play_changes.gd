@@ -38,6 +38,8 @@ func look() -> Dictionary:
 	var left: Array[Node] = [play.root]
 	while left:
 		var node: Node = left.pop_back()
+		if node.name == "_GdBloodPlayOverlay":
+			continue
 		var text: Variant = node.get("text")
 		seen[node.get_instance_id()] = {"path": play.short_path(node), "class": node.get_class(), "part": part_of(node),
 			"parent": node.get_parent().get_instance_id() if node.get_parent() else 0,

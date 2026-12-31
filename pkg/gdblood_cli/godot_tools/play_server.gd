@@ -32,6 +32,7 @@ var player: RefCounted
 var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
+var dvr: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -85,6 +86,8 @@ func _initialize() -> void:
 	places.play = self
 	audit = load(get_script().resource_path.get_base_dir().path_join("play_audit.gd")).new()
 	audit.play = self
+	dvr = load(get_script().resource_path.get_base_dir().path_join("play_dvr.gd")).new()
+	dvr.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -131,6 +134,7 @@ func _initialize() -> void:
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	# The scene exists after one frame, and its containers are laid out after two.
 	await frames(2)
+	dvr.init_baseline()
 	is_busy = false
 
 
@@ -260,8 +264,10 @@ func serve() -> bool:
 
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
+	var dvr_before := frame
 	proofs.begin(ask)
 	await run(ask)
+	dvr.after_command(ask, dvr_before)
 	proofs.tell()
 	player.release_all()
 	# Also after a command that failed: a button that goes up may build something, and only a player decides that.
@@ -361,6 +367,18 @@ func run(ask: Dictionary) -> void:
 			await audit.filmstrip(ask)
 		"diff-shot":
 			audit.diff_shot(ask)
+		"state":
+			dvr.cmd_state(rest)
+		"diff":
+			dvr.cmd_diff(rest)
+		"record":
+			dvr.cmd_record(rest)
+		"record-stop":
+			dvr.cmd_record_stop()
+		"say":
+			dvr.cmd_say(rest)
+		"trace":
+			dvr.cmd_trace(rest)
 		_:
 			reply.error = "there is no command `%s`" % words[0]
 

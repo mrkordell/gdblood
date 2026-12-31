@@ -1,0 +1,105 @@
+namespace gdblood_cli
+
+test "format_dvr_command quotes say and record arguments cleanly" {
+    assert format_dvr_command(["say", "look at this bug", "--at", "100,120", "--arrow", "100,120,300,200"]) == .Some("say \"look at this bug\" --at 100,120 --arrow 100,120,300,200")
+    assert format_dvr_command(["say", "--clear"]) == .Some("say --clear")
+    assert format_dvr_command(["record", "boss_take"]) == .Some("record boss_take")
+    assert format_dvr_command(["say hello", "status"]) is .None
+    assert format_dvr_command(["state", "Walker.steps"]) is .None
+    assert format_dvr_command(["record-stop"]) is .None
+}
+
+test "check_command accepts DVR verbs and rejects incomplete invocations" {
+    assert (try check_command("state")).is_ok()
+    assert (try check_command("state Walker.steps")).is_ok()
+    assert (try check_command("diff")).is_ok()
+    assert (try check_command("diff --since start")).is_ok()
+    assert (try check_command("diff --save checkpoint")).is_ok()
+    assert (try check_command("record smoke")).is_ok()
+    assert (try check_command("record-stop")).is_ok()
+    assert (try check_command("say \"check hud\" --at 10,20")).is_ok()
+    assert (try check_command("say --clear")).is_ok()
+    assert (try check_command("trace")).is_ok()
+    assert (try check_command("trace --tag ai --actor 42")).is_ok()
+    assert (try check_command("trace --clear")).is_ok()
+
+    assert (try check_command("record")).is_err()
+    assert (try check_command("say")).is_err()
+    assert (try check_command("replay smoke")).is_err()
+}
+
+test "canonical_json normalizes object keys and whole floats" {
+    let a = std.bytes.of_str("{\"b\": 1.0, \"a\": [true, null, {\"y\": 2, \"x\": \"hi\"}]}")
+    let b = std.bytes.of_str("{\"a\":[true,null,{\"x\":\"hi\",\"y\":2.0}],\"b\":1}")
+    let ca = canonical_json(std.json.Cursor.new(a.view_of())) catch { _ => { assert false; return } }
+    let cb = canonical_json(std.json.Cursor.new(b.view_of())) catch { _ => { assert false; return } }
+    assert ca != ""
+    assert ca == cb
+
+    // 64-bit integers above 2^53 stay distinct, and huge floats outside i64 range stay intact.
+    let big1 = std.bytes.of_str("{\"id\": 9007199254740993, \"huge\": 1e30}")
+    let big2 = std.bytes.of_str("{\"id\": 9007199254740994, \"huge\": 1e30}")
+    let cb1 = canonical_json(std.json.Cursor.new(big1.view_of())) catch { _ => { assert false; return } }
+    let cb2 = canonical_json(std.json.Cursor.new(big2.view_of())) catch { _ => { assert false; return } }
+    assert cb1 != cb2
+    assert cb1.contains("9007199254740993")
+    assert cb2.contains("9007199254740994")
+    assert cb1.contains("1e30")
+}
+
+test "parse_take_json rejects malformed or missing steps" {
+    assert (try parse_take_json("empty.json", "{}")).is_err()
+    assert (try parse_take_json("bad_steps.json", "{\"steps\": 123}")).is_err()
+    assert (try parse_take_json("arr.json", "[]")).is_err()
+}
+
+test "parse_take_json and diff_state_maps pinpoint exact divergences" {
+    let json = """
+    {
+      "version": 1,
+      "name": "boss_run",
+      "scene": "res://main.tscn",
+      "seed": 7,
+      "size": "1280x720",
+      "initial_frame": 2,
+      "initial_state": {
+        "Counter": { "clicks": 0 },
+        "Walker": { "steps": 0, "pos": { "y": 2.0, "x": 1.0 } }
+      },
+      "steps": [
+        {
+          "index": 0,
+          "command": "press Click me",
+          "frame_after": 4,
+          "state": {
+            "Counter": { "clicks": 1 },
+            "Walker": { "steps": 0, "pos": { "x": 1, "y": 2 } }
+          }
+        }
+      ]
+    }
+    """
+    let take = parse_take_json("take.json", json) catch { _ => {
+        assert false
+        return
+    } }
+    assert take.name == "boss_run"
+    assert take.scene == "res://main.tscn"
+    assert take.seed == 7
+    assert take.steps.len() == 1
+    assert take.steps[0].command == "press Click me"
+
+    let same = parse_state_json_text("{\"Walker\":{\"pos\":{\"y\":2.0,\"x\":1.0},\"steps\":0},\"Counter\":{\"clicks\":1.0}}") catch { _ => { assert false; return } }
+    assert diff_state_maps(take.steps[0].state, same).is_empty()
+
+    let diverged = parse_state_json_text("{\"Counter\":{\"clicks\":2}}") catch { _ => { assert false; return } }
+    let diffs = diff_state_maps(take.steps[0].state, diverged)
+    assert diffs.len() == 2
+    assert diffs[0].kind == "changed"
+    assert diffs[0].node == "Counter"
+    assert diffs[0].field == "clicks"
+    assert diffs[0].expected == "1"
+    assert diffs[0].actual == "2"
+    assert diffs[1].kind == "node_missing"
+    assert diffs[1].node == "Walker"
+}

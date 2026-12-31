@@ -27,6 +27,7 @@ var unmade_connections: Array[Dictionary] = []
 var missing_methods := {}
 # This script gives an object a value to see if it takes it, and what Godot says to that is no news.
 var is_asking := false
+var values: RefCounted
 # The author's Blood classes, each with its function that takes properties of any name, if it has one: "Moth Walker/_set".
 # Of a class of another extension, nobody here knows.
 var blood_classes := OS.get_environment("GDBLOOD_CLASSES").split(" ")
@@ -42,6 +43,7 @@ func _initialize() -> void:
 	watch.ends_alone_after_ms = 5000
 	watch.ends_by_ms = 18 * 60000    # `check` gives Godot 20 minutes.
 	watch.start()
+	values = load(get_script().resource_path.get_base_dir().path_join("resource_values.gd")).new()
 	seed(1)
 	var files: PackedStringArray = []
 	list("res://", files)
@@ -147,6 +149,19 @@ func open(path: String) -> void:
 			check_connections(path, opened.get_state(), made)
 			check_properties(path, opened.get_state(), made)
 			made.free()
+	if opened and path.get_extension() in ["tres", "tscn"]:
+		check_resources(path, opened)
+
+
+# Nor does it say anything about a value that a resource does not take.
+func check_resources(path: String, opened: Resource) -> void:
+	is_asking = true
+	var lost: Array[Dictionary] = values.find_lost(path, opened)
+	is_asking = false
+	for found in lost:
+		var reason: String = found.doubt if found.doubt else why_unsure(found.object)
+		write_found({"kind": "note" if reason else "property", "message": with_reason(found.message, reason), "file": path,
+			"line": found.line, "function": "", "scripts": [], "blood": []})
 
 
 # Godot says nothing about a connection to a method that is not there, neither here nor when the signal comes.
@@ -206,11 +221,7 @@ func check_properties(path: String, state: SceneState, made: Node) -> void:
 				continue
 			var message := ""
 			if not property in node:
-				var best := ""
-				for described in node.get_property_list():
-					if described.usage & PROPERTY_USAGE_STORAGE and property.similarity(described.name) > maxf(0.5, property.similarity(best)):
-						best = described.name
-				message = "%s has no property `%s`, so Godot leaves its value out%s" % [node.name, property, ". Did you mean `%s`?" % best if best else ""]
+				message = "%s has no property `%s`, so Godot leaves its value out%s" % [node.name, property, values.suggestion(node, property)]
 			elif group_of(typeof(wanted)) != group_of(typeof(node.get(property))) and wanted != null and node.get(property) != null:
 				message = "`%s` of %s is a %s, and the scene gives it a %s" % [property, node.name, type_string(typeof(node.get(property))), type_string(typeof(wanted))]
 			# It takes names that it lists nowhere, as those of Godot 3.
@@ -218,27 +229,26 @@ func check_properties(path: String, state: SceneState, made: Node) -> void:
 				continue
 			if message:
 				var reason := why_unsure(node)
-				if reason:
-					message += "%s This is not certain, because %s" % ["" if message.ends_with("?") else ".", reason]
-				tell_property(path, state, i, property, "note" if reason else "property", message)
+				tell_property(path, state, i, property, "note" if reason else "property", with_reason(message, reason))
+
+
+func with_reason(message: String, reason: String) -> String:
+	if not reason:
+		return message
+	return message + "%s This is not certain, because %s" % ["" if message.ends_with("?") else ".", reason]
 
 
 func will_take(object: Object, property: String, value: Variant) -> bool:
 	is_asking = true
 	# A refusal ends the called function with an error, and then it gives nothing.
-	var is_taken: bool = takes(object, property, value) == true
+	var is_taken: bool = values.takes(object, property, value) == true
 	is_asking = false
 	return is_taken
 
 
-static func takes(object: Object, property: StringName, value: Variant) -> bool:
-	object[property] = value
-	return true
-
-
-# Why the node may take values that it does not show, or nothing if it cannot.
-func why_unsure(node: Node) -> String:
-	var script: Script = node.get_script()
+# Why the object may take values that it does not show, or nothing if it cannot.
+func why_unsure(object: Object) -> String:
+	var script: Script = object.get_script()
 	if not script and is_broken:
 		return "something else does not open, which may be its script"
 	while script:
@@ -248,7 +258,7 @@ func why_unsure(node: Node) -> String:
 			if method.name in ["_set", "_get_property_list"]:
 				return "its script has a `%s`" % method.name
 		script = script.get_base_script()
-	var name := node.get_class()
+	var name := object.get_class()
 	while name and ClassDB.class_get_api_type(name) in [ClassDB.API_EXTENSION, ClassDB.API_EDITOR_EXTENSION]:
 		if not name in blood_classes:
 			for method in ["_set", "_get_property_list"]:

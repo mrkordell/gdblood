@@ -90,6 +90,8 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
+| `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
+| `gdblood skill install [--project\|--global]` | Install gdblood's version-matched agent skill (`skills/gdblood/`) into `.agents/skills/gdblood` or `~/.agents/skills/gdblood` for coding agents |
 | `gdblood/gdblood source godot.log` | Say which source [a player's log](#a-log-from-a-player) belongs to |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
@@ -871,7 +873,13 @@ impl gdblood_state.CasePlaces for Walk {
 ```sh
 gdblood/gdblood game profile walk towns/north.json               # where does the time go?
 gdblood/gdblood game profile walk towns/north.json --with HEAD   # what did my change make slower or faster?
+gdblood/gdblood game profile step --max-us 500 --max-allocs 0 --max-bytes 0 --json   # hard CI budget gate
 ```
+
+To enforce hard performance or zero-allocation budgets in CI or agent loops, pass `--max-us N` (median time in microseconds),
+`--max-allocs N` (heap allocations per run; `0` enforces zero allocations), or `--max-bytes N` (allocated heap bytes per run).
+When a budget is exceeded, `profile` exits with code `1`, prints the hottest offending functions or allocation `file:line` sites,
+and emits a machine-readable `budget` verdict under `--json` (exit code `2` if allocations cannot be measured).
 
 ```
 walk towns/north.json, against 7131dca, the last commit (The town)
