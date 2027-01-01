@@ -308,13 +308,33 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
     let here = resolved(arguments.folder)?
     here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
     if arguments.gdblood == "" {
-        if (try find_workspace(here)).ok() is .Some(ws) {
-            let bundled = std.path.join(ws, "gdblood")
-            if exists(std.path.join(bundled, "pkg/gdblood/package.blood")) {
-                arguments.gdblood = (try resolved(bundled)).ok() ?? with_slashes(bundled)
-            }
-        }
+        arguments.gdblood = discover_vendored_gdblood(here)
     }
+    let needs_env_gdblood = if arguments.gdblood == "" {
+        false
+    } else if std.sys.Env.var("GDBLOOD_FOLDER") is .Some(existing) {
+        existing != arguments.gdblood
+    } else {
+        true
+    }
+    if needs_env_gdblood {
+        let env_gdblood = arguments.gdblood.clone()
+        return provide { std.sys.Env.With([("GDBLOOD_FOLDER", env_gdblood)]) } { run_in_folder(arguments, here)? }
+    }
+    run_in_folder(arguments, here)?
+}
+
+priv fn run_in_folder(move arguments: Arguments, here: str) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Net
+    std.sys.Process
+    std.sys.Random
+    std.sys.Signals
+    std.sys.Stdio
+    std.tasks.Tasks
+} fails { Stopped, std.sys.IoError } {
     if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = path_from(here, arguments.name) }
     if arguments.is_if_needed {
         if is_editor_ready(here, arguments.name)? { return 0 }
@@ -331,6 +351,9 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
         }
     }
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
+    if (builds_for_author || arguments.command == "new" || arguments.command == "generate" || arguments.command == "test") && arguments.gdblood == "" {
+        let _ = gdblood_folder()?
+    }
     let is_cross_only = match arguments.target {
         .Some(.Single { target }) => !(target.is_host()?)
         _ => false
