@@ -728,6 +728,32 @@ void gdblood_sys_ptrcall_push_float_buffer(void *handle);
 void gdblood_sys_ptrcall_push_float_buffer_bytes(void *handle);
 int64_t gdblood_sys_live_float_buffers(void);
 
+// Lock-free seqlock C slab for plain-state classes (<= 16 u64 words), bypassing std.hot per-access crypto.
+uint64_t gdblood_sys_plain_block_new(uint64_t count, uint64_t word_count);
+void gdblood_sys_plain_block_free(uint64_t handle);
+void gdblood_sys_plain_cell_init(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *words, size_t word_count);
+int64_t gdblood_sys_plain_read(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count);
+int64_t gdblood_sys_plain_begin_edit(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint8_t in_place, uint64_t *out_words, size_t word_count);
+void gdblood_sys_plain_end_edit(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *in_words, size_t word_count);
+int64_t gdblood_sys_plain_read_for_compare(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count);
+uint8_t gdblood_sys_plain_restore(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *defaults, size_t word_count);
+uint8_t gdblood_sys_plain_recover(uint64_t handle, uint64_t cell, uint64_t object_id);
+int64_t gdblood_sys_plain_version(uint64_t handle, uint64_t cell, uint64_t object_id);
+int64_t gdblood_sys_plain_free(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint8_t saves, uint8_t is_read, uint8_t force_take,
+    uint64_t *out_words, size_t word_count);
+uint8_t gdblood_sys_plain_take_last(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count);
+void gdblood_sys_plain_set_last(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *in_words, size_t word_count);
+int64_t gdblood_sys_plain_find_lost(uint64_t handle);
+
 // Debug-only structured decision/event ring buffer (zero-cost no-ops in release builds).
 void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len);
 void gdblood_sys_trace_decision(

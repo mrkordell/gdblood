@@ -2359,7 +2359,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
 priv fn Source.write_ticks(source: Source, members: Vec<ListLine>, lines: ClassLines, class_name: str, mut list: GeneratedFile) {
     if lines.ticks.is_empty() { return }
     let runner = if lines.changed is .Some(_) { "run_plain_shown_tick" } else { "run_plain_tick" }
-    list.push_line("\npub fn $class_name.$TICK_FUNCTION(member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
+    list.push_line("\npub fn $class_name.$TICK_FUNCTION(member: i64, instance: u64, object: u64, cell: u64, delta: f64, mut words: [u64]) -> i64 {")
     list.push_line("    match member {")
     let number: i64 = 0
     for line in members {
@@ -2368,7 +2368,7 @@ priv fn Source.write_ticks(source: Source, members: Vec<ListLine>, lines: ClassL
         let .Some(fn_idx) = line.function else { continue }
         if !lines.ticks.contains(fn_idx) { continue }
         let function = source.declared.functions[fn_idx]
-        list.push_line("        $number => gdblood.$runner<${state_type(class_name)}>(instance, object, cell, delta, ${function.owner}.${function.name})")
+        list.push_line("        $number => gdblood.$runner<${state_type(class_name)}>(instance, object, cell, delta, mut words, ${function.owner}.${function.name})")
     }
     list.push_line("        _ => -1\n    }\n}")
 }
@@ -2434,7 +2434,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         if declared.fields.any({ field => source.is_scene_field(declared, field) }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
         entered.push(line)
         if !classes[i].ticks.is_empty() {
-            tick_arms.push("        ${entered.len()} => $name.$TICK_FUNCTION(member, instance, object, cell, delta)")
+            tick_arms.push("        ${entered.len()} => $name.$TICK_FUNCTION(member, instance, object, cell, delta, mut words)")
         }
         if !has_calls(classes[i]) { continue }
         list.push_line("                ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")
@@ -2446,9 +2446,9 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     if class_parts == 0 { for line in entered { list.push_line("        $line") } }
     for line in ["        ext.jobs()", "        ext.answer()", "    }", "}"] { list.push_line(line) }
     list.push_line("\n@export(\"gdblood_dispatch_tick\")")
-    list.push_line("pub fn dispatch_tick(class_id: i64, member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
+    list.push_line("pub fn dispatch_tick(class_id: i64, member: i64, instance: u64, object: u64, cell: u64, delta: f64, mut words: [u64]) -> i64 {")
     if tick_arms.is_empty() {
-        list.push_line("    let _ = (class_id, member, instance, object, cell, delta)")
+        list.push_line("    let _ = (class_id, member, instance, object, cell, delta, words.len())")
         list.push_line("    -1")
     } else {
         list.push_line("    match class_id {")

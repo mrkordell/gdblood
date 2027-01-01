@@ -9,7 +9,7 @@ extends RefCounted
 
 const OWN_MARK := "Written by gdblood."
 const FALLBACK_WANTED_BLOOD := "0.0.29"
-const FALLBACK_GDBLOOD_VERSION := "0.6.2"
+const FALLBACK_GDBLOOD_VERSION := "0.6.3"
 const OWN_SOURCE: Array[String] = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
 
 const UP_TO_DATE := 0

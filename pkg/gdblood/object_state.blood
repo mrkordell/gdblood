@@ -73,6 +73,66 @@ priv const MOST_PLAIN_BYTES: u64 = 128
 @inline(always)
 pub fn keeps_plain<T: Class>() -> bool { Class.is_plain<T>() && std.mem.size_of<T>() <= MOST_PLAIN_BYTES }
 
+/// Whether the class stores its plain state directly in `gdblood_sys`'s C11 seqlock slab (1..=16 `u64` words),
+/// bypassing `std.hot` keyed-handle crypto on every tick, read, and edit.
+@inline(always)
+pub fn keeps_plain_slab<T: Class>() -> bool { Class.plain_words<T>() > 0 }
+
+/// Non-generic slow-path retry for C plain-state slab reads (handles concurrent edit wait and re-entrancy trap).
+/// Returns `1` (words populated), `0` (gone), or `-3` (caller must call `restore_cell<T>` and retry).
+priv fn plain_slab_read_wait(
+    me: ObjectPlace,
+    what: str,
+    mut words: [u64],
+    first_rc: i64,
+) -> i64 needs { Godot } {
+    let wait = ThreadWait {}
+    let rc = first_rc
+    loop {
+        if rc == 1 || rc == 0 || rc == -3 { return rc }
+        if rc == -1 { trap_with("`$what`: $EDIT_IS_RUNNING") }
+        wait.pause(what)
+        rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words)
+    }
+}
+
+/// Non-generic slow-path retry for C plain-state slab `begin_edit` (handles concurrent edit wait and re-entrancy trap).
+/// Returns `1` (words populated & lock held), `0` (gone), or `-3` (caller must call `restore_cell<T>` and retry).
+priv fn plain_slab_edit_wait(
+    me: ObjectPlace,
+    what: str,
+    flag: u8,
+    mut words: [u64],
+    first_rc: i64,
+) -> i64 needs { Godot } {
+    let wait = ThreadWait {}
+    let rc = first_rc
+    loop {
+        if rc == 1 || rc == 0 || rc == -3 { return rc }
+        if rc == -1 { trap_with("`$what`: $EDIT_IS_RUNNING") }
+        wait.pause(what)
+        rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words)
+    }
+}
+
+/// Reads a plain-slab object's state via wait-free seqlock, handling trap recovery and concurrent edits.
+@inline(always)
+priv fn read_plain_slab<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    what: str,
+) -> Option<T> needs { Godot } {
+    let wc = Class.plain_words<T>()
+    let words: [u64; 16] = [0; 16]
+    loop {
+        let rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words[0..wc])
+        if rc == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
+        let slow = plain_slab_read_wait(me, what, mut words[0..wc], rc)
+        if slow == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
+        if slow == 0 { return .None }
+        restore_cell<T>(me)
+    }
+}
+
 /// A box while it is open, and the cell in it that is wanted.
 pub linear struct OpenedCell<T> {
     priv lease: std.hot.BoxLease<StateBlock<T>>
@@ -121,11 +181,18 @@ pub trait ClassHandle {
 /// Once the object is freed, this and `edit` log an error and run the closure on a blank state, so a caller
 /// gets the class's default values and carries on, as it does after a call on a freed engine object.
 pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: (T) -> R) -> R needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let state = read_plain_slab<T>(me, Class.class_name<T>()) ?? blank_state<T>(me)
+        return body(state)
+    }
     let opened_opt = open_state<T>(me, Class.class_name<T>())
     if keeps_plain<T>() {
         let state = match move opened_opt {
             .Some(opened) => {
-                let copied = Class.duplicate<T>(opened.cell.block.cells[opened.cell.index].plain[0])
+                let copied = match opened.cell {
+                    .Some(c) => Class.duplicate<T>(c.block.cells[c.index].plain[0])
+                    .None => blank_state<T>(me)
+                }
                 close_state<T>(move opened)
                 move copied
             }
@@ -161,8 +228,7 @@ pub fn end_edit<T: Class + std.Storable + std.Portable + std.Shareable>(me: Obje
 
 /// Direct pure-rule tick for `MyClass.State._process(mut s, delta)` and `_physics_process` on plain-state classes.
 ///
-/// Runs without `needs { Godot }`, `state_hold`/`state_release`, or `thread_id()`. Because the box is closed while
-/// `body` runs, a trap leaves `plain[0]` intact at its pre-tick values with `editor == 0`.
+/// When `words` is pre-loaded by C from the plain-state seqlock slab, runs with zero `std.hot` calls and zero FFI.
 /// Returns `0` when committed, or `-1` when non-plain, busy, lost, or concurrently modified (signaling C to fall back).
 @inline(always)
 pub fn run_plain_tick<T: Class + std.Storable + std.Portable + std.Shareable>(
@@ -170,22 +236,36 @@ pub fn run_plain_tick<T: Class + std.Storable + std.Portable + std.Shareable>(
     object: u64,
     cell: u64,
     delta: f64,
+    mut words: [u64],
     body: (mut T, f64) -> (),
 ) -> i64 {
-    if !keeps_plain<T>() { return -1 }
-    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
-    let .Some(opened) = open_cell<T>(me) else { return 0 }
-    let idx = opened.index
-    if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+    let wc = Class.plain_words<T>()
+    let ver: u64 = 0
+    let state = if wc > 0 {
+        if words.len() < wc { return -1 }
+        Class.unpack_plain<T>(words)
+    } else {
+        if !keeps_plain<T>() { return -1 }
+        let me = ObjectPlace { block, cell, object: Object.from_id(object) }
+        let .Some(opened) = open_cell<T>(me) else { return 0 }
+        let idx = opened.index
+        if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+            opened.close()
+            return -1
+        }
+        ver = opened.block.cells[idx].user.version
+        let copied = Class.duplicate<T>(opened.block.cells[idx].plain[0])
         opened.close()
-        return -1
+        move copied
     }
-    let ver = opened.block.cells[idx].user.version
-    let state = Class.duplicate<T>(opened.block.cells[idx].plain[0])
-    opened.close()
 
     body(mut state, delta)
 
+    if wc > 0 {
+        Class.pack_plain<T>(state, mut words)
+        return 3
+    }
+    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
     let .Some(opened2) = open_cell<T>(me) else { return 0 }
     let idx2 = opened2.index
     if opened2.block.cells[idx2].user.editor != 0 || !opened2.block.cells[idx2].user.has_plain || opened2.block.cells[idx2].user.version != ver {
@@ -199,31 +279,46 @@ pub fn run_plain_tick<T: Class + std.Storable + std.Portable + std.Shareable>(
 }
 
 /// Like `run_plain_tick` for a class that defines `changed(me, s)` / `changed(me, s, was)`.
-/// Returns `1` when the state changed (so C queues `changed`), `0` when unchanged, or `-1` to fall back.
+/// Returns `1` when changed (commit + queue `changed`), `2` when unchanged on the C slab (skip writeback),
+/// `0` when unchanged on the `std.hot` path, or `-1` to fall back.
 @inline(always)
 pub fn run_plain_shown_tick<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(
     block: u64,
     object: u64,
     cell: u64,
     delta: f64,
+    mut words: [u64],
     body: (mut T, f64) -> (),
 ) -> i64 {
-    if !keeps_plain<T>() { return -1 }
-    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
-    let .Some(opened) = open_cell<T>(me) else { return 0 }
-    let idx = opened.index
-    if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+    let wc = Class.plain_words<T>()
+    let ver: u64 = 0
+    let before = if wc > 0 {
+        if words.len() < wc { return -1 }
+        Class.unpack_plain<T>(words)
+    } else {
+        if !keeps_plain<T>() { return -1 }
+        let me = ObjectPlace { block, cell, object: Object.from_id(object) }
+        let .Some(opened) = open_cell<T>(me) else { return 0 }
+        let idx = opened.index
+        if opened.block.cells[idx].user.editor != 0 || !opened.block.cells[idx].user.has_plain {
+            opened.close()
+            return -1
+        }
+        ver = opened.block.cells[idx].user.version
+        let copied = Class.duplicate<T>(opened.block.cells[idx].plain[0])
         opened.close()
-        return -1
+        move copied
     }
-    let ver = opened.block.cells[idx].user.version
-    let before = Class.duplicate<T>(opened.block.cells[idx].plain[0])
-    opened.close()
 
     let state = Class.duplicate<T>(before)
     body(mut state, delta)
-    if ComparedState.same<T>(before, state, ALL_FIELDS) { return 0 }
+    if ComparedState.same<T>(before, state, ALL_FIELDS) { return if wc > 0 { 2 } else { 0 } }
 
+    if wc > 0 {
+        Class.pack_plain<T>(state, mut words)
+        return 1
+    }
+    let me = ObjectPlace { block, cell, object: Object.from_id(object) }
     let .Some(opened2) = open_cell<T>(me) else { return 0 }
     let idx2 = opened2.index
     if opened2.block.cells[idx2].user.editor != 0 || !opened2.block.cells[idx2].user.has_plain || opened2.block.cells[idx2].user.version != ver {
@@ -355,10 +450,11 @@ pub fn CellUser.is_left_by_trap(user: CellUser, has_state: bool) -> bool {
     }
 }
 
-/// The state, and its box, which is still open. The state is taken out of that, unless it is plain.
+/// The state, and its box, which is still open. For plain-slab classes, holds a snapshot with `cell = .None`.
 pub linear struct OpenedState<T> {
     priv state: Option<Shared<CountedValue<T>>>
-    priv cell: OpenedCell<T>
+    priv plain_snap: Option<T>
+    priv cell: Option<OpenedCell<T>>
 }
 
 /// Opens the box to look at the state, or returns `.None` if the object no longer exists. While another
@@ -368,14 +464,18 @@ priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     what: str,
 ) -> Option<OpenedState<T>> needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let .Some(snap) = read_plain_slab<T>(me, what) else { return .None }
+        return .Some(OpenedState { state: .None, plain_snap: .Some(move snap), cell: .None })
+    }
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me) else { return .None }
         if opened.block.cells[opened.index].user.editor & (CHANGES_FIELD - 1) != std.perf.thread_id() {
             if keeps_plain<T>() {
-                if opened.has_state() { return .Some(OpenedState { state: .None, cell: move opened }) }
+                if opened.has_state() { return .Some(OpenedState { state: .None, plain_snap: .None, cell: .Some(move opened) }) }
             } else if opened.swap_state(.None) is .Some(state) {
-                return .Some(OpenedState { state: .Some(move state), cell: move opened })
+                return .Some(OpenedState { state: .Some(move state), plain_snap: .None, cell: .Some(move opened) })
             }
         }
         close_and_wait<T>(me, move opened, mut wait, what)
@@ -383,25 +483,44 @@ priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 }
 
 priv fn close_state<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) {
-    let OpenedState { state, cell } = move opened
-    let nothing = if keeps_plain<T>() { move state } else { cell.swap_state(move state) }
-    cell.close()
-    release_state<T>(move nothing)
+    let OpenedState { state, plain_snap, cell } = move opened
+    let _ = move plain_snap
+    if move cell is .Some(opened_cell) {
+        let nothing = if keeps_plain<T>() { move state } else { opened_cell.swap_state(move state) }
+        opened_cell.close()
+        release_state<T>(move nothing)
+    } else {
+        release_state<T>(move state)
+    }
 }
 
 /// Looks at the state while its box is open, so `body` must do no more than read a number.
 @inline(always)
 pub fn look_inside<T: Class + std.Storable + std.Portable + std.Shareable, R>(opened: OpenedState<T>, body: (T) -> R) -> R {
+    if opened.plain_snap is .Some(snap) { return body(snap) }
     match opened.state {
         .Some(state) => look_at<T, R>(state, body)
-        .None => body(opened.cell.block.cells[opened.cell.index].plain[0])
+        .None => match opened.cell {
+            .Some(c) => body(c.block.cells[c.index].plain[0])
+            .None => { assert false }
+        }
     }
 }
 
 /// Another reference to the state, for what may take long or trap.
 priv fn share_opened<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) -> Shared<CountedValue<T>> {
+    if Class.plain_words<T>() > 0 {
+        let OpenedState { state, plain_snap, cell } = move opened
+        release_state<T>(move state)
+        if move cell is .Some(c) { c.close() }
+        let .Some(snap) = move plain_snap else { assert false }
+        return Shared.new(CountedValue<T> { value: move snap })
+    }
     if keeps_plain<T>() {
-        let copied = Class.duplicate<T>(opened.cell.block.cells[opened.cell.index].plain[0])
+        let copied = match opened.cell {
+            .Some(c) => Class.duplicate<T>(c.block.cells[c.index].plain[0])
+            .None => { assert false }
+        }
         close_state<T>(move opened)
         return Shared.new(CountedValue<T> { value: move copied })
     }
@@ -434,6 +553,14 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
 /// Makes a cell usable that a trap left. The values from before are kept if they are still there, and are the
 /// class's defaults otherwise.
 priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let words: [u64; 16] = [0; 16]
+        let defaults = Class.create<T>(me.object)
+        Class.pack_plain<T>(defaults, mut words[0..wc])
+        let _ = gdblood_sys.GdExtensionDispatch.plain_restore(me.block, me.cell, me.object.id, words[0..wc])
+        return
+    }
     let state: Option<Shared<CountedValue<T>>> = if keeps_plain<T>() { .None } else { .Some(Shared.new(CountedValue<T> { value: Class.create<T>(me.object) })) }
     let plain: Option<T> = if keeps_plain<T>() { .Some(Class.create<T>(me.object)) } else { .None }
     let guard: Option<Shared<std.sync.Mutex<bool>>> = .Some(Shared.new_mutex(false))
@@ -470,6 +597,19 @@ priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     in_place: bool,
 ) -> (T, bool) needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let flag: u8 = if in_place { 1 } else { 0 }
+        let words: [u64; 16] = [0; 16]
+        loop {
+            let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words[0..wc])
+            if rc == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
+            let slow = plain_slab_edit_wait(me, Class.class_name<T>(), flag, mut words[0..wc], rc)
+            if slow == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
+            if slow == 0 { return (blank_state<T>(me), false) }
+            restore_cell<T>(me)
+        }
+    }
     let wait = ThreadWait {}
     loop {
         // Before the cell says so: from then on, only the C layer can end the edit after a trap.
@@ -562,6 +702,13 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     move state: T,
 ) needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let words: [u64; 16] = [0; 16]
+        Class.pack_plain<T>(state, mut words[0..wc])
+        gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
+        return
+    }
     if keeps_plain<T>() {
         if open_cell<T>(me) is .Some(opened) {
             opened.block.cells[opened.index].plain[0] = move state
@@ -650,6 +797,25 @@ priv fn gone_text(object: Object, what: str) -> str {
 /// Makes the struct of a new object, in the cell the C layer chose for it. Returns the box, which is a new
 /// one if there was none.
 priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> i64 needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let handle = if me.block == 0 {
+            let count = gdblood_sys.GdExtensionDispatch.frame_block_size().to_u64()
+            let made = gdblood_sys.GdExtensionDispatch.plain_block_new(count, wc)
+            if made == 0 {
+                print_error("cannot create another object: there is no room left for its class", Class.class_name<T>(), "gdblood", 0)
+                return 0
+            }
+            made
+        } else {
+            me.block
+        }
+        let words: [u64; 16] = [0; 16]
+        let initial = Class.create<T>(me.object)
+        Class.pack_plain<T>(initial, mut words[0..wc])
+        gdblood_sys.GdExtensionDispatch.plain_cell_init(handle, me.cell, me.object.id, words[0..wc])
+        return handle.cast_signed()
+    }
     let index = me.cell & 0xFFFF
     let state: Option<Shared<CountedValue<T>>> = .None
     let plain: Vec<T> = if keeps_plain<T>() {
@@ -712,7 +878,11 @@ priv fn release_block<T: std.Portable + std.Shareable>(move block: StateBlock<T>
 }
 
 /// Frees a box whose objects are all gone.
-priv fn free_block<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) {
+priv fn free_block<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        gdblood_sys.GdExtensionDispatch.plain_block_free(handle)
+        return
+    }
     let .Some(opened) = open_block<T>(handle, 0) else { return }
     let OpenedCell { lease, block, .. } = move opened
     std.hot.box_retire<StateBlock<T>>(move lease)
@@ -733,6 +903,50 @@ priv const STATE_IS_FIELD_NAMES: u8 = 5
 /// field names, or its change counter).
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
+    if Class.plain_words<T>() > 0 {
+        if moving == STATE_IS_VERSION {
+            let ver = gdblood_sys.GdExtensionDispatch.plain_version(me.block, me.cell, me.object.id)
+            if ver < 0 { return }
+            gdblood_sys.Values.value_push_i64(ver)
+            gdblood_sys.GdExtensionDispatch.state_save("")
+            return
+        }
+        let saves = moving != 0
+        let is_read = moving >= STATE_IS_READ
+        let wc = Class.plain_words<T>()
+        let words: [u64; 16] = [0; 16]
+        let wait = ThreadWait {}
+        loop {
+            let force_take: u8 = if !is_read && wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) { 1 } else { 0 }
+            let rc = gdblood_sys.GdExtensionDispatch.plain_free(
+                me.block, me.cell, me.object.id,
+                if saves { 1 } else { 0 },
+                if is_read { 1 } else { 0 },
+                force_take,
+                mut words[0..wc],
+            )
+            if rc == -1 { trap_with("`${Class.class_name<T>()}`: $EDIT_IS_RUNNING") }
+            if rc == -3 { restore_cell<T>(me); continue }
+            if rc == -2 { wait.pause(Class.class_name<T>()); continue }
+            if saves && (rc == 1 || rc == 2) {
+                let only = if moving == STATE_IS_FIELD {
+                    inspected_field()
+                } else if moving == STATE_IS_FIELD_NAMES {
+                    "*"
+                } else {
+                    ""
+                }
+                if moving != STATE_IS_FIELD || only != "" {
+                    let kept = Class.unpack_plain<T>(words[0..wc])
+                    save_state<T>(kept, only)
+                }
+            }
+            if saves && !is_read && (rc == 2 || rc == 3) {
+                reload_note("an `edit` of a `${Class.class_name<T>()}` was still running, and what it changes is lost")
+            }
+            return
+        }
+    }
     if moving == STATE_IS_VERSION {
         let .Some(opened) = open_cell<T>(me) else { return }
         let version = opened.block.cells[opened.index].user.version
@@ -790,7 +1004,10 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
 /// the state is lost, and otherwise 0.
 ///
 /// No such change is running now, since it cannot call the engine. So a cell that says one is was left by the trap.
-priv fn find_lost<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) -> i64 {
+priv fn find_lost<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) -> i64 needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        return gdblood_sys.GdExtensionDispatch.plain_find_lost(handle)
+    }
     let .Some(opened) = open_block<T>(handle, 0) else { return 0 }
     let thread = std.perf.thread_id()
     let lost: u64 = 0
@@ -823,6 +1040,7 @@ priv fn mend<T: Class + std.Storable + std.Portable + std.Shareable>(
         Class.mend_frozen<T>(mut is_right, member.to_u64(), place_of, counter)
         return is_right
     }
+    if Class.plain_words<T>() > 0 { return true }
     let .Some(opened) = open_block<T>(instance, 0) else { return true }
     for i in 0..opened.block.cells.len() {
         let shown = if opened.block.cells[i].last is .Some(last) { value_place<T>(last, place_of) } else { 0 }
@@ -841,6 +1059,12 @@ priv fn mend<T: Class + std.Storable + std.Portable + std.Shareable>(
 priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     // The trap may have come just before the references were for this object.
     gdblood_sys.GdExtensionDispatch.state_release_dropped()
+    if Class.plain_words<T>() > 0 {
+        if gdblood_sys.GdExtensionDispatch.plain_recover(me.block, me.cell, me.object.id) != 0 {
+            restore_cell<T>(me)
+        }
+        return
+    }
     let .Some(opened) = open_cell<T>(me) else { return }
     let is_own = opened.block.cells[opened.index].user.editor == std.perf.thread_id()
     let is_lost = is_own && !opened.has_state()

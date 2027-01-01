@@ -1425,8 +1425,9 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
         }
     }
 
-    // Direct tick mutates state and bumps version.
-    let status = run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, dt =>
+    // Direct tick mutates state and bumps version (fallback std.hot path with empty words).
+    let no_words: [u64; 0] = []
+    let status = run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, dt =>
         s.count += 3
         s.speed += dt
     }
@@ -1441,18 +1442,213 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
     opened.block.cells[0].user.editor = 99
     opened.close()
 
-    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, _dt => s.count += 1 } == -1
 
     // Clear editor and verify !has_plain also returns -1.
     let .Some(opened2) = open_block<TestPlainSmall.State>(handle, 0) else { assert false; return }
     opened2.block.cells[0].user.editor = 0
     opened2.block.cells[0].user.has_plain = false
     opened2.close()
-    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, _dt => s.count += 1 } == -1
 
-    free_block<TestPlainSmall.State>(handle)
     // Non-plain class immediately returns -1.
-    assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5) { mut _s, _dt => } == -1
+    assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5, mut no_words[0..0]) { mut _s, _dt => } == -1
+
+    provide { Godot } {
+        free_block<TestPlainSmall.State>(handle)
+    }
+}
+
+@derive(Class)
+priv struct TestPlainSlab.State {
+    pub node: Node2D
+    pub count: i64 = 0
+    pub speed: f64 = 2.0
+    pub active: bool = false
+    pub pos: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 3.0 }
+}
+
+@derive(StateCode)
+priv linear struct TestPlainSlab.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestPlainSlab.State
+}
+
+impl ClassState for TestPlainSlab.State {
+    fn save(state: TestPlainSlab.State, mut out: Vec<DictionaryEntry>, only: str) { TestPlainSlab.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestPlainSlab.State, mut saved: SavedFields, mut objects: SavedObjects) { TestPlainSlab.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestPlainSlab.State, mut out: Vec<u64>) { TestPlainSlab.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainSlab.State>> { state_key<TestPlainSlab.State>() }
+}
+
+test "C plain-state slab packs/unpacks and handles read, edit, tick, and recovery without std.hot" {
+    assert Class.plain_words<TestPlainSlab.State>() == 6
+    let words: [u64; 6] = [0; 6]
+    let init_state = TestPlainSlab.State {
+        node: Node2D.from_id(42)
+        count: 10
+        speed: 1.5
+        active: true
+        pos: Vector3 { x: 4.5, y: -2.25, z: 9.0 }
+    }
+    Class.pack_plain<TestPlainSlab.State>(init_state, mut words[0..6])
+    let slab_status = run_plain_tick<TestPlainSlab.State>(0, 42, 0, 0.25, mut words[0..6]) { mut s, dt =>
+        s.count += 5
+        s.speed += dt
+        s.active = false
+        s.pos = Vector3 { x: s.pos.x + 1.0, y: s.pos.y, z: s.pos.z }
+    }
+    assert slab_status == 3
+    let after = Class.unpack_plain<TestPlainSlab.State>(words[0..6])
+    assert after.node.id == 42 && after.count == 15 && after.speed == 1.75 && !after.active && after.pos.x == 5.5 && after.pos.y == -2.25 && after.pos.z == 9.0
+
+    provide { Godot } {
+        let block = gdblood_sys.GdExtensionDispatch.plain_block_new(4, 6)
+        assert block != 0
+        let place = ObjectPlace { block, cell: 1, object: Object.from_id(999) }
+        gdblood_sys.GdExtensionDispatch.plain_cell_init(block, 1, 999, words[0..6])
+        let seen = read_state<TestPlainSlab.State, i64>(place) { s => s.count }
+        assert seen == 15
+        let (edited, found) = begin_edit<TestPlainSlab.State>(place, false)
+        assert found && edited.count == 15
+        edited.count = 77
+        end_edit<TestPlainSlab.State>(place, move edited, found)
+        assert read_state<TestPlainSlab.State, i64>(place) { s => s.count } == 77
+        assert gdblood_sys.GdExtensionDispatch.plain_version(block, 1, 999) == 1
+        // Stale object_id reads blank/none cleanly.
+        assert gdblood_sys.GdExtensionDispatch.plain_version(block, 1, 888) == -1
+        free_block<TestPlainSlab.State>(block)
+    }
+}
+
+@derive(Class)
+priv struct TestPlainF16.State {
+    pub node: Object
+    pub half: f16 = 0.0
+    pub count: i64 = 0
+}
+
+@derive(StateCode)
+priv linear struct TestPlainF16.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestPlainF16.State
+}
+
+impl ClassState for TestPlainF16.State {
+    fn save(state: TestPlainF16.State, mut out: Vec<DictionaryEntry>, only: str) { TestPlainF16.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestPlainF16.State, mut saved: SavedFields, mut objects: SavedObjects) { TestPlainF16.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestPlainF16.State, mut out: Vec<u64>) { TestPlainF16.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainF16.State>> { state_key<TestPlainF16.State>() }
+}
+
+@derive(Class)
+priv struct TestPlainOversize.State {
+    pub node: Object
+    pub a0: i8 = 0
+    pub a1: i8 = 0
+    pub a2: i8 = 0
+    pub a3: i8 = 0
+    pub a4: i8 = 0
+    pub a5: i8 = 0
+    pub a6: i8 = 0
+    pub a7: i8 = 0
+    pub a8: i8 = 0
+    pub a9: i8 = 0
+    pub a10: i8 = 0
+    pub a11: i8 = 0
+    pub a12: i8 = 0
+    pub a13: i8 = 0
+    pub a14: i8 = 0
+    pub a15: i8 = 0
+}
+
+@derive(StateCode)
+priv linear struct TestPlainOversize.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestPlainOversize.State
+}
+
+impl ClassState for TestPlainOversize.State {
+    fn save(state: TestPlainOversize.State, mut out: Vec<DictionaryEntry>, only: str) { TestPlainOversize.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestPlainOversize.State, mut saved: SavedFields, mut objects: SavedObjects) { TestPlainOversize.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestPlainOversize.State, mut out: Vec<u64>) { TestPlainOversize.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainOversize.State>> { state_key<TestPlainOversize.State>() }
+}
+
+test "plain classes with f16 or >16 words fall back cleanly to std.hot" {
+    assert Class.plain_words<TestPlainF16.State>() == 0
+    assert Class.plain_words<TestPlainOversize.State>() == 0
+    assert keeps_plain<TestPlainF16.State>()
+    assert keeps_plain<TestPlainOversize.State>()
+    assert !keeps_plain_slab<TestPlainF16.State>()
+    assert !keeps_plain_slab<TestPlainOversize.State>()
+}
+
+test "PlainPack preserves edge values across scalars and Godot value types" {
+    let w: [u64; 16] = [0; 16]
+    // Signed & unsigned scalar extremes (including sign extension and -1).
+    let neg_i8: i8 = -128
+    PlainPack.pack_at<i8>(neg_i8, mut w[0..1], 0)
+    assert PlainPack.unpack_at<i8>(w[0..1], 0) == -128
+    PlainPack.pack_at<i8>(-1, mut w[0..1], 0)
+    assert PlainPack.unpack_at<i8>(w[0..1], 0) == -1
+    PlainPack.pack_at<i16>(-32768, mut w[0..1], 0)
+    assert PlainPack.unpack_at<i16>(w[0..1], 0) == -32768
+    PlainPack.pack_at<i32>(-2147483648, mut w[0..1], 0)
+    assert PlainPack.unpack_at<i32>(w[0..1], 0) == -2147483648
+    PlainPack.pack_at<i32>(-1, mut w[0..1], 0)
+    assert PlainPack.unpack_at<i32>(w[0..1], 0) == -1
+    PlainPack.pack_at<u8>(255, mut w[0..1], 0)
+    assert PlainPack.unpack_at<u8>(w[0..1], 0) == 255
+    PlainPack.pack_at<u16>(65535, mut w[0..1], 0)
+    assert PlainPack.unpack_at<u16>(w[0..1], 0) == 65535
+    PlainPack.pack_at<u32>(4294967295, mut w[0..1], 0)
+    assert PlainPack.unpack_at<u32>(w[0..1], 0) == 4294967295
+
+    // Special IEEE-754 float values (-0.0, +/-Inf, NaN).
+    let neg_zero_f32: f32 = -0.0
+    PlainPack.pack_at<f32>(neg_zero_f32, mut w[0..1], 0)
+    assert PlainPack.unpack_at<f32>(w[0..1], 0).to_bits() == neg_zero_f32.to_bits()
+    let inf_f64: f64 = 1.0 / 0.0
+    PlainPack.pack_at<f64>(inf_f64, mut w[0..1], 0)
+    assert PlainPack.unpack_at<f64>(w[0..1], 0).to_bits() == inf_f64.to_bits()
+    let nan_f64: f64 = 0.0 / 0.0
+    PlainPack.pack_at<f64>(nan_f64, mut w[0..1], 0)
+    assert PlainPack.unpack_at<f64>(w[0..1], 0).is_nan()
+
+    // Integer vectors & Rect2i with negative coordinates.
+    let v2i = Vector2i { x: -2147483648, y: 2147483647 }
+    PlainPack.pack_at<Vector2i>(v2i, mut w[0..1], 0)
+    assert PlainPack.unpack_at<Vector2i>(w[0..1], 0) == v2i
+    let v3i = Vector3i { x: -1, y: -42, z: 99 }
+    PlainPack.pack_at<Vector3i>(v3i, mut w[0..2], 0)
+    assert PlainPack.unpack_at<Vector3i>(w[0..2], 0) == v3i
+    let v4i = Vector4i { x: -10, y: 20, z: -30, w: 40 }
+    PlainPack.pack_at<Vector4i>(v4i, mut w[0..2], 0)
+    assert PlainPack.unpack_at<Vector4i>(w[0..2], 0) == v4i
+    let r2i = Rect2i { position: Vector2i { x: -5, y: -6 }, size: Vector2i { x: 100, y: 200 } }
+    PlainPack.pack_at<Rect2i>(r2i, mut w[0..2], 0)
+    assert PlainPack.unpack_at<Rect2i>(w[0..2], 0) == r2i
+
+    // Compound 3D math types: Basis, Transform3D, AABB, Projection.
+    let b = Basis {
+        row_x: Vector3 { x: 1.0, y: -2.0, z: 3.0 }
+        row_y: Vector3 { x: -4.0, y: 5.0, z: -6.0 }
+        row_z: Vector3 { x: 7.0, y: -8.0, z: 9.0 }
+    }
+    PlainPack.pack_at<Basis>(b, mut w[0..5], 0)
+    assert PlainPack.unpack_at<Basis>(w[0..5], 0) == b
+    let t3 = Transform3D { basis: b, origin: Vector3 { x: -11.5, y: 22.25, z: -33.75 } }
+    PlainPack.pack_at<Transform3D>(t3, mut w[0..6], 0)
+    assert PlainPack.unpack_at<Transform3D>(w[0..6], 0) == t3
+    let box3 = AABB { position: Vector3 { x: -1.0, y: -2.0, z: -3.0 }, size: Vector3 { x: 4.0, y: 5.0, z: 6.0 } }
+    PlainPack.pack_at<AABB>(box3, mut w[0..3], 0)
+    assert PlainPack.unpack_at<AABB>(w[0..3], 0) == box3
+    let proj = Projection {
+        x: Vector4 { x: 1.0, y: 2.0, z: 3.0, w: 4.0 }
+        y: Vector4 { x: 5.0, y: 6.0, z: 7.0, w: 8.0 }
+        z: Vector4 { x: -9.0, y: -10.0, z: -11.0, w: -12.0 }
+        w: Vector4 { x: 13.5, y: -14.5, z: 15.5, w: -16.5 }
+    }
+    PlainPack.pack_at<Projection>(proj, mut w[0..8], 0)
+    assert PlainPack.unpack_at<Projection>(w[0..8], 0) == proj
 }
 
 @derive(Class)

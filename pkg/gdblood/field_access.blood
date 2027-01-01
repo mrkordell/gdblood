@@ -43,6 +43,23 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     move value: V,
     change: (mut T, move V) -> R,
 ) -> R needs { Godot } {
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let words: [u64; 16] = [0; 16]
+        loop {
+            let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, 0, mut words[0..wc])
+            if rc == 1 { break }
+            let slow = plain_slab_edit_wait(me, field, 0, mut words[0..wc], rc)
+            if slow == 1 { break }
+            if slow == 0 { trap_with(gone_text(me.object, field)) }
+            restore_cell<T>(me)
+        }
+        let state = Class.unpack_plain<T>(words[0..wc])
+        let result = change(mut state, move value)
+        Class.pack_plain<T>(state, mut words[0..wc])
+        gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
+        return result
+    }
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (out_shared, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
     if keeps_plain<T>() {

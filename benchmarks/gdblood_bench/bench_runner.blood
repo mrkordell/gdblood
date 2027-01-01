@@ -92,23 +92,17 @@ pub fn BenchRunner.run_packed_upload(_me: BenchRunner, mesh: gdblood.MultiMesh, 
     let n = instances.to_u64()
     let buf = gdblood.FloatBuffer.new(n * 12)
     buf.set_identity_transforms3d(n)
-    let chunk_cap: u64 = 1024
-    let positions: Vec<gdblood.Vector3> = Vec.filled(std.num.min(chunk_cap, n), gdblood.Vector3 { x: 0.0, y: 0.0, z: 0.0 })
+    let positions: Vec<gdblood.Vector3> = Vec.filled(n, gdblood.Vector3 { x: 0.0, y: 0.0, z: 0.0 })
     for f in 0..frames {
-        let start: u64 = 0
-        while start < n {
-            let take = std.num.min(chunk_cap, n - start)
-            for j in 0..take {
-                let ii = (start + j).to_i64()
-                positions[j] = gdblood.Vector3 {
-                    x: ((ii + f) % 256).to_f32()
-                    y: ((ii * 3 + f) % 256).to_f32()
-                    z: ((ii * 7 + f) % 256).to_f32()
-                }
+        for i in 0..n {
+            let ii = i.to_i64()
+            positions[i] = gdblood.Vector3 {
+                x: ((ii + f) % 256).to_f32()
+                y: ((ii * 3 + f) % 256).to_f32()
+                z: ((ii * 7 + f) % 256).to_f32()
             }
-            buf.set_translations3d(start, positions.items.slice(0, take))
-            start += take
         }
+        buf.set_translations3d(0, positions.view_of())
         mesh.set_float_buffer(buf)
     }
     buf.release()

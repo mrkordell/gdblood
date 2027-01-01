@@ -20,9 +20,9 @@ const CHECK_AND_BUILD := "gdblood:check-and-build"
 const REPLACE_LIBRARY := "gdblood:replace-and-rebuild"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
-const DEFAULT_RELEASE_TAG := "v0.6.2"
-const WINDOWS_INSTALL_COMMAND := "$env:GDBLOOD_VERSION='v0.6.2'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.2/scripts/install.ps1 | iex"
-const UNIX_INSTALL_COMMAND := "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.2/scripts/install.sh | sh -s -- --version v0.6.2"
+const DEFAULT_RELEASE_TAG := "v0.6.3"
+const WINDOWS_INSTALL_COMMAND := "$env:GDBLOOD_VERSION='v0.6.3'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.ps1 | iex"
+const UNIX_INSTALL_COMMAND := "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.sh | sh -s -- --version v0.6.3"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
