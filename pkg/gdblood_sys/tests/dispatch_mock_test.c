@@ -4603,7 +4603,11 @@ int main(void) {
     test_stack_without_tables();
 #endif
 
-    // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
+    // 20. Embedded ownership marker stays intact and readable from the exported accessor.
+    assert(gdblood_owned_marker() != NULL);
+    assert(strcmp(gdblood_owned_marker(), "GDBLOOD_OWNED_LIBRARY_V1") == 0);
+
+    // 21. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
     test_plain_state_slab();
     test_trace_ring_buffer();

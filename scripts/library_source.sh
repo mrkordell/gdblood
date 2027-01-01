@@ -95,6 +95,10 @@ check() {
     return "$OUTDATED"
   fi
   if [[ ! -f "$notes" || "$(field "$notes" library)" != "$(hash_of_file "$library")" ]]; then
+    if has_owned_library_marker "$library"; then
+      echo "$library is a gdblood library whose $(basename "$notes") note is missing or mismatched, so it will be rebuilt."
+      return "$OUTDATED"
+    fi
     echo "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $(basename "$notes") that was beside it too. If it is an old build of this game, move it to another place and build again."
     return "$NOT_OURS"
   fi

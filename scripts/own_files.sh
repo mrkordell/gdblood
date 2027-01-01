@@ -2,15 +2,52 @@
 # `own_files.blood` and the export plugin do the same for theirs, with the same words and the same list.
 OWN_MARK="Written by gdblood."
 OWN_LIST=".made-by-gdblood"
+OWNED_LIBRARY_MARKER="GDBLOOD_OWNED_LIBRARY_V1"
+
+# Streams a binary file in 256 KB chunks with 32-byte overlap looking for OWNED_LIBRARY_MARKER.
+# Only used as a fallback when `.made-from` is missing or mismatched.
+has_owned_library_marker() {
+  local library="$1"
+  [[ ! -L "$library" && -f "$library" ]] || return 1
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$library" "$OWNED_LIBRARY_MARKER" <<'PY'
+import sys
+path, marker = sys.argv[1], sys.argv[2].encode("ascii")
+chunk_size = 262144
+overlap = 32
+tail = b""
+try:
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                sys.exit(1)
+            buf = tail + chunk
+            if marker in buf:
+                sys.exit(0)
+            tail = buf[-overlap:] if len(buf) > overlap else buf
+except OSError:
+    sys.exit(1)
+PY
+    return $?
+  fi
+  LC_ALL=C grep -aFq -- "$OWNED_LIBRARY_MARKER" "$library"
+}
 
 # Whether gdblood made the library that is there, or there is none. The notes beside it have the hash of what gdblood
 # wrote, and under `next` of what it was about to write, in case it was stopped then. Says why not.
 is_own_library() {
   local library="$1" notes="$1.made-from" hash=""
   if [[ ! -L "$library" && ! -L "$notes" ]]; then
-    if [[ -f "$library" ]]; then hash="$(hash_of_file "$library")"; fi
-    if [[ -n "$hash" && -f "$notes" ]] && tr -d '\r' <"$notes" | grep -qxE "(library|next) $hash"; then return 0; fi
-    if [[ ! -e "$library" ]] && { [[ ! -e "$notes" ]] || is_marked "$notes"; }; then return 0; fi
+    if [[ -f "$library" ]]; then
+      if [[ -f "$notes" ]]; then
+        hash="$(hash_of_file "$library")"
+        if [[ -n "$hash" ]] && tr -d '\r' <"$notes" | grep -qxE "(library|next) $hash"; then return 0; fi
+      fi
+      if has_owned_library_marker "$library"; then return 0; fi
+    elif [[ ! -e "$library" ]] && { [[ ! -e "$notes" ]] || is_marked "$notes"; }; then
+      return 0
+    fi
   fi
   if is_marked "$notes"; then
     echo "$library is not the library that gdblood put there, so it stays as it is. If it was a build of this game, move it to another place and build again."

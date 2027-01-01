@@ -348,3 +348,91 @@ test "set_type_variation with a built-in Godot class name gets a warning and fix
     let shadowed = SourceFile.read("shop/custom.blood", "shop", "namespace shop\npub fn MyTheme.set_type_variation(name: str, base: str) {}\n")
     assert find_theme_type_variations([file, shadowed], bindings).is_empty()
 }
+
+test "K2 store contention signatures are recognized and retried or diagnosed with exit 2" {
+    assert has_no_answer("error: superseded K2 test run by another session")
+    assert has_no_answer("K2 form unavailable while rebuilding store")
+    assert has_no_answer("error: store pinned to another std-store at /tmp/other")
+    assert !has_no_answer("rejected type_mismatch: expected i64, found str")
+    assert is_zero_tests_ran_output("0 tests ran")
+    assert is_zero_tests_ran_output("{\"picked\":0,\"passed\":0}")
+    assert !is_zero_tests_ran_output("3 tests passed")
+    assert k2_retry_limit("store pinned to another std-store") == 1
+    assert k2_contention_error("blood test").reason.contains(K2_CONTENTION_DIAGNOSIS)
+
+    if !std.os.linux() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-k2-retry-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let work = own_folder(root, ".gdblood")?
+
+        // 1. Transient K2 contention on first run succeeds on automatic retry.
+        let marker = std.path.join(root, "ran_once")
+        let transient = std.path.join(root, "transient.sh")
+        write_file(transient, "#!/bin/sh\nif [ ! -f \"$marker\" ]; then\n  touch \"$marker\"\n  echo 'superseded K2 test run' >&2\n  exit 1\nfi\necho ok\n")?
+        let _ = std.sys.Process.run_status(command_in(root, "/bin/chmod", ["+x", transient.clone()]))?
+        let ok_out = run_blood_step(work, command_in(root, transient, []), "blood test")?
+        assert ok_out.status is .Code { code: 0 } && ok_out.stdout.trim() == "ok"
+
+        // 2. Persistent store contention fails with clear K2_CONTENTION_DIAGNOSIS after retry.
+        let stuck = std.path.join(root, "stuck.sh")
+        write_file(stuck, "#!/bin/sh\necho 'store pinned to another std-store' >&2\nexit 1\n")?
+        let _ = std.sys.Process.run_status(command_in(root, "/bin/chmod", ["+x", stuck.clone()]))?
+        let failed = try run_blood_step(work, command_in(root, stuck, []), "blood test")
+        assert failed is .Err(Stopped { reason }) && reason.contains(K2_CONTENTION_DIAGNOSIS)
+    }
+}
+
+test "check --targets parses targets and fails honestly with exit 2 when cross SDK is missing" {
+    provide { std.sys.Host } {
+        let opts = read_check_options(["--quick", "--targets", "linux,macos,windows"])?
+        assert opts.is_quick && opts.targets == [.LinuxX86_64, .MacosArm64, .WindowsX86_64] && !opts.targets_all
+        let opts_all = read_check_options(["--targets=all"])?
+        assert opts_all.targets_all && opts_all.targets.contains(.WindowsX86_64) && opts_all.targets.contains(.MacosArm64)
+        assert (try read_check_options(["--targets"])).is_err()
+        assert (try read_check_options(["--targets", "bogus"])).is_err()
+
+        if !std.os.linux() { return }
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-check-targets-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        std.sys.Fs.make_dir_all("$root/game")?
+        std.sys.Fs.make_dir_all("$root/godot")?
+        write_file("$root/workspace.blood", "Workspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"game\"\n    ]\n}\n")?
+        write_file("$root/game/package.blood", "Package {\n    name: \"game\"\n    deps: [\n        Dep { name: \"gdblood\" }\n    ]\n}\n")?
+        write_file("$root/game/main.blood", "namespace game\n")?
+        write_file("$root/godot/project.godot", "config_version=5\n")?
+        write_file("$root/godot/game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libgame.debug.so\"\n")?
+
+        let gdblood_root = resolved("../..")?
+        let exit_code = provide { std.sys.Env.With([("GDBLOOD_LLVM_MINGW", ""), ("GDBLOOD_TOOLS", root.clone())]) } {
+            check_game(root, gdblood_root, ["--quick", "--targets", "windows", "--json"])?
+        }
+        assert exit_code == 2
+    }
+}
+
+test "is_engine_bootstrapped and ensure_engine_bootstrapped populate missing .gdblood/engine in a fresh worktree" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-bootstrap-engine-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        std.sys.Fs.make_dir_all("$root/game")?
+        std.sys.Fs.make_dir_all("$root/godot")?
+        write_file("$root/workspace.blood", "Workspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"game\"\n    ]\n}\n")?
+        write_file("$root/game/package.blood", "Package {\n    name: \"game\"\n    deps: [\n        Dep { name: \"gdblood\" }\n    ]\n}\n")?
+        write_file("$root/game/main.blood", "namespace game\n")?
+        write_file("$root/godot/project.godot", "config_version=5\n")?
+        write_file("$root/godot/game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libgame.debug.so\"\n")?
+
+        assert !is_engine_bootstrapped(root)
+        let gdblood_root = resolved("../..")?
+        let ws = GameWorkspace.open(root)?
+        ensure_engine_bootstrapped(ws, gdblood_root)?
+        assert is_engine_bootstrapped(root)
+        assert exists("$root/.gdblood/engine/gdblood_sys/package.blood")
+        assert exists("$root/.gdblood/engine/gdblood_state/package.blood")
+        assert exists("$root/.gdblood/engine/gdblood/package.blood")
+    }
+}

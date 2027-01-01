@@ -11071,7 +11071,37 @@ static void gdblood_start_again(void *r_initialization) {
     init->deinitialize = gdblood_trampoline_deinit;
 }
 
+// Embedded ownership sentinel recognized by gdblood when `.made-from` is missing or mismatched.
+// Kept alive across `-fdata-sections -Wl,--gc-sections`, `-Wl,-dead_strip`, LTO, and `strip`
+// via an exported accessor and a volatile anchor referenced from `gdblood_sys_library_init`.
+#if defined(_WIN32)
+#define GDBLOOD_MARKER_EXPORT __declspec(dllexport)
+#if defined(_MSC_VER)
+#pragma comment(linker, "/export:gdblood_owned_marker")
+#endif
+#elif defined(__GNUC__) || defined(__clang__)
+#define GDBLOOD_MARKER_EXPORT __attribute__((visibility("default"), used))
+#else
+#define GDBLOOD_MARKER_EXPORT
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
+#define GDBLOOD_MARKER_USED __attribute__((used))
+#else
+#define GDBLOOD_MARKER_USED
+#endif
+
+static const char GDBLOOD_MARKER_USED gdblood_owned_library_marker[] = "GDBLOOD_OWNED_LIBRARY_V1";
+static const char *volatile gdblood_owned_library_marker_anchor = gdblood_owned_library_marker;
+
+GDBLOOD_MARKER_EXPORT const char *gdblood_owned_marker(void) {
+    return gdblood_owned_library_marker_anchor;
+}
+
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization) {
+    if (!gdblood_owned_library_marker_anchor || gdblood_owned_library_marker_anchor[0] == '\0') {
+        return 0;
+    }
     if (!gdblood_dispatch) {
         return 0;
     }

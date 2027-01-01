@@ -416,18 +416,85 @@ func _initialize() -> void:
 
 	# Plugin hot-reload safety: newly added fields can be Nil in memory when Godot reloads scripts on live instances.
 	var running_build_script: GDScript = load(gdblood_root.path_join("starter/godot/addons/gdblood/running_build.gd"))
+	_expect(running_build_script.format_elapsed(0) == "0 s" and running_build_script.format_elapsed(75) == "1m 15s", "RunningBuild.format_elapsed formats seconds and minutes")
+	_expect(running_build_script.tail_lines("\u001b[32mgdblood: a\u001b[0m\nb\nc\nd\ne\n", 3) == "c\nd\ne", "RunningBuild.tail_lines strips ANSI and returns last N lines")
 	if not OS.has_feature("windows"):
 		var rb = running_build_script.new()
-		_expect(rb.run("hot-reload nil env", PackedStringArray(["/bin/true"]), null) == 0, "RunningBuild.run accepts Nil env_overrides after hot-reload")
+		rb.set("_cancel_rect", null)
+		rb.set("_is_stopped", null)
+		_expect(rb.run("hot-reload nil env", PackedStringArray(["/bin/true"]), null) == 0, "RunningBuild.run accepts Nil env_overrides and Nil fields after hot-reload")
 		var start_pid: int = rb.start(PackedStringArray(["/bin/true"]), null)
 		_expect(start_pid > 0, "RunningBuild.start accepts Nil env_overrides after hot-reload")
+		# Clickable Cancel hit-test on RunningBuild._hear
+		rb._cancel_rect = Rect2(100, 100, 90, 30)
+		rb._is_stopped = false
+		var miss_ev := InputEventMouseButton.new()
+		miss_ev.button_index = MOUSE_BUTTON_LEFT
+		miss_ev.pressed = true
+		miss_ev.position = Vector2(10, 10)
+		rb._hear(miss_ev)
+		_expect(not rb._is_stopped, "mouse click outside Cancel rect does not stop build")
+		var hit_ev := InputEventMouseButton.new()
+		hit_ev.button_index = MOUSE_BUTTON_LEFT
+		hit_ev.pressed = true
+		hit_ev.position = Vector2(120, 115)
+		rb._hear(hit_ev)
+		_expect(rb._is_stopped, "mouse click inside Cancel rect stops build")
+
+	# First-launch progress banner: headless guard + FirstLaunchBanner widget + BuildPanel.show_progress.
+	_expect(not plugin_script._can_show_progress_banner(), "first-launch progress banner stays disabled in headless mode")
+	var banner = plugin_script.FirstLaunchBanner.new()
+	var banner_cancelled := [false]
+	banner.cancel_requested.connect(func() -> void: banner_cancelled[0] = true)
+	banner.update_progress("Step 1/2: Checking toolchain…", 12, "line1\nline2")
+	_expect(banner.get_step_text() == "Step 1/2: Checking toolchain…", "FirstLaunchBanner displays step name")
+	_expect(banner.get_elapsed_text() == "12 s", "FirstLaunchBanner displays elapsed time")
+	_expect(banner.get_tail_text() == "line2", "FirstLaunchBanner displays latest log tail line")
+	for btn: BaseButton in banner.find_children("*", "BaseButton", true, false):
+		if btn.text == "Cancel":
+			btn.pressed.emit()
+	_expect(banner_cancelled[0], "FirstLaunchBanner Cancel button emits cancel_requested")
+	banner.free()
+
 	var panel_script: GDScript = load(gdblood_root.path_join("starter/godot/addons/gdblood/build_panel.gd"))
 	var hr_panel = panel_script.new()
+	var panel_cancelled := [false]
+	hr_panel.cancel_build_chosen.connect(func() -> void: panel_cancelled[0] = true)
+	hr_panel.show_progress("Step 2/2: Compiling…", 5, "compiling game", true)
+	_expect(hr_panel.get_parsed_text().contains("Step 2/2: Compiling…") and hr_panel.get_parsed_text().contains("5 s") and hr_panel.get_parsed_text().contains("compiling game"), "BuildPanel.show_progress renders step, elapsed, and tail")
+	hr_panel._open(panel_script.CANCEL_BUILD)
+	_expect(panel_cancelled[0], "BuildPanel Cancel meta emits cancel_build_chosen")
 	hr_panel.set("_copy_command", null)
 	hr_panel.set("_copied_note_shown", null)
 	hr_panel._open(panel_script.COPY_COMMAND)
 	_expect(hr_panel.get("_copy_command") is String, "BuildPanel._open recovers from Nil _copy_command")
 	hr_panel.free()
+
+	# Embedded ownership marker streaming scan (256 KB boundary straddling) in SourceHash.
+	var marker_dir: String = str(fixtures["empty_tools"]).path_join("marker_scan_test")
+	DirAccess.make_dir_recursive_absolute(marker_dir)
+	var marked_lib := marker_dir.path_join("libmarked.so")
+	var mf_bin := FileAccess.open(marked_lib, FileAccess.WRITE)
+	var pad_buf := PackedByteArray()
+	pad_buf.resize(262135)
+	pad_buf.fill(0x41)
+	mf_bin.store_buffer(pad_buf)
+	mf_bin.store_buffer(source_hash_script.OWNED_LIBRARY_MARKER.to_ascii_buffer())
+	mf_bin.store_buffer(PackedByteArray([0x42, 0x42, 0x42, 0x42]))
+	mf_bin.close()
+	_expect(source_hash_script.has_owned_library_marker(marked_lib), "SourceHash detects GDBLOOD_OWNED_LIBRARY_V1 straddling 256 KB chunk boundary")
+	var marked_res: Dictionary = source_hash_script.check_library(marker_dir, no_launcher_gdblood, marked_lib, "any")
+	_expect(int(marked_res["code"]) == source_hash_script.OUTDATED and bool(marked_res.get("unverified", false)), "SourceHash turns missing .made-from on marked library into OUTDATED + unverified")
+	var alien_lib := marker_dir.path_join("libalien.so")
+	var af_bin := FileAccess.open(alien_lib, FileAccess.WRITE)
+	af_bin.store_string("third-party-binary-without-marker")
+	af_bin.close()
+	_expect(not source_hash_script.has_owned_library_marker(alien_lib), "SourceHash rejects third-party library without marker")
+	var alien_res: Dictionary = source_hash_script.check_library(marker_dir, no_launcher_gdblood, alien_lib, "any")
+	_expect(int(alien_res["code"]) == source_hash_script.NOT_OURS, "SourceHash still returns NOT_OURS for unmarked third-party library")
+	DirAccess.remove_absolute(marked_lib)
+	DirAccess.remove_absolute(alien_lib)
+	DirAccess.remove_absolute(marker_dir)
 
 	# Export verification (`libraries_match` and `_find_wrong_library`): accept codesigned Mach-O .dylib
 	# binaries whose LC_CODE_SIGNATURE / __LINKEDIT sizes changed, while rejecting any code/data/symbol mutation.

@@ -14,6 +14,10 @@ priv const LONGEST_WAIT: u64 = 900
 
 priv const NANOSECONDS: u64 = 1000000000
 priv const LOOK_NS: i64 = 100000000
+priv const K2_BACKOFF_BASE_NS: u64 = 150000000
+priv const K2_BACKOFF_JITTER_NS: u64 = 150000000
+priv const K2_BACKOFF_STEP_NS: u64 = 50000000
+priv const K2_BACKOFF_CAP_NS: u64 = 500000000
 
 /// Who held the lock when a waiting command last checked, so a single holder's age never goes backwards.
 pub struct SeenHolder {
@@ -23,26 +27,81 @@ pub struct SeenHolder {
 
 /// Runs `work` when no other command of gdblood is at it in this workspace. Whoever waits longer than a second says for whom, and again now and then.
 ///
-/// Not for a command that starts Godot or waits for the author: the others would wait for that too. It cannot stand in
-/// another one.
+/// Re-entrant within the same process for the same workspace root so commands calling helpers that also guard with
+/// `in_turn` never deadlock themselves. Not for a command that starts Godot or waits for the author: the others would wait for that too.
 pub fn in_turn<R>(root: str, work: () -> R from { work } fails E) -> R needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, E } {
-    let lock = take_turn(root)?
-    defer lock.release()
-    work()?
+    if is_holding_turn(root) { return work()? }
+    match take_turn(root)? {
+        .Some(lock) => {
+            defer {
+                clear_holder(root)
+                lock.release()
+            }
+            work()?
+        }
+        .None => work()?
+    }
 }
 
-priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+/// Whether this process currently holds `in_turn` for `root` (the OS lock is held and `HOLDER_FILE` names our PID).
+pub fn is_holding_turn(root: str) -> bool needs { std.sys.Fs } {
+    if holder_pid(root) != process_number() { return false }
+    let path = std.path.join(root, TURN_FILE)
+    match (try std.sys.Fs.try_lock_path(path)).ok() {
+        .Some(.Some(lock)) => {
+            lock.release()
+            false
+        }
+        .Some(.None) => true
+        .None => false
+    }
+}
+
+priv fn holder_pid(root: str) -> str needs { std.sys.Fs } {
+    let said = (try std.sys.Fs.read_text(std.path.join(root, HOLDER_FILE))).ok() ?? return ""
+    let trimmed: str = said.trim()
+    if trimmed == "" { return "" }
+    trimmed.split(" ")[0].clone()
+}
+
+priv fn clear_holder(root: str) needs { std.sys.Fs } {
+    let _ = (try std.sys.Fs.remove(std.path.join(root, HOLDER_FILE))).is_ok()
+}
+
+/// Computes a short jittered backoff duration in nanoseconds for retrying Blood K2 store contention.
+pub fn k2_backoff_ns(attempt: u64, now_ns: u64, pid: u64) -> i64 {
+    let mixed = now_ns ^ (pid * 2654435761) ^ (attempt * 40503)
+    let jitter = mixed % K2_BACKOFF_JITTER_NS
+    let raw = K2_BACKOFF_BASE_NS + jitter + attempt * K2_BACKOFF_STEP_NS
+    std.num.min(raw, K2_BACKOFF_CAP_NS).to_i64()
+}
+
+/// Sleeps for a short jittered backoff before retrying a contended Blood K2 command.
+pub fn sleep_k2_backoff(attempt: u64) needs { std.sys.Clock } {
+    let ns = k2_backoff_ns(attempt, std.sys.Clock.now(), std.os.current_pid().to_u64())
+    std.time.sleep(std.time.Duration { ns })
+}
+
+/// Acquires the OS lock on `.gdblood/turn`, or returns `.None` if this exact process already holds it (re-entrant call).
+priv fn take_turn(root: str) -> Option<std.sys.Fs.Lock> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let _ = own_folder(root, ".gdblood")?
     let longest = longest_wait(std.sys.Env.var("GDBLOOD_WAIT") ?? "")?
     let begin = std.sys.Clock.now()
     let next_ns = NANOSECONDS
     let seen = SeenHolder {}
+    let me = process_number()
     try {
         loop {
             if std.sys.Fs.try_lock_path(std.path.join(root, TURN_FILE))? is .Some(lock) {
-                errdefer lock.release()
-                write_file(std.path.join(root, HOLDER_FILE), "${process_number()} ${std.sys.Clock.now()} ${own_command()}\n")?
-                return move lock
+                errdefer {
+                    clear_holder(root)
+                    lock.release()
+                }
+                write_file(std.path.join(root, HOLDER_FILE), "$me ${std.sys.Clock.now()} ${own_command()}\n")?
+                return .Some(move lock)
+            }
+            if holder_pid(root) == me {
+                return .None
             }
             let waited_ns = std.sys.Clock.now() - begin
             let waited = waited_ns / NANOSECONDS

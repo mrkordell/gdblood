@@ -136,18 +136,43 @@ priv const OWN_SETTINGS: Vec<str> = ["GDBLOOD_LINES_CLANG", "GDBLOOD_RESOLVED_CL
 /// is running. So a build of `watch` would end the author's `blood test` with an error that is not about their code.
 priv const BUILD_SLOT: str = "gdblood"
 
+/// Clear diagnosis shown (with exit code 2) when Blood's K2 store remains contended after retry.
+pub const K2_CONTENTION_DIAGNOSIS: str = "another command is using this checkout's Blood store; re-run once it finishes"
+
 /// Whether Blood gave up without an answer about the code: another command, which started after a change of the source,
-/// stopped it or was just writing to the same store.
+/// stopped it or was just writing to the same store. Recognizes Blood 0.0.30 K2 contention signatures.
 pub fn has_no_answer(errors: str) -> bool {
     for said in [
         "superseded by a newer owner"
         "superseded before execution"
         "refused selection: superseded"
+        "superseded K2 test run"
         "the compiler store could not be read"
         "the compiler query engine is unavailable"
         "K2 form unavailable"
+        "store pinned to another std-store"
     ] { if errors.contains(said) { return true } }
     false
+}
+
+/// Whether `output` indicates Blood ran zero tests despite test functions existing (a K2 store contention signature).
+pub fn is_zero_tests_ran_output(output: str) -> bool {
+    output.contains("0 tests ran") || output.contains("\"picked\":0") || output.contains("0 passed, 0 failed")
+}
+
+/// Formats a clear exit-2 diagnosis when Blood K2 store contention persists after retry.
+pub fn k2_contention_error(what: str, detail: str = "") -> Stopped {
+    if detail == "" {
+        Stopped { reason: "$K2_CONTENTION_DIAGNOSIS ($what)" }
+    } else {
+        Stopped { reason: "$K2_CONTENTION_DIAGNOSIS ($what: $detail)" }
+    }
+}
+
+/// How many times to retry on transient K2 store contention. Persistent `store pinned to another std-store`
+/// retries once with jittered backoff before failing fast with exit 2.
+pub fn k2_retry_limit(errors: str) -> u64 {
+    if errors.contains("store pinned to another std-store") { 1 } else { MAX_TRIES }
 }
 
 /// Whether the editor's library is made from the present source, whatever kind of build it is.
@@ -197,16 +222,10 @@ pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sy
 
 priv fn build_game_checked(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(wanted.here)?
-    if !(wanted.builds is .Place { .. }) { return in_turn(root) { build_in(root, wanted)? }? }
-    // Another build may have another compiler, so this has a folder of its own, for one at a time.
-    let lock = std.path.join(own_folder(root, ".gdblood/to")?, "lock")
-    try { std.sys.Fs.with_lock(lock, .Exclusive) { in_turn(root) { build_in(root, wanted)? }? }? } catch {
-        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
-        _ => ?
-    }
+    in_turn(root) { build_in(root, wanted)? }?
 }
 
-priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let hash_cache = SourceHashCache {}
     let stamp = ToolStamp {}
     for tries in 1..MAX_TRIES + 1 {
@@ -263,10 +282,11 @@ priv struct CompiledGame {
     drops_blood_cpu: bool
 }
 
-priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: ToolStamp, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: ToolStamp, mut said: Vec<str>) -> CompiledGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let target = wanted.target ?? BuildTarget.host()?
     let cross = prepare_cross_toolchain(target, root)?
     let workspace = GameWorkspace.open(root)?
+    ensure_engine_bootstrapped(workspace, wanted.gdblood)?
     let game = workspace.choose_game(wanted.name, wanted.here)?
     let libraries = if cross.is_cross && wanted.builds is .Place { .. } {
         ChosenLibraries {}
@@ -342,7 +362,7 @@ priv fn compile_library(
     cross: CrossToolchain,
     mut stamp: ToolStamp,
     mut said: Vec<str>,
-) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
     let is_debug = !(build_kind is .Release)
     let is_host_linux = std.os.linux() && !cross.is_cross && target.is_linux()
@@ -385,9 +405,18 @@ priv fn compile_library(
         let watched = Watched { what: "blood build", folder: own_folder(root, ".gdblood")?, has_limit: false }
         let waits: Vec<Wait> = []
         let output = run_long(command, watched, mut waits)?
-        for _try in 0..MAX_TRIES {
-            if !has_no_answer(output.stderr) { break }
-            output = run_long(command, watched, mut waits)?
+        let combined = "${output.stdout}\n${output.stderr}"
+        if has_no_answer(combined) {
+            let limit = k2_retry_limit(combined)
+            for attempt in 0..limit {
+                sleep_k2_backoff(attempt)
+                output = run_long(command, watched, mut waits)?
+                combined = "${output.stdout}\n${output.stderr}"
+                if !has_no_answer(combined) { break }
+            }
+            if has_no_answer(combined) {
+                fail k2_contention_error("blood build")
+            }
         }
         if !(output.status is .Code { code: 0 }) {
             let errors = with_real_names("${output.stdout}${output.stderr}".trim())

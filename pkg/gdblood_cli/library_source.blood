@@ -42,11 +42,19 @@ priv fn LibraryNotes.field(notes: LibraryNotes, name: str) -> str {
 pub fn stop_unless_own(library: str) needs { std.sys.Fs } fails { Stopped } {
     let notes = LibraryNotes.read(library)
     if !is_link(library) && !is_link("$library.made-from") {
-        if (try std.sys.Fs.read(library)).ok() is .Some(bytes) {
-            let hash = sha256_of(bytes.view_of())
-            if notes.lines.any({ line => line == "library $hash" || line == "next $hash" }) { return }
+        if exists(library) {
+            // Fast path: `.made-from` hash match avoids any binary marker scan.
+            if notes.is_there {
+                if (try sha256_file_stream(library)).ok() is .Some(hash) {
+                    if notes.lines.any({ line => line == "library $hash" || line == "next $hash" }) { return }
+                }
+            }
+            // Fallback: when `.made-from` is missing or mismatched (e.g. across `git pull`),
+            // accept libraries carrying the embedded gdblood ownership marker.
+            if has_owned_library_marker(library) { return }
+        } else if notes.is_marked || !exists("$library.made-from") {
+            return
         }
-        if !exists(library) && (notes.is_marked || !exists("$library.made-from")) { return }
     }
     if notes.is_marked {
         fail Stopped { reason: "$library is not the library that gdblood put there, so it stays as it is. If it was a build of this game, move it to another place and build again." }
@@ -125,9 +133,13 @@ pub fn check_library(
         }
         return .Outdated { why: "There is no $library." }
     }
-    let bytes = std.sys.Fs.read(library) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
-    if !notes.is_there || notes.field("library") != sha256_of(bytes.view_of()) {
+    let hash_matches = notes.is_there && notes.field("library") == sha256_file_stream(library)?
+    if !hash_matches {
         let name = "${file_name(library)}.made-from"
+        // Fallback: only scan for the embedded marker when `.made-from` is missing or mismatched.
+        if has_owned_library_marker(library) {
+            return .Outdated { why: "$library is a gdblood library whose $name note is missing or mismatched, so it will be rebuilt." }
+        }
         return .NotOurs { why: "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $name that was beside it too. If it is an old build of this game, move it to another place and build again." }
     }
     let blood = notes.field("blood")

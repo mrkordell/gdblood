@@ -879,10 +879,10 @@ rm -r .gdblood/engine
 [[ "$(source_hash)" == "$with_engine" ]] || fail "a clone would not know its library"
 expect_answer 0 ""
 
-# A build that wrote other bytes than those there now may not vouch for them.
+# A gdblood-owned library with a mismatched `.made-from` hash is recognized as OUTDATED (3) rather than NOT_OURS (4).
 cp "$library" "$library.made-from" "$work/"
 gdblood/scripts/library_source.sh note "$library" release "$(source_hash)" "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)"
-expect_answer 4 "may be old"
+expect_answer 3 "missing or mismatched"
 cp "$work/$(basename "$library").made-from" "$library.made-from"
 expect_answer 0 ""
 (BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 99.0.0\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
@@ -894,12 +894,17 @@ expect_answer 0 ""
 
 cp "$library" "$library.made-from" "$work/"
 cp "$debug_library" "$library"
-expect_answer 4 "may be old"
+expect_answer 3 "missing or mismatched"
 cp "$work/$(basename "$library")" "$library"
 expect_answer 0 ""
 rm "$library.made-from"
+expect_answer 3 "missing or mismatched"
+# An unknown third-party binary without GDBLOOD_OWNED_LIBRARY_V1 is still refused as NOT_OURS (4).
+printf 'third-party-library-bytes' >"$library"
 expect_answer 4 "libspace_race.so.made-from"
-rm "$library"
+cp "$work/$(basename "$library").made-from" "$library.made-from"
+expect_answer 4 "may be old"
+rm "$library.made-from" "$library"
 export_build || fail "an export cannot build a library that is missing"
 [[ ! -e "$library" ]] || fail "an export wrote into the project"
 gdblood/gdblood build --exports

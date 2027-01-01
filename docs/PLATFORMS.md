@@ -142,6 +142,111 @@ that looks finished.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
   library named in the message is the cause, whichever extension it belongs to.
 
+## CI: playable builds on push
+
+Add `.github/workflows/playable-builds.yml` to your game repository to build and upload playable Windows, macOS, and
+Linux artifacts on every push or pull request. It installs `gdblood` + Blood `0.0.30` via the one-step installers,
+compiles the native extension on each runner, exports with Godot 4.7.2, and uploads the resulting artifacts.
+
+Prerequisites in your game repository:
+
+- Configure export presets named `"Linux"`, `"Windows Desktop"`, and `"macOS"` in `godot/export_presets.cfg`.
+- Set `exclude_filter="addons/gdblood/*"` on each preset so editor-only plugin scripts are left out of exported `.pck`
+  archives.
+- For macOS Apple Silicon exports, enable `textures/vram_compression/import_etc2_astc=true` under `[rendering]` in
+  `godot/project.godot`.
+
+```yaml
+name: Playable Builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GDBLOOD_VERSION: v0.7.0
+  GODOT_VERSION: 4.7.2-stable
+
+jobs:
+  check:
+    name: Quick code & test check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install gdblood + Blood
+        run: curl -fsSL "https://raw.githubusercontent.com/mrkordell/gdblood/${GDBLOOD_VERSION}/scripts/install.sh" | sh -s -- --version "${GDBLOOD_VERSION}"
+      - name: Check types and unit tests
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          gdblood check --quick
+
+  build:
+    name: Export (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+            preset: Linux
+            out: dist/linux/game.x86_64
+          - name: windows
+            os: windows-latest
+            preset: Windows Desktop
+            out: dist/windows/game.exe
+          - name: macos
+            os: macos-15
+            preset: macOS
+            out: dist/macos/game.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install gdblood + Blood (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/mrkordell/gdblood/${GDBLOOD_VERSION}/scripts/install.sh" | sh -s -- --version "${GDBLOOD_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install gdblood + Blood + llvm-mingw (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:GDBLOOD_VERSION = "${{ env.GDBLOOD_VERSION }}"
+          irm "https://raw.githubusercontent.com/mrkordell/gdblood/${{ env.GDBLOOD_VERSION }}/scripts/install.ps1" | iex
+          $tools = Join-Path $env:LOCALAPPDATA "gdblood\tools"
+          Add-Content -Path $env:GITHUB_PATH -Value $tools
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $tools "blood\bin")
+
+      - name: Install Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          include-templates: true
+
+      - name: Build release extension
+        run: gdblood build --exports
+
+      - name: Import and export playable build
+        shell: bash
+        run: |
+          mkdir -p "$(dirname "${{ matrix.out }}")"
+          godot --headless --path godot --import
+          godot --headless --path godot --export-release "${{ matrix.preset }}" "../${{ matrix.out }}"
+
+      - name: Upload playable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: playable-${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+```
+
+For fast Linux-hosted cross-compile checks (without waiting for Windows or macOS runners), set `GDBLOOD_LLVM_MINGW`
+and `GDBLOOD_ZIG` and run `gdblood check --quick --targets linux,macos,windows` (cross artifacts stay isolated in
+`.gdblood/cross/<target>/`, and missing SDKs fail honestly with exit code `2`).
+
 ## Linux
 
 ### glibc

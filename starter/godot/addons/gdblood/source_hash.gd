@@ -8,6 +8,9 @@ extends RefCounted
 ## opening a project with an up-to-date prebuilt library lets Play start immediately on any platform.
 
 const OWN_MARK := "Written by gdblood."
+const OWNED_LIBRARY_MARKER := "GDBLOOD_OWNED_LIBRARY_V1"
+const MARKER_CHUNK_BYTES := 262144
+const MARKER_OVERLAP_BYTES := 32
 const FALLBACK_WANTED_BLOOD := "0.0.30"
 const FALLBACK_GDBLOOD_VERSION := "0.6.5"
 const OWN_SOURCE: Array[String] = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
@@ -261,12 +264,66 @@ static func read_notes(library: String) -> Dictionary:
 	}
 
 
+## Streams `library` in 256 KB chunks with 32-byte overlap looking for `OWNED_LIBRARY_MARKER`.
+## Only called as a fallback when `.made-from` is missing or mismatched — never loads the full library.
+static func has_owned_library_marker(library: String) -> bool:
+	if library.is_empty() or not FileAccess.file_exists(library):
+		return false
+	var dir := DirAccess.open(library.get_base_dir())
+	if dir != null and dir.is_link(library.get_file()):
+		return false
+	var file := FileAccess.open(library, FileAccess.READ)
+	if file == null:
+		return false
+	var needle := OWNED_LIBRARY_MARKER.to_ascii_buffer()
+	var tail := PackedByteArray()
+	while not file.eof_reached():
+		var chunk := file.get_buffer(MARKER_CHUNK_BYTES)
+		if chunk.is_empty():
+			break
+		var buf := PackedByteArray()
+		if not tail.is_empty():
+			buf.append_array(tail)
+		buf.append_array(chunk)
+		if _bytes_contain(buf, needle):
+			file.close()
+			return true
+		if chunk.size() < MARKER_CHUNK_BYTES:
+			break
+		var keep := mini(buf.size(), MARKER_OVERLAP_BYTES)
+		tail = buf.slice(buf.size() - keep, buf.size())
+	file.close()
+	return false
+
+
+static func _bytes_contain(haystack: PackedByteArray, needle: PackedByteArray) -> bool:
+	var n := needle.size()
+	var h := haystack.size()
+	if n == 0:
+		return true
+	if h < n:
+		return false
+	var first := needle[0]
+	var limit := h - n
+	var pos := haystack.find(first, 0)
+	while pos != -1 and pos <= limit:
+		var matched := true
+		for j in range(1, n):
+			if haystack[pos + j] != needle[j]:
+				matched = false
+				break
+		if matched:
+			return true
+		pos = haystack.find(first, pos + 1)
+	return false
+
+
 ## Verifies whether `library` + `<library>.made-from` match the current source on disk without needing
 ## `gdblood(.exe)`, Blood, or Bash.
 ## Returns `{"code": int, "reason": String, "source": String}` using the same exit codes as `gdblood library check`:
 ##   0  (UP_TO_DATE)     - prebuilt library and `.made-from` match current source on disk
-##   3  (OUTDATED)       - library missing, Blood version mismatch, or source changed
-##   4  (NOT_OURS)       - `.made-from` missing or library SHA-256 does not match `.made-from`
+##   3  (OUTDATED)       - library missing, Blood version mismatch, source changed, or gdblood-marked library missing `.made-from`
+##   4  (NOT_OURS)       - `.made-from` missing or library SHA-256 does not match `.made-from` (and no embedded marker)
 ##   5  (OTHER_COMPILER) - built with a custom `BLOOD_CC` not set now
 ##  -1  (UNVERIFIABLE)   - source hash could not be computed (missing workspace/gdblood files)
 static func check_library(workspace: String, gdblood: String, library: String, kind: String) -> Dictionary:
@@ -283,8 +340,18 @@ static func check_library(workspace: String, gdblood: String, library: String, k
 			}
 		return {"code": OUTDATED, "reason": "There is no %s." % library, "source": ""}
 
-	var lib_hash := FileAccess.get_sha256(library)
-	if not notes["is_there"] or lib_hash.is_empty() or fields.get("library", "") != lib_hash:
+	var hash_matches := false
+	if notes["is_there"]:
+		var lib_hash := FileAccess.get_sha256(library)
+		hash_matches = not lib_hash.is_empty() and fields.get("library", "") == lib_hash
+	if not hash_matches:
+		if has_owned_library_marker(library):
+			return {
+				"code": OUTDATED,
+				"reason": "%s is a gdblood library whose %s.made-from note is missing or mismatched, so it will be rebuilt." % [library, library.get_file()],
+				"source": "",
+				"unverified": true,
+			}
 		return {
 			"code": NOT_OURS,
 			"reason": "Nothing says what %s was made from, so it may be old. If you copied it here, copy the file %s.made-from that was beside it too. If it is an old build of this game, move it to another place and build again." % [library, library.get_file()],

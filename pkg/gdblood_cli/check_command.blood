@@ -5,14 +5,14 @@ namespace gdblood_cli
 // not looked at.
 
 pub const CHECK_USAGE: str = """
-    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--test-timeout SECONDS] [--quick]
+    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--test-timeout SECONDS] [--targets LIST] [--quick]
 
     Steps. The first three find all mistakes in the code at once, and each of the others waits for those before it:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
       rules    mistakes that compile and go wrong later
       types    all of the game's Blood code, also functions that nothing uses, and that nothing in an `edit` calls Godot
       tests    the game's tests
-      build    the library, and the C# project if there is one
+      build    the library, and the C# project if there is one (plus any `--targets` cross-compiles in `.gdblood/cross/`)
       scenes   every script, scene and resource opens; every connection in a scene has its method
       run      the main scene runs for 120 frames without an error, and nobody touches it.
                --scene names another
@@ -21,7 +21,9 @@ pub const CHECK_USAGE: str = """
     10 in a second. With --max-fps, or the variable GDBLOOD_MAX_FPS, all frames come at that speed. A game that
     computes for 10 seconds without a frame is ended, and the answer says where it was; --patience gives it longer.
     --test-timeout SECONDS (or GDBLOOD_TEST_TIMEOUT) sets the per-test timeout passed to `blood test --timeout`.
-    --quick stops after the tests. The exit code is 0 for good, 1 for not good, and 2 if it could not check.
+    --targets LIST (for example `linux,macos,windows` or `all`) verifies cross-target builds in `.gdblood/cross/<target>/`
+    without touching native editor libraries, and exits 2 with setup hints if a requested cross SDK is missing.
+    --quick stops after the tests (or after `--targets` cross-builds when `--targets` is set). The exit code is 0 for good, 1 for not good, and 2 if it could not check.
     """
 
 priv const STEPS: Vec<str> = ["markers", "rules", "types", "tests", "build", "scenes", "run"]
@@ -45,6 +47,10 @@ priv struct CheckOptions {
     patience: u64 = PATIENCE
     /// Per-test timeout in seconds passed to `blood test --timeout`, when set via `--test-timeout` or `GDBLOOD_TEST_TIMEOUT`.
     test_timeout: Option<u64> = .None
+    /// Targets requested via `--targets LIST` for cross-target compile checks in `.gdblood/cross/<target>/`.
+    targets: Vec<BuildTarget> = []
+    /// Whether `--targets` included `all`.
+    targets_all: bool = false
 }
 
 /// Per-test timeout from `GDBLOOD_TEST_TIMEOUT`, or `.None` when unset/empty.
@@ -84,6 +90,8 @@ priv struct CheckState {
     may_be_more: bool = false
     /// Whom the command waited for.
     waits: Vec<Wait> = []
+    /// Cross-targets verified via `--targets` (written to `.gdblood/cross/<target>/`).
+    cross_targets: Vec<str> = []
 }
 
 priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env } fails { Stopped } {
@@ -124,6 +132,17 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env 
             let seconds = number_in(value) ?? 0
             if seconds == 0 { fail Stopped { reason: "--test-timeout needs a positive number of seconds" } }
             options.test_timeout = .Some(seconds)
+        } else if word == "--targets" {
+            if i >= words.len() { fail Stopped { reason: "--targets needs a comma-separated list of targets (for example: linux,macos,windows or all)" } }
+            let (parsed, is_all) = parse_targets_list(words[i], BuildTarget.host()?)?
+            for target in parsed { if !options.targets.contains(target) { options.targets.push(target) } }
+            if is_all { options.targets_all = true }
+            i += 1
+        } else if word.starts_with("--targets=") {
+            let value = word["--targets=".len()..word.len()].clone()
+            let (parsed, is_all) = parse_targets_list(value, BuildTarget.host()?)?
+            for target in parsed { if !options.targets.contains(target) { options.targets.push(target) } }
+            if is_all { options.targets_all = true }
         } else if word.starts_with("-") || options.game != "" {
             fail Stopped { reason: "`check` does not know `$word`\n$CHECK_USAGE" }
         } else {
@@ -220,7 +239,8 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    let targets_json = if state.cross_targets.is_empty() { "" } else { ",\"cross_targets\":${std.json.encode<Vec<str>>(state.cross_targets)}" }
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\"$targets_json,\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
 }
 
 /// How the `tests` step is described in `GOOD: ...`.
@@ -253,6 +273,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     for step in state.done {
         what.push(match step {
             "tests" => describe_tests(state.test_count, state.tests_ran, state.tests_cached, count_skipped(state.skipped))
+            "build" if !state.cross_targets.is_empty() => "build (${std.text.join(state.cross_targets, ", ")})"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
             _ => step.clone()
@@ -304,6 +325,11 @@ priv fn CheckState.note_turn(mut state: CheckState, begin: u64) needs { std.sys.
 priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let game = workspace.choose_game(options.game, here)?
+    let requested_targets = resolve_check_targets(workspace, game, options)?
+    // Validate every requested cross-target SDK up front so missing SDKs fail fast with exit 2 and setup hints.
+    for target in requested_targets {
+        let _ = prepare_cross_toolchain(target, workspace.root)?
+    }
     let begin = std.sys.Clock.now()
     let has_turn = false
     let checked = in_turn(workspace.root) {
@@ -319,21 +345,83 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let found = checked.found
     let .Some(knowledge) = checked.knowledge else { return found }
     for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
-    if options.is_quick || has_error(found) { return found }
-    knowledge.ensure_api()?
-    let _ = build_for_tools(workspace, gdblood, game, true) catch {
-        Stopped { reason } => {
-            found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
-            return found
-        }
-    }
-    for problem in check_csharp(knowledge)? { found.push(problem.clone()) }
     if has_error(found) { return found }
+    if options.is_quick && requested_targets.is_empty() { return found }
+    knowledge.ensure_api()?
+    if !options.is_quick {
+        let _ = build_for_tools(workspace, gdblood, game, true) catch {
+            Stopped { reason } => {
+                found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
+                return found
+            }
+        }
+        for problem in check_csharp(knowledge)? { found.push(problem.clone()) }
+        if has_error(found) { return found }
+    }
+    if !requested_targets.is_empty() {
+        check_cross_targets(workspace, gdblood, game, requested_targets, options.is_quick, mut found, mut state)?
+        if has_error(found) { return found }
+    }
     state.done.push("build")
+    if options.is_quick { return found }
     // What the files say, whether or not Godot can open them, and with the cure.
     let saved = workspace.find_old_names(knowledge.plan, [game.package.clone()])?
     for problem in check_scenes(knowledge, gdblood, options, saved, mut state)? { found.push(problem.clone()) }
     found
+}
+
+/// Resolves `--targets` (expanding `all` with any extra targets configured in `.gdextension`).
+priv fn resolve_check_targets(workspace: GameWorkspace, game: Game, options: CheckOptions) -> Vec<BuildTarget> needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    if options.targets.is_empty() { return [] }
+    let out = options.targets.clone()
+    if options.targets_all {
+        let rel = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
+        let text = read_file(std.path.join(workspace.root, rel))?
+        for target in targets_in_extension(text, game.project_folder, rel, .Some(BuildTarget.host()?))? {
+            if !out.contains(target) { out.push(target) }
+        }
+    }
+    out
+}
+
+/// Compiles each requested target into isolated `.gdblood/cross/<target>/` artifacts so native editor libraries stay untouched.
+priv fn check_cross_targets(
+    workspace: GameWorkspace,
+    gdblood: str,
+    game: Game,
+    targets: Vec<BuildTarget>,
+    include_host_in_cross_dir: bool,
+    mut found: Vec<Problem>,
+    mut state: CheckState,
+) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    for target in targets {
+        let is_host = target.is_host()?
+        if is_host && !include_host_in_cross_dir {
+            state.cross_targets.push(target.name())
+            continue
+        }
+        let cross_dir = own_folder(workspace.root, ".gdblood/cross/${target.name()}")?
+        let out_path = std.path.join(cross_dir, "lib${game.package}.${target.lib_ext()}")
+        let wanted = WantedGame {
+            gdblood: gdblood.clone()
+            here: workspace.root.clone()
+            name: game.package.clone()
+            builds: .Place { kind: .Release, path: out_path }
+            is_reported: true
+            target: .Some(target)
+        }
+        let _ = build_game(wanted) catch {
+            Stopped { reason } => {
+                found.push(Problem {
+                    message: "cross-target build for ${target.name()} failed: $reason"
+                    kind: "cross_build_failed"
+                    stage: "build"
+                })
+                return
+            }
+        }
+        state.cross_targets.push(target.name())
+    }
 }
 
 priv struct CheckedCode {
@@ -343,10 +431,11 @@ priv struct CheckedCode {
 }
 
 /// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
-priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     state.game = game.package.clone()
     state.other_packages = other_workspace_packages(workspace, game)
     let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
+    ensure_engine_bootstrapped(workspace, gdblood, generated_dir)?
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
     let knowledge = GameKnowledge.open_lazy(workspace, gdblood, game, move plan, generated_dir)?
@@ -421,8 +510,8 @@ priv fn check_markers(workspace: GameWorkspace, gdblood: str, game: Game, mut pl
 }
 
 /// Runs `blood VERB ..` in the workspace. Returns the JSON it wrote, and whether it found nothing.
-priv fn blood_answer(root: str, words: Vec<str>, has_limit: bool = true) -> (str, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let output = run_step(own_folder(root, ".gdblood")?, command_in(root, blood_program()?, words), "blood ${words[0]}", has_limit)?
+priv fn blood_answer(root: str, words: Vec<str>, has_limit: bool = true) -> (str, bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let output = run_blood_step(own_folder(root, ".gdblood")?, command_in(root, blood_program()?, words), "blood ${words[0]}", has_limit)?
     let said = "${output.stdout}${output.stderr}"
     refuse_other_folder(said)?
     let answer: str = output.stdout.trim()
@@ -430,14 +519,44 @@ priv fn blood_answer(root: str, words: Vec<str>, has_limit: bool = true) -> (str
     (answer, output.status is .Code { code: 0 })
 }
 
-/// Runs a program whose files may go to `folder`, again if Blood was stopped by another command.
+/// Runs a Blood CLI step with jittered backoff on K2 store contention; fails with exit-2 diagnosis if still contended.
+pub fn run_blood_step(folder: str, command: std.sys.Command, what: str, has_limit: bool = true) -> std.sys.Output needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let watched = Watched { what: what.clone(), folder: folder.clone(), has_limit }
+    let waits: Vec<Wait> = []
+    let output = run_long(command, watched, mut waits)?
+    let combined = "${output.stdout}\n${output.stderr}"
+    if has_no_answer(combined) {
+        let limit = k2_retry_limit(combined)
+        for attempt in 0..limit {
+            sleep_k2_backoff(attempt)
+            output = run_long(command, watched, mut waits)?
+            combined = "${output.stdout}\n${output.stderr}"
+            if !has_no_answer(combined) { break }
+        }
+        if has_no_answer(combined) {
+            fail k2_contention_error(what)
+        }
+    }
+    output
+}
+
+/// Runs a program whose files may go to `folder`, again if Blood K2 store contention stops it.
+/// Fails with exit-2 contention diagnosis if the store remains contended after retries.
 pub fn run_step(folder: str, command: std.sys.Command, what: str, has_limit: bool = true) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let watched = Watched { what: what.clone(), folder: folder.clone(), has_limit }
     let waits: Vec<Wait> = []
     let output = run_long(command, watched, mut waits)?
-    for _try in 0..MAX_TRIES {
-        if !has_no_answer(output.stderr) { break }
-        output = run_long(command, watched, mut waits)?
+    let combined = "${output.stdout}\n${output.stderr}"
+    if has_no_answer(combined) {
+        let limit = k2_retry_limit(combined)
+        for _attempt in 0..limit {
+            output = run_long(command, watched, mut waits)?
+            combined = "${output.stdout}\n${output.stderr}"
+            if !has_no_answer(combined) { break }
+        }
+        if has_no_answer(combined) {
+            fail k2_contention_error(what)
+        }
     }
     output
 }
@@ -450,7 +569,7 @@ priv fn unexpected(what: str, text: str) -> Stopped {
 }
 
 /// What Blood says about the game's code. With mistakes in the markers, the generated files may be older than the code.
-priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let errors = BloodErrors {}
     if has_old_files {
         k.find_hidden(mut errors, true)?
@@ -495,12 +614,12 @@ pub struct CheckedByBlood {
 }
 
 /// What Blood says about the whole workspace, or about the packages of the game only.
-pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let words: Vec<str> = ["check"]
     let packages = k.workspace.packages_of(k.game)
     if is_only_game && packages.len() < k.workspace.packages.len() { for package in packages { words.push(package.clone()) } }
     // Not `--json`: only the text leaves out what follows from a file that cannot be read.
-    let output = run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(k.workspace.root, blood_program()?, words), "blood check")?
+    let output = run_blood_step(own_folder(k.workspace.root, ".gdblood")?, command_in(k.workspace.root, blood_program()?, words), "blood check")?
     let said = with_real_names("${output.stdout}${output.stderr}")
     refuse_other_folder(said)?
     CheckedByBlood { is_right: output.status is .Code { code: 0 }, said }
@@ -543,7 +662,7 @@ priv fn GameKnowledge.trace_generated(k: GameKnowledge, mut problems: Vec<Proble
 }
 
 /// Runs the game's tests as `gdblood test` does, so that the two never differ.
-priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let packages = k.workspace.packages_of(k.game)
     let written: u64 = 0
     for package in packages { written += k.source.count_tests(package) }
@@ -556,7 +675,16 @@ priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: 
     for package in tested_packages(k.workspace, k.game) { words.push(package.clone()) }
     let (text, _) = blood_answer(k.workspace.root, words, test_timeout is .None)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
-    if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
+    if report.picked == 0 {
+        // Blood 0.0.30 can report 0 tests picked/ran under concurrent K2 store contention: auto-retry once with jittered backoff.
+        sleep_k2_backoff(0)
+        let (retry_text, _) = blood_answer(k.workspace.root, words, test_timeout is .None)?
+        text = retry_text
+        report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
+        if report.picked == 0 {
+            fail k2_contention_error("blood test", "${k.game.package} has $written tests, 0 tests ran")
+        }
+    }
     if report.passed + report.skipped.len() < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
@@ -613,7 +741,7 @@ pub fn other_packages_note(game: str, others: Vec<str>) -> str {
 }
 
 /// How many tests a package has.
-priv fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {
+pub fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {
     let count: u64 = 0
     for file in source.files {
         if file.package != package { continue }

@@ -437,17 +437,20 @@ pub fn evaluate_profile_budgets(
 }
 
 /// Builds the library that looks where a program is, once for each version of it. Nothing where that cannot be.
-priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     if !exists("/proc/self/task") || std.sys.which("addr2line", .AllowScripts) is .None { return .None }
     let clang = std.sys.which("clang", .AllowScripts) ?? return .None
     let source = std.path.join(gdblood_folder()?, "scripts/rule_samples.c")
     let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "looks-${build_name(sha256_text(read_file(source)?))}.so")
     if exists(path) { return .Some(path) }
-    let fresh = "$path.${std.sys.Process.pid()}"
-    let built = run_step(own_folder(root, ".gdblood")?, command_in(root, clang, ["-std=c11", "-O2", "-fPIC", "-shared", "-ftls-model=initial-exec", source, "-o", fresh.clone(), "-lpthread"]), "clang")?
-    if !(built.status is .Code { code: 0 }) { return .None }
-    std.sys.Fs.rename(fresh, path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
-    .Some(path)
+    in_turn(root) {
+        if exists(path) { return .Some(path.clone()) }
+        let fresh = "$path.${std.sys.Process.pid()}"
+        let built = run_step(own_folder(root, ".gdblood")?, command_in(root, clang, ["-std=c11", "-O2", "-fPIC", "-shared", "-ftls-model=initial-exec", source.clone(), "-o", fresh.clone(), "-lpthread"]), "clang")?
+        if !(built.status is .Code { code: 0 }) { return .None }
+        std.sys.Fs.rename(fresh, path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+        .Some(path.clone())
+    }?
 }
 
 /// Runs it with somebody looking, until there were enough looks or `end`.

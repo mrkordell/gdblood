@@ -45,3 +45,34 @@ test "describe_holder reads monotonic clock and ignores wall-clock jumps" {
         }
     }
 }
+
+test "in_turn is cleanly re-entrant for the same process and root without deadlocking" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-reentrant-turn-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        assert !is_holding_turn(root)
+        let answer = in_turn(root) {
+            assert is_holding_turn(root)
+            in_turn(root) {
+                assert is_holding_turn(root)
+                42u64
+            }?
+        }?
+        assert answer == 42
+        assert !is_holding_turn(root)
+        // A stale holder file with no active OS lock must not report as held.
+        write_file(std.path.join(root, ".gdblood/turn-holder"), "99999999 0 gdblood build\n")?
+        assert !is_holding_turn(root)
+    }
+}
+
+test "k2_backoff_ns returns bounded jittered backoff" {
+    let a = k2_backoff_ns(0, 12345, 100)
+    let b = k2_backoff_ns(0, 99999999, 200)
+    let c = k2_backoff_ns(10, 12345, 100)
+    assert a >= 150000000 && a <= 500000000
+    assert b >= 150000000 && b <= 500000000
+    assert c == 500000000
+    assert a != b
+}
