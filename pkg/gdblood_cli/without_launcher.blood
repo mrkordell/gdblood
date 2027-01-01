@@ -124,13 +124,14 @@ pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std
     }
     let start_dir = if asked_in != "" { asked_in } else if asked_root != "" { asked_root } else { "." }
     let folder = resolve_gdblood_folder(own, asked_gdblood, start_dir)
-    if folder != "" { settings.push(("GDBLOOD_FOLDER", folder)) }
+    if folder != "" { settings.push(("GDBLOOD_FOLDER", folder.clone())) }
     settings.push(("GDBLOOD_TOOLS", tools.clone()))
     // What a project says about versions is for a plain `blood`.
     settings.push(("BLOOD_TOOLCHAIN", "local"))
     // More of them do not make a build faster, but each needs memory.
     settings.push(("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4"))
-    if choose_blood(tools) is .Some(blood) { settings.push(("BLOOD", blood)) }
+    let wanted = if folder != "" { (try wanted_blood(folder)).ok() ?? WANTED_BLOOD.clone() } else { WANTED_BLOOD.clone() }
+    if choose_blood(tools, wanted) is .Some(blood) { settings.push(("BLOOD", blood)) }
     if asked_while != "" { settings.push((ONLY_WHILE, asked_while)) }
     if std.os.windows() {
         settings.push(("GDBLOOD_LLVM_MINGW", std.sys.Env.var("GDBLOOD_LLVM_MINGW") ?? "$tools/llvm-mingw"))
@@ -140,49 +141,144 @@ pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std
     settings
 }
 
-/// The one that the author names, the one beside this program, one that is installed. A newer one than gdblood is made for may
-/// do as well, an older one does not: the errors would be in gdblood's code and say nothing of the reason.
-priv fn choose_blood(tools: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    let named = std.sys.Env.var("BLOOD")
+/// Outcome of searching for a Blood binary that satisfies `wanted`.
+pub enum BloodSelection {
+    Exact { path: str }
+    Newer { path: str, version: str }
+    Older { path: str, version: str }
+    Broken { path: str }
+    Missing
+}
+
+/// Searches `BLOOD` (if set) or the standard toolchain locations for a `blood` matching `wanted`.
+/// Prefers an exact match, then a newer version, and remembers the first older/broken binary found
+/// so callers can report the exact path that needs upgrading instead of silently running an old `blood`.
+pub fn select_blood(tools: str, wanted: str) -> BloodSelection needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let named: Option<str> = match std.sys.Env.var("BLOOD") {
+        .Some(v) => if v.trim() != "" { .Some(v.trim().clone()) } else { .None }
+        .None => .None
+    }
     let home = with_slashes(std.sys.Env.var(if std.os.windows() { "USERPROFILE" } else { "HOME" }) ?? "")
     let programs = with_slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
-    let candidates: Vec<str> = if named is .Some(program) { [program.clone()] } else {
+    let candidates: Vec<str> = if named is .Some(program) { [program] } else {
         let ending = if std.os.windows() { ".exe" } else { "" }
         [
             "$tools/blood/blood$ending"
             "$tools/blood/bin/blood$ending"
             "blood"
-            "$home/.blood/toolchains/v$WANTED_BLOOD/blood$ending"
+            "$home/.blood/toolchains/v$wanted/blood$ending"
             "$home/.blood/bin/blood$ending"
             "$home/.local/blood/blood$ending"
             "$programs/Programs/Blood/bin/blood$ending"
         ]
     }
     let newer: Option<(str, str)> = .None
+    let older: Option<(str, str)> = .None
+    let broken: Option<str> = .None
     for candidate in candidates {
         let program = std.sys.which(candidate, .AllowScripts) ?? continue
-        let version = (try version_among(tools, program)).ok() ?? continue
-        if "$version ".starts_with("blood $WANTED_BLOOD ") { return .Some(with_slashes(program)) }
-        if newer is .None && is_newer(version) { newer = .Some((with_slashes(program), version)) }
+        let clean_path = with_slashes(program)
+        let version = (try version_among(tools, program)).ok() ?? ""
+        let semver = parse_blood_semver(version)
+        if version == "" || semver == "" {
+            if broken is .None { broken = .Some(clean_path) }
+            continue
+        }
+        let cmp = compare_semver(semver, wanted)
+        if cmp == 0 { return .Exact { path: clean_path } }
+        if cmp > 0 {
+            if newer is .None { newer = .Some((clean_path, version)) }
+        } else if older is .None {
+            older = .Some((clean_path, version))
+        }
     }
-    let (program, version) = newer ?? return .None
-    tell("gdblood: $program is $version, and gdblood is made for $WANTED_BLOOD. If Blood finds errors in gdblood's own code, that is why")
-    .Some(program)
+    if newer is .Some((path, version)) { return .Newer { path, version } }
+    if older is .Some((path, version)) { return .Older { path, version } }
+    if broken is .Some(path) { return .Broken { path } }
+    .Missing
 }
 
-/// Whether "blood 0.1.0 (..)" is newer than the one gdblood is made for.
-pub fn is_newer(version: str) -> bool {
-    let words = version.split(" ")
-    if words.len() < 2 || words[0] != "blood" { return false }
-    let found = words[1].split(".")
-    let wanted = WANTED_BLOOD.split(".")
-    if found.len() != wanted.len() { return false }
-    for i in 0..wanted.len() {
-        let a = std.num.parse_u64(found[i]) ?? return false
-        let b = std.num.parse_u64(wanted[i]) ?? return false
-        if a != b { return a > b }
+/// The one that the author names, the one beside this program, one that is installed. A newer one than gdblood is made for may
+/// do as well, an older one does not: the errors would be in gdblood's code and say nothing of the reason.
+priv fn choose_blood(tools: str, wanted: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    match select_blood(tools, wanted) {
+        .Exact { path } => .Some(path)
+        .Newer { path, version } => {
+            tell("gdblood: $path is $version, and gdblood is made for $wanted. If Blood finds errors in gdblood's own code, that is why")
+            .Some(path)
+        }
+        .Older { .. } | .Broken { .. } | .Missing => .None
     }
-    false
+}
+
+/// Actionable install/upgrade command for missing or outdated Blood on `system`.
+/// On Windows, prints the `install.ps1` one-liner pinned to the project's `gdblood` release tag.
+pub fn blood_install_fix(system: str, gdblood_ver: str, wanted: str) -> str {
+    let clean_ver = if gdblood_ver.starts_with("v") && gdblood_ver.len() > 1 { gdblood_ver[1..].clone() } else { gdblood_ver.trim().clone() }
+    if system == "windows" {
+        if clean_ver != "" {
+            return "$$env:GDBLOOD_VERSION='v$clean_ver'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v$clean_ver/scripts/install.ps1 | iex"
+        }
+        return "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
+    }
+    "blood toolchain install $wanted"
+}
+
+/// Formats a failing `DoctorCheck` (older/broken/missing Blood) into a concise multi-line CLI message
+/// showing the version found, its path, and the platform-appropriate install command.
+pub fn format_blood_problem(check: DoctorCheck, system: str, gdblood_ver: str, wanted: str) -> str {
+    let fix = if system == "windows" {
+        blood_install_fix(system, gdblood_ver, wanted)
+    } else if check.fix != "" {
+        check.fix.clone()
+    } else {
+        blood_install_fix(system, gdblood_ver, wanted)
+    }
+    let lines: Vec<str> = [check.detail.clone()]
+    if check.path != "" { lines.push("  ${check.path}") }
+    if fix != "" { lines.push("  fix: $fix") }
+    std.text.join(lines, "\n")
+}
+
+/// Verifies that a Blood binary meeting `wanted_blood(gdblood)` is available before running Blood commands.
+/// Returns the usable Blood binary path on success, or fails with a clear version/path/fix explanation.
+pub fn require_blood_toolchain(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let wanted = (try wanted_blood(gdblood)).ok() ?? WANTED_BLOOD.clone()
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
+    let system = this_system()
+    let gd_ver = gdblood_version(gdblood)
+    match select_blood(tools, wanted) {
+        .Exact { path } => path
+        .Newer { path, .. } => path
+        .Older { path, version } => {
+            let check = evaluate_blood_version(version, path, wanted, .None)
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+        }
+        .Broken { path } => {
+            let check = DoctorCheck {
+                name: "blood"
+                status: "fail"
+                detail: "`$path --version` did not report a Blood version (requires $wanted)"
+                path
+                fix: blood_install_fix(system, gd_ver, wanted)
+            }
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+        }
+        .Missing => {
+            let named = match std.sys.Env.var("BLOOD") {
+                .Some(v) => if v.trim() != "" { v.trim().clone() } else { "blood" }
+                .None => "blood"
+            }
+            let check = DoctorCheck {
+                name: "blood"
+                status: "fail"
+                detail: "cannot run `$named` (requires Blood $wanted)"
+                fix: blood_install_fix(system, gd_ver, wanted)
+            }
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+        }
+    }
 }
 
 /// The variables for Blood, after `settings_without_launcher`.

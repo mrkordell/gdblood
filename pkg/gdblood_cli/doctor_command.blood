@@ -287,30 +287,41 @@ priv fn check_blood_toolchain(gdblood: str, workspace_pin: Option<str>) -> Docto
     let wanted = (try wanted_blood(gdblood)).ok() ?? WANTED_BLOOD.clone()
     let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
     let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
-    let program: Option<str> = if std.sys.Env.var("BLOOD") is .Some(named) && named.trim() != "" {
-        std.sys.which(named, .AllowScripts)
-    } else if choose_blood(tools) is .Some(found) {
-        .Some(found)
-    } else {
-        std.sys.which("blood", .AllowScripts)
-    }
-    let chosen = program ?? return DoctorCheck {
-        name: "blood"
-        status: "fail"
-        detail: "Blood not found (requires $wanted)"
-        fix: "Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put `blood` on PATH, or set BLOOD=/path/to/blood"
-    }
-    let version_line = (try version_among(tools, chosen)).ok() ?? ""
-    if version_line == "" {
-        return DoctorCheck {
+    let system = this_system()
+    let gd_ver = gdblood_version(gdblood)
+    let fix_cmd = blood_install_fix(system, gd_ver, wanted)
+    match select_blood(tools, wanted) {
+        .Exact { path } => {
+            let version_line = (try version_among(tools, path)).ok() ?? "blood $wanted"
+            evaluate_blood_version(version_line, path, wanted, workspace_pin)
+        }
+        .Newer { path, version } => evaluate_blood_version(version, path, wanted, workspace_pin)
+        .Older { path, version } => {
+            let check = evaluate_blood_version(version, path, wanted, workspace_pin)
+            if system == "windows" {
+                DoctorCheck { name: check.name, status: check.status, detail: check.detail, path: check.path, fix: fix_cmd }
+            } else {
+                check
+            }
+        }
+        .Broken { path } => DoctorCheck {
             name: "blood"
             status: "fail"
-            detail: "`$chosen --version` failed"
-            path: with_slashes(chosen)
-            fix: "Reinstall Blood $wanted (https://github.com/anomalyco/blood#get-started)"
+            detail: "`$path --version` failed"
+            path
+            fix: fix_cmd
+        }
+        .Missing => DoctorCheck {
+            name: "blood"
+            status: "fail"
+            detail: "Blood not found (requires $wanted)"
+            fix: if system == "windows" {
+                fix_cmd
+            } else {
+                "Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put `blood` on PATH, or set BLOOD=/path/to/blood"
+            }
         }
     }
-    evaluate_blood_version(version_line, with_slashes(chosen), wanted, workspace_pin)
 }
 
 priv fn check_c_compiler() -> DoctorCheck needs { std.sys.Env, std.sys.Fs, std.sys.Process } {

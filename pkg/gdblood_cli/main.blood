@@ -340,11 +340,42 @@ priv fn run_in_folder(move arguments: Arguments, here: str) -> u8 needs {
         if is_editor_ready(here, arguments.name)? { return 0 }
         tell("gdblood: building the Blood code")
     }
-    if arguments.command == "build" {
-        let _ = blood_program() catch { Stopped { reason } => {
+    let is_check_help = arguments.command == "check"
+        && (arguments.passed_on.contains("--help") || arguments.passed_on.contains("-h"))
+    let needs_blood = arguments.command == "setup"
+        || arguments.command == "build"
+        || arguments.command == "run"
+        || arguments.command == "watch"
+        || (arguments.command == "check" && !is_check_help)
+        || arguments.command == "test"
+        || arguments.command == "generate"
+    if needs_blood {
+        let verified_blood = require_blood_toolchain(arguments.gdblood) catch { Stopped { reason } => {
             tell("gdblood: $reason")
             return NO_BLOOD
         } }
+        let needs_env_blood = match std.sys.Env.var("BLOOD") {
+            .Some(existing) => existing != verified_blood
+            .None => true
+        }
+        if needs_env_blood {
+            return provide { std.sys.Env.With([("BLOOD", verified_blood)]) } { run_in_folder_checked(arguments, here)? }
+        }
+    }
+    run_in_folder_checked(arguments, here)?
+}
+
+priv fn run_in_folder_checked(move arguments: Arguments, here: str) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Net
+    std.sys.Process
+    std.sys.Random
+    std.sys.Signals
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    if arguments.command == "build" {
         if !has_compiler() {
             tell("gdblood: building takes Apple's Command Line Tools, which are not on this Mac. `xcode-select --install` installs them")
             return NO_COMPILER

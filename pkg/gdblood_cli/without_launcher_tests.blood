@@ -1,8 +1,13 @@
 namespace gdblood_cli
 
 test "only a newer Blood may do as well" {
-    assert is_newer("blood 0.0.31 (#1)") && is_newer("blood 0.1.0") && is_newer("blood 1.0.0 (#1)")
-    assert !is_newer("blood $WANTED_BLOOD (#1)") && !is_newer("blood 0.0.29 (#1)") && !is_newer("blood 0.0.9") && !is_newer("bleed 9.9.9") && !is_newer("")
+    assert compare_semver(parse_blood_semver("blood 0.0.31 (#1)"), WANTED_BLOOD) > 0
+    assert compare_semver(parse_blood_semver("blood 0.1.0"), WANTED_BLOOD) > 0
+    assert compare_semver(parse_blood_semver("blood 1.0.0 (#1)"), WANTED_BLOOD) > 0
+    assert compare_semver(parse_blood_semver("blood $WANTED_BLOOD (#1)"), WANTED_BLOOD) == 0
+    assert compare_semver(parse_blood_semver("blood 0.0.29 (#1)"), WANTED_BLOOD) < 0
+    assert compare_semver(parse_blood_semver("blood 0.0.9"), WANTED_BLOOD) < 0
+    assert parse_blood_semver("bleed 9.9.9") == "" && parse_blood_semver("") == ""
 }
 
 test "maps_path reads the pathname column of /proc/pid/maps" {
@@ -88,4 +93,81 @@ test "gdblood_folder error mentions --gdblood when unset" {
             assert reason.contains("--gdblood") && reason.contains("gdblood/")
         }
     }
+}
+
+test "blood_install_fix and format_blood_problem format platform-specific upgrade guidance" {
+    let win_fix = blood_install_fix("windows", "0.6.3", "0.0.29")
+    assert win_fix == "$$env:GDBLOOD_VERSION='v0.6.3'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.ps1 | iex"
+    assert blood_install_fix("windows", "v0.6.3", "0.0.29") == win_fix
+    assert blood_install_fix("windows", "", "0.0.29").contains("/dev/scripts/install.ps1")
+    assert blood_install_fix("linux", "0.6.3", "0.0.29") == "blood toolchain install 0.0.29"
+    assert blood_install_fix("macos", "0.6.3", "0.0.29") == "blood toolchain install 0.0.29"
+
+    let check = evaluate_blood_version("blood 0.0.28 (#old)", "C:/Users/dev/blood.exe", "0.0.29", .None)
+    let win_msg = format_blood_problem(check, "windows", "0.6.3", "0.0.29")
+    assert win_msg.contains("blood 0.0.28 (#old) is older than gdblood's required 0.0.29")
+    assert win_msg.contains("  C:/Users/dev/blood.exe")
+    assert win_msg.contains("  fix: $$env:GDBLOOD_VERSION='v0.6.3'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.ps1 | iex")
+}
+
+test "require_blood_toolchain fails clearly when only an older blood is on PATH" {
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-old-blood-")?
+        defer { let _ = try dir.close() }
+        let root = resolved(dir.path())?
+        let old_bin = std.path.join(root, "old_bin")
+        let fake_home = std.path.join(root, "home")
+        let empty_tools = std.path.join(root, "tools")
+        let vendored = std.path.join(root, "vendored_gdblood")
+        std.sys.Fs.make_dir_all(old_bin)?
+        std.sys.Fs.make_dir_all(fake_home)?
+        std.sys.Fs.make_dir_all(empty_tools)?
+        std.sys.Fs.make_dir_all(std.path.join(vendored, "pkg/gdblood_cli"))?
+        write_file(std.path.join(vendored, "pkg/gdblood_cli/library_source.blood"), "pub const WANTED_BLOOD: str = \"0.0.29\"\n")?
+        write_file(std.path.join(vendored, "pkg/gdblood_cli/version.blood"), "pub const GDBLOOD_VERSION: str = \"0.6.3\"\n")?
+
+        let old_blood = std.path.join(old_bin, "blood")
+        write_file(old_blood, "#!/bin/sh\necho 'blood 0.0.28 (#old)'\n")?
+        let chmod = std.sys.Process.run_status(command_in(root, "/bin/chmod", ["+x", old_blood.clone()]))?
+        assert chmod.status is .Code { code: 0 }
+
+        // Only an older blood (0.0.28) is on PATH while vendored gdblood/ requires 0.0.29.
+        provide {
+            std.sys.Env.With([
+                ("BLOOD", "")
+                ("PATH", old_bin.clone())
+                ("HOME", fake_home.clone())
+                ("GDBLOOD_TOOLS", empty_tools.clone())
+            ])
+        } {
+            let err = try {
+                let _ = require_blood_toolchain(vendored)?
+                ""
+            } catch { Stopped { reason } => reason }
+            assert err.contains("blood 0.0.28 (#old) is older than gdblood's required 0.0.29")
+            assert err.contains(old_blood)
+            assert err.contains("fix: blood toolchain install 0.0.29")
+        }
+
+        // Adding the exact wanted version under ~/.blood/toolchains/v0.0.29/ wins over older blood on PATH.
+        let exact_dir = std.path.join(fake_home, ".blood/toolchains/v0.0.29")
+        std.sys.Fs.make_dir_all(exact_dir)?
+        let exact_blood = std.path.join(exact_dir, "blood")
+        write_file(exact_blood, "#!/bin/sh\necho 'blood 0.0.29 (#exact)'\n")?
+        let chmod2 = std.sys.Process.run_status(command_in(root, "/bin/chmod", ["+x", exact_blood.clone()]))?
+        assert chmod2.status is .Code { code: 0 }
+
+        provide {
+            std.sys.Env.With([
+                ("BLOOD", "")
+                ("PATH", old_bin)
+                ("HOME", fake_home)
+                ("GDBLOOD_TOOLS", empty_tools)
+            ])
+        } {
+            let chosen = require_blood_toolchain(vendored)?
+            assert chosen == exact_blood
+        }
+    } catch { _ => { assert false } }
 }

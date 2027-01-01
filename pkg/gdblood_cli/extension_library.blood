@@ -184,6 +184,18 @@ pub fn Game.find_libraries_for(game: Game, root: str, target: BuildTarget, is_cr
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
 /// the generated files would be wrong without an error. Such a build does not count.
 pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let verified_blood = require_blood_toolchain(wanted.gdblood)?
+    let needs_env_blood = match std.sys.Env.var("BLOOD") {
+        .Some(existing) => existing != verified_blood
+        .None => true
+    }
+    if needs_env_blood {
+        return provide { std.sys.Env.With([("BLOOD", verified_blood)]) } { build_game_checked(wanted)? }
+    }
+    build_game_checked(wanted)?
+}
+
+priv fn build_game_checked(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(wanted.here)?
     if !(wanted.builds is .Place { .. }) { return in_turn(root) { build_in(root, wanted)? }? }
     // Another build may have another compiler, so this has a folder of its own, for one at a time.
