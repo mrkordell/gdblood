@@ -9966,6 +9966,10 @@ static void gdblood_trace_append(
     gdblood_unlock(&g_trace_lock);
 }
 
+int32_t gdblood_sys_trace_enabled(void) {
+    return 1;
+}
+
 void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len) {
     gdblood_trace_append(tag, tag_len, actor, 0, NULL, 0, msg, msg_len);
 }
@@ -10232,6 +10236,10 @@ static uint8_t gdblood_can_inspect(void) {
 }
 
 #else
+
+int32_t gdblood_sys_trace_enabled(void) {
+    return 0;
+}
 
 void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len) {
     (void)tag;

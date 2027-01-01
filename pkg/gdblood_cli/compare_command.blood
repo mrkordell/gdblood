@@ -38,20 +38,63 @@ priv struct ComparedCase {
     known: str = ""
     memory: Option<u64> = .None
     old_memory: Option<u64> = .None
+    /// Numeric leaf pairs `(metric_path, old_value, new_value)` collected when `--stats` is enabled.
+    metrics: Vec<(str, f64, f64)> = []
 }
 
 // For more cases than these, only their number is shown.
 priv const MOST_SHOWN_CASES: u64 = 5
+
+// Default number of largest per-metric movers displayed with `--stats`.
+priv const DEFAULT_TOP_MOVERS: u64 = 5
+
+// Floor for `old_std` in `delta_in_sds = delta_mean / max(old_std, STATS_STD_EPS)`.
+priv const STATS_STD_EPS: f64 = 1e-9
+
+// Cap list-index expansion when collecting per-metric stats so huge arrays do not flood the table.
+priv const MAX_STATS_LIST_ITEMS: u64 = 32
+
+/// One case's change for a numeric metric in `gdblood game compare --stats`.
+@derive(std.Json)
+pub struct MetricMover {
+    pub case_label: str
+    pub old_value: f64
+    pub new_value: f64
+    pub delta: f64
+}
+
+/// Distribution summary for one numeric leaf metric across compared cases/seeds.
+@derive(std.Json)
+pub struct MetricStats {
+    pub metric: str
+    pub n: u64
+    pub old_mean: f64
+    pub new_mean: f64
+    pub delta_mean: f64
+    pub old_median: f64
+    pub new_median: f64
+    pub old_std: f64
+    pub new_std: f64
+    pub delta_in_sds: f64
+    pub top_movers: Vec<MetricMover> = []
+}
+
+pub fn validate_compare_options(options: GameOptions) fails { Stopped } {
+    if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
+    for (name, is_given) in [("max-us", options.max_us is .Some(_)), ("max-allocs", options.max_allocs is .Some(_)), ("max-bytes", options.max_bytes is .Some(_))] {
+        if is_given { fail Stopped { reason: "--$name is for `gdblood game profile`" } }
+    }
+    if options.top is .Some(_) && !options.has_stats {
+        fail Stopped { reason: "--top requires --stats" }
+    }
+}
 
 pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if options.is_help {
         std.sys.Stdio.write_out("$GAME_USAGE\n")?
         return 0
     }
-    if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
-    for (name, is_given) in [("max-us", options.max_us is .Some(_)), ("max-allocs", options.max_allocs is .Some(_)), ("max-bytes", options.max_bytes is .Some(_))] {
-        if is_given { fail Stopped { reason: "--$name is for `gdblood game profile`" } }
-    }
+    validate_compare_options(options)?
     let program = open_program(root, root, gdblood, options.game, here)?
     let command = find_command(program.commands, options.command)?
     let set = options.cases(command)?
@@ -102,7 +145,26 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
         }
     }
     let status: u8 = if answers.any({ one => one.status == 1 }) { 1 } else if answers.any({ one => one.status == 2 }) { 2 } else { 0 }
-    std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { "${text_answer(against, answers, options)}${if options.has_memory { memory_answer(answers) } else { "" }}" })?
+    let stats: Vec<MetricStats> = if options.has_stats {
+        let top_k = options.top ?? DEFAULT_TOP_MOVERS
+        let samples: Vec<(str, Vec<(str, f64, f64)>)> = [
+            (one.label.clone(), one.metrics.clone())
+            for one in answers
+            if one.status != 2 && !one.metrics.is_empty()
+        ]
+        compute_metric_stats(samples, top_k)
+    } else {
+        []
+    }
+    let out = if options.is_json {
+        json_answer(against, cases, answers, status, options.has_stats, stats)
+    } else {
+        let body = text_answer(against, answers, options)
+        let mem = if options.has_memory { memory_answer(answers) } else { "" }
+        let stat_text = if options.has_stats { stats_text_answer(stats, options.top ?? DEFAULT_TOP_MOVERS) } else { "" }
+        "$body$mem$stat_text"
+    }
+    std.sys.Stdio.write_out(out)?
     status
 }
 
@@ -227,6 +289,9 @@ priv fn compare_case(
     answer.left_out = found.left_out.clone()
     if time_field != "" { answer.left_out.push("order, which names the field with the time") }
     for field in command.unwritten { answer.left_out.push(field.clone()) }
+    if options.has_stats {
+        answer.metrics = collect_numeric_pairs(old, new, options.only, options.skip)
+    }
     if answer.count > 0 {
         answer.status = 1
         if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
@@ -344,7 +409,7 @@ priv fn ComparedCase.memory_text(one: ComparedCase) -> str {
     "${(one.memory ?? 0) / 1000000} MB$before (${one.label})"
 }
 
-priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<ComparedCase>, status: u8) -> str {
+priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<ComparedCase>, status: u8, has_stats: bool, stats: Vec<MetricStats>) -> str {
     let all: Vec<str> = []
     for i in 0..answers.len() {
         let one = answers[i]
@@ -355,5 +420,324 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         }
         all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"memory_bytes\":${std.json.encode<Option<u64>>(one.memory)},\"old_memory_bytes\":${std.json.encode<Option<u64>>(one.old_memory)},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
-    "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
+    let stats_json = if has_stats { ",\"stats\":${std.json.encode<Vec<MetricStats>>(stats)}" } else { "" }
+    "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]$stats_json}\n"
+}
+
+/// Collects paired finite numeric leaf values `(metric_path, old_value, new_value)` from two
+/// `CaseResult` trees, respecting `--only` and `--skip` path filters.
+pub fn collect_numeric_pairs(old: CaseResult, new: CaseResult, only: Vec<str>, skip: Vec<str>) -> Vec<(str, f64, f64)> {
+    let out: Vec<(str, f64, f64)> = []
+    collect_numeric_node(old, old.root, new, new.root, "", only, skip, mut out)
+    out
+}
+
+priv fn stats_steps_of(path: str) -> Vec<str> { path.replace("[", ".[").split(".") }
+
+priv fn stats_is_start(names: Vec<str>, steps: Vec<str>) -> bool {
+    if names.len() > steps.len() { return false }
+    for i in 0..names.len() {
+        if names[i] != steps[i] && !(names[i] == "[]" && steps[i].starts_with("[")) { return false }
+    }
+    true
+}
+
+priv fn stats_is_in(path: str, name: str) -> bool { stats_is_start(stats_steps_of(name), stats_steps_of(path)) }
+
+priv fn stats_leads_to(path: str, name: str) -> bool {
+    let (outer, inner) = (stats_steps_of(path), stats_steps_of(name))
+    outer.len() <= inner.len() && stats_is_start(inner.slice(0, outer.len()), outer)
+}
+
+priv fn stats_path_excluded(path: str, only: Vec<str>, skip: Vec<str>) -> bool {
+    if path == "" { return false }
+    if skip.any({ name => stats_is_in(path, name) }) { return true }
+    if only.is_empty() { return false }
+    !only.any({ name => stats_is_in(path, name) || stats_leads_to(path, name) })
+}
+
+priv fn parse_finite_number(node: Node) -> Option<f64> {
+    if !(node.kind is .Number) { return .None }
+    let x = (try std.num.parse_f64(node.text)).ok() ?? return .None
+    if x.is_finite() { .Some(x) } else { .None }
+}
+
+priv fn collect_numeric_node(
+    old: CaseResult,
+    a: Node,
+    new: CaseResult,
+    b: Node,
+    path: str,
+    only: Vec<str>,
+    skip: Vec<str>,
+    mut out: Vec<(str, f64, f64)>,
+) {
+    if a.kind is .Number && b.kind is .Number {
+        if path == "" { return }
+        if !only.is_empty() && !only.any({ name => stats_is_in(path, name) }) { return }
+        if skip.any({ name => stats_is_in(path, name) }) { return }
+        if parse_finite_number(a) is .Some(x) && parse_finite_number(b) is .Some(y) {
+            out.push((path.clone(), x, y))
+        }
+        return
+    }
+    if a.kind is .Object && b.kind is .Object {
+        for i in 0..b.names.len() {
+            let name = b.names[i]
+            let way = if path == "" { name.clone() } else { "$path.$name" }
+            if stats_path_excluded(way, only, skip) { continue }
+            let old_idx: Option<u64> = try a.names.index_of(name)
+            if old_idx is .Some(at) {
+                collect_numeric_node(old, a.items[at], new, b.items[i], way, only, skip, mut out)
+            }
+        }
+        return
+    }
+    if a.kind is .List && b.kind is .List {
+        let count = std.num.min(a.items.len(), b.items.len())
+        if count == 0 || count > MAX_STATS_LIST_ITEMS { return }
+        for i in 0..count {
+            let way = "$path[$i]"
+            if stats_path_excluded(way, only, skip) { continue }
+            collect_numeric_node(old, a.items[i], new, b.items[i], way, only, skip, mut out)
+        }
+    }
+}
+
+/// Computes per-metric distribution statistics and top-K largest movers from per-case numeric samples.
+pub fn compute_metric_stats(cases: Vec<(str, Vec<(str, f64, f64)>)>, top_k: u64) -> Vec<MetricStats> {
+    let order: Vec<str> = []
+    let grouped: Map<str, Vec<MetricMover>> = Map.new()
+    for (case_label, metrics) in cases {
+        for (metric, old_val, new_val) in metrics {
+            if !old_val.is_finite() || !new_val.is_finite() { continue }
+            let mover = MetricMover { case_label: case_label.clone(), old_value: old_val, new_value: new_val, delta: sanitize_finite(new_val - old_val) }
+            if grouped.get_cloned(metric) is .Some(existing) {
+                existing.push(mover)
+                grouped.insert(metric.clone(), existing)
+            } else {
+                order.push(metric.clone())
+                grouped.insert(metric.clone(), [mover])
+            }
+        }
+    }
+    let stats: Vec<MetricStats> = []
+    for metric in order {
+        let samples = grouped.get_cloned(metric) ?? []
+        if samples.is_empty() { continue }
+        stats.push(summarize_metric(metric, samples, top_k))
+    }
+    stats.sort_by { a, b =>
+        let abs_a = if a.delta_in_sds < 0.0 { -a.delta_in_sds } else { a.delta_in_sds }
+        let abs_b = if b.delta_in_sds < 0.0 { -b.delta_in_sds } else { b.delta_in_sds }
+        let by_sd = compare_f64_desc(abs_a, abs_b)
+        if !(by_sd is .Equal) { return by_sd }
+        let abs_da = if a.delta_mean < 0.0 { -a.delta_mean } else { a.delta_mean }
+        let abs_db = if b.delta_mean < 0.0 { -b.delta_mean } else { b.delta_mean }
+        let by_delta = compare_f64_desc(abs_da, abs_db)
+        if !(by_delta is .Equal) { return by_delta }
+        a.metric.cmp(b.metric)
+    }
+    stats
+}
+
+priv fn sanitize_finite(x: f64) -> f64 {
+    if x.is_finite() { return x }
+    if x != x { return 0.0 }
+    if x > 0.0 { std.f64.MAX } else { -std.f64.MAX }
+}
+
+priv fn stable_mean(values: Vec<f64>) -> f64 {
+    let mean = 0.0
+    for i in 0..values.len() {
+        let k = (i + 1).to_f64()
+        let diff = values[i] - mean
+        mean = if diff.is_finite() { mean + diff / k } else { mean + (values[i] / k - mean / k) }
+    }
+    sanitize_finite(mean)
+}
+
+priv fn summarize_metric(metric: str, samples: Vec<MetricMover>, top_k: u64) -> MetricStats {
+    let n = samples.len()
+    let old_vals: Vec<f64> = []
+    let new_vals: Vec<f64> = []
+    for s in samples {
+        old_vals.push(s.old_value)
+        new_vals.push(s.new_value)
+    }
+    let old_mean = stable_mean(old_vals)
+    let new_mean = stable_mean(new_vals)
+    let delta_mean = sanitize_finite(new_mean - old_mean)
+    let old_median = sanitize_finite(median_of(old_vals))
+    let new_median = sanitize_finite(median_of(new_vals))
+    let old_std = sanitize_finite(sample_std(old_vals, old_mean))
+    let new_std = sanitize_finite(sample_std(new_vals, new_mean))
+    let denom = if old_std > STATS_STD_EPS { old_std } else { STATS_STD_EPS }
+    let delta_in_sds = if delta_mean == 0.0 { 0.0 } else { sanitize_finite(delta_mean / denom) }
+
+    let movers: Vec<MetricMover> = [s.clone() for s in samples if s.delta != 0.0]
+    movers.sort_by { a, b =>
+        let abs_a = if a.delta < 0.0 { -a.delta } else { a.delta }
+        let abs_b = if b.delta < 0.0 { -b.delta } else { b.delta }
+        let by_mag = compare_f64_desc(abs_a, abs_b)
+        if !(by_mag is .Equal) { by_mag } else { a.case_label.cmp(b.case_label) }
+    }
+    let top_movers = if top_k == 0 || movers.is_empty() {
+        []
+    } else {
+        movers.slice(0, std.num.min(top_k, movers.len()))
+    }
+    MetricStats {
+        metric: metric.clone()
+        n
+        old_mean
+        new_mean
+        delta_mean
+        old_median
+        new_median
+        old_std
+        new_std
+        delta_in_sds
+        top_movers
+    }
+}
+
+priv fn compare_f64_asc(a: f64, b: f64) -> Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+priv fn compare_f64_desc(a: f64, b: f64) -> Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}
+
+priv fn median_of(values: Vec<f64>) -> f64 {
+    if values.is_empty() { return 0.0 }
+    let sorted = values.clone()
+    sorted.sort_by { a, b => compare_f64_asc(a, b) }
+    let n = sorted.len()
+    if n % 2 == 1 { sorted[n / 2] } else { sorted[n / 2 - 1] / 2.0 + sorted[n / 2] / 2.0 }
+}
+
+priv fn sample_std(values: Vec<f64>, mean: f64) -> f64 {
+    let n = values.len()
+    if n < 2 { return 0.0 }
+    // Scale deviations by max_abs so huge finite floats (e.g. 1e308) do not overflow `d * d`.
+    let max_abs = 0.0
+    for x in values {
+        let d = x - mean
+        let mag = if !d.is_finite() { std.f64.MAX } else if d < 0.0 { -d } else { d }
+        if mag > max_abs { max_abs = mag }
+    }
+    if max_abs == 0.0 { return 0.0 }
+    let scaled_sq = 0.0
+    for x in values {
+        let d = x - mean
+        let ratio = if d.is_finite() { d / max_abs } else { (x / max_abs) - (mean / max_abs) }
+        scaled_sq += ratio * ratio
+    }
+    sanitize_finite(max_abs * (scaled_sq / (n - 1).to_f64()).sqrt())
+}
+
+/// Formats `MetricStats` as an aligned table plus top-K largest movers per changed metric.
+pub fn stats_text_answer(stats: Vec<MetricStats>, top_k: u64) -> str {
+    if stats.is_empty() {
+        return "stats: no numeric leaf metrics to summarize\n"
+    }
+    let headers: Vec<str> = ["metric", "n", "old_mean", "new_mean", "delta_mean", "old_med", "new_med", "old_std", "new_std", "delta_sd"]
+    let widths: Vec<u64> = [h.len() for h in headers]
+    let rows: Vec<Vec<str>> = []
+    for s in stats {
+        let sd_text = if s.old_std <= STATS_STD_EPS && s.delta_mean != 0.0 {
+            if s.delta_mean > 0.0 { "+inf" } else { "-inf" }
+        } else {
+            format_signed_2dp(s.delta_in_sds)
+        }
+        let row: Vec<str> = [
+            s.metric.clone()
+            "${s.n}"
+            format_2dp(s.old_mean)
+            format_2dp(s.new_mean)
+            format_signed_2dp(s.delta_mean)
+            format_2dp(s.old_median)
+            format_2dp(s.new_median)
+            format_2dp(s.old_std)
+            format_2dp(s.new_std)
+            sd_text
+        ]
+        for i in 0..row.len() {
+            widths[i] = std.num.max(widths[i], row[i].len())
+        }
+        rows.push(row)
+    }
+    let out = "stats (${stats.len()} ${if stats.len() == 1 { "metric" } else { "metrics" }}):\n"
+    out.push(format_stats_row(headers, widths))
+    out.push("\n")
+    for row in rows {
+        out.push(format_stats_row(row, widths))
+        out.push("\n")
+    }
+    let mover_lines: Vec<str> = []
+    for s in stats {
+        if s.top_movers.is_empty() { continue }
+        let items: Vec<str> = [
+            "${m.case_label} ${format_compact_num(m.old_value)} -> ${format_compact_num(m.new_value)} (${format_signed_compact(m.delta)})"
+            for m in s.top_movers
+        ]
+        mover_lines.push("  ${s.metric}: ${std.text.join(items, ", ")}")
+    }
+    if !mover_lines.is_empty() && top_k > 0 {
+        out.push("top movers (up to $top_k per metric):\n")
+        for line in mover_lines {
+            out.push("$line\n")
+        }
+    }
+    out
+}
+
+priv fn format_stats_row(cells: Vec<str>, widths: Vec<u64>) -> str {
+    let parts: Vec<str> = []
+    for i in 0..cells.len() {
+        let pad = if widths[i] > cells[i].len() { spaces(widths[i] - cells[i].len()) } else { "" }
+        // Left-align metric name; right-align numeric columns.
+        parts.push(if i == 0 { "${cells[i]}$pad" } else { "$pad${cells[i]}" })
+    }
+    std.text.join(parts, "  ")
+}
+
+priv fn spaces(n: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(n)
+    for _ in 0..n { out.push_byte(' ') }
+    out.into_str_lossy()
+}
+
+priv fn format_2dp(x: f64) -> str {
+    if !x.is_finite() { return float_text(x) }
+    let neg = x < 0.0
+    let mag = if neg { -x } else { x }
+    let scaled = (mag * 100.0 + 0.5).floor()
+    if scaled > 9007199254740991.0 { return float_text(x) }
+    let cents = scaled.to_u64()
+    let whole = cents / 100
+    let frac = cents % 100
+    let sign = if neg && cents > 0 { "-" } else { "" }
+    let frac_str = if frac < 10 { "0$frac" } else { "$frac" }
+    "$sign$whole.$frac_str"
+}
+
+priv fn format_signed_2dp(x: f64) -> str {
+    let text = format_2dp(x)
+    if text.starts_with("-") { text } else { "+$text" }
+}
+
+priv fn format_compact_num(x: f64) -> str {
+    if !x.is_finite() { return float_text(x) }
+    if x.floor() == x && x >= -9007199254740991.0 && x <= 9007199254740991.0 {
+        return "${x.to_i64()}"
+    }
+    format_2dp(x)
+}
+
+priv fn format_signed_compact(x: f64) -> str {
+    let text = format_compact_num(x)
+    if text.starts_with("-") { text } else { "+$text" }
 }

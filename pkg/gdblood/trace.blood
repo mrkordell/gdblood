@@ -49,3 +49,70 @@ pub fn trace_json() -> str needs { Godot } {
     }
     ""
 }
+
+/// Formats a pure-Blood `gdblood_state.DecisionTrace` into a compact single-line detail string
+/// suitable for `GdExtensionDispatch.trace_decision` and `gdblood play trace`.
+pub fn format_decision_detail(decision: gdblood_state.DecisionTrace) -> str {
+    let parts: Vec<str> = []
+    if decision.tick != 0 {
+        parts.push("tick=${decision.tick}")
+    }
+    if decision.seen != "" {
+        parts.push("seen=${decision.seen}")
+    }
+    if !decision.options.is_empty() {
+        let opts: Vec<str> = []
+        for opt in decision.options {
+            let item = if opt.note != "" {
+                "${opt.name}=${opt.score} (${opt.note})"
+            } else {
+                "${opt.name}=${opt.score}"
+            }
+            opts.push(item)
+        }
+        parts.push("options=[${std.text.join(opts, ", ")}]")
+    }
+    if decision.reason != "" {
+        parts.push("reason=${decision.reason}")
+    }
+    std.text.join(parts, "; ")
+}
+
+/// Bridges pure-Blood `gdblood_state.Trace` into Godot's debug trace ring buffer
+/// (`GdExtensionDispatch.trace_decision`), visible via `gdblood play trace`.
+///
+/// Stateless and zero-allocation when off: `is_on()` checks `GdExtensionDispatch.trace_enabled()`
+/// (constant `0` in release builds, `1` in debug builds) so guarded `Trace.record_with()` /
+/// `Trace.if_on()` sites avoid all `Vec<TraceOption>` and string allocations in release builds.
+/// Place `provide { gdblood.GodotTrace }` outside `me.edit { ... }` (just like `gdblood.GodotLog`):
+///
+/// ```blood
+/// provide { gdblood.GodotTrace } {
+///     step_ai(mut unit)
+/// }
+/// ```
+pub layer GodotTrace: gdblood_state.Trace needs { gdblood_sys.GdExtensionDispatch } {
+    fn is_on() -> bool {
+        gdblood_sys.GdExtensionDispatch.trace_enabled() != 0
+    }
+
+    fn push(move decision: gdblood_state.DecisionTrace) {
+        if gdblood_sys.GdExtensionDispatch.trace_enabled() == 0 { return }
+        let detail = format_decision_detail(decision)
+        gdblood_sys.GdExtensionDispatch.trace_decision(decision.tag, decision.actor, decision.choice, detail)
+    }
+}
+
+/// Forwards a single pure-Blood `DecisionTrace` into Godot's debug trace ring buffer.
+pub fn record_decision(decision: gdblood_state.DecisionTrace) needs { Godot } {
+    let detail = format_decision_detail(decision)
+    gdblood_sys.GdExtensionDispatch.trace_decision(decision.tag, decision.actor, decision.choice, detail)
+}
+
+/// Forwards a batch of buffered pure-Blood decisions (for example from a `Trace.Buffer`
+/// or `@background` worker) into Godot's debug trace ring buffer.
+pub fn record_decisions(decisions: [gdblood_state.DecisionTrace]) needs { Godot } {
+    for decision in decisions {
+        record_decision(decision)
+    }
+}

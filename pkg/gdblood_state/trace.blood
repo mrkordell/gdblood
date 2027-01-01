@@ -1,0 +1,164 @@
+namespace gdblood_state
+
+/// One candidate option considered during a traced decision.
+@derive(std.Json, Eq)
+pub struct TraceOption {
+    pub name: str
+    pub score: f64
+    pub note: str = ""
+}
+
+/// A structured decision record emitted by pure game rules (zero Godot dependency).
+///
+/// Captures what an actor observed (`seen`), the scored alternatives it weighed (`options`),
+/// the chosen outcome (`choice`), and why (`reason`), tagged by simulation `tick`, `actor`,
+/// and `tag`. Serializes cleanly to JSON via `@derive(std.Json)` for `blood test` and
+/// `gdblood game run`, and bridges into Godot's debug trace ring buffer via `gdblood.GodotTrace`.
+@derive(std.Json, Eq)
+pub struct DecisionTrace {
+    pub tick: i64 = 0
+    pub actor: i64 = 0
+    pub tag: str
+    pub seen: str = ""
+    pub options: Vec<TraceOption> = []
+    pub choice: str
+    pub reason: str = ""
+}
+
+/// Pure-Blood decision tracing service (zero Godot dependency).
+///
+/// Defaults to `Trace.Off`, whose `@inline(always)` no-ops are completely dead-code-eliminated
+/// by Blood `0.0.30` + Clang `-O2`. Always construct decisions lazily via `Trace.record_with() { ... }`
+/// or guard with `if Trace.is_on() { ... }` so `Vec<TraceOption>` and string formatting never
+/// allocate when tracing is off.
+pub service Trace default Trace.Off {
+    /// Returns whether the active trace sink is recording decisions.
+    fn is_on() -> bool;
+    /// Records one decision when tracing is active.
+    fn push(move decision: DecisionTrace);
+}
+
+/// Zero-cost no-op `Trace` provider. Eliminates all guarded call-site work at `-O2`.
+pub layer Trace.Off: Trace {
+    @inline(always)
+    fn is_on() -> bool { false }
+
+    @inline(always)
+    fn push(move _decision: DecisionTrace) {}
+}
+
+/// Query and inspection companion service provided alongside `Trace` by `Trace.Buffer`.
+pub service TraceBuffer {
+    /// Returns a snapshot of all recorded decisions in arrival order.
+    fn entries() -> Vec<DecisionTrace>;
+    /// Returns how many decisions have been recorded.
+    fn len() -> u64;
+    /// Clears all recorded decisions from the buffer.
+    fn clear();
+}
+
+priv fn close_trace_buffer(move state: std.sync.Mutex<Vec<DecisionTrace>>) {
+    let _ = state.into_inner()
+}
+
+/// In-memory `Trace` provider for `blood test` and `gdblood game run`.
+///
+/// ```blood
+/// provide { gdblood_state.Trace.Buffer } {
+///     step_rules(mut state)
+///     let ai = gdblood_state.TraceBuffer.by_tag("ai")
+///     assert ai.len() == 1
+/// }
+/// ```
+pub layer Trace.Buffer: Trace, TraceBuffer {
+    let state: std.sync.Mutex<Vec<DecisionTrace>> = std.sync.Mutex.new<Vec<DecisionTrace>>([])
+    defer close_trace_buffer(move state)
+
+    fn is_on() -> bool { true }
+
+    fn push(move decision: DecisionTrace) {
+        state.with() { mut items => items.push(move decision) }
+    }
+
+    fn entries() -> Vec<DecisionTrace> {
+        state.with() { mut items => items.clone() }
+    }
+
+    fn len() -> u64 {
+        state.with() { mut items => items.len() }
+    }
+
+    fn clear() {
+        state.with() { mut items => items.clear() }
+    }
+}
+
+/// Lazily builds and records a `DecisionTrace` only when `Trace.is_on()` is true.
+///
+/// When `Trace.Off` is active, `@inline(always)` collapses this call to nothing at `-O2`,
+/// avoiding all `Vec<TraceOption>` and string allocations in release builds.
+@inline(always)
+pub fn Trace.record_with(build: () -> DecisionTrace) needs { Trace } {
+    if Trace.is_on() {
+        Trace.push(build())
+    }
+}
+
+/// Runs `body` only when `Trace.is_on()` is true, avoiding any preparation work when off.
+@inline(always)
+pub fn Trace.if_on(body: () -> () from { body }) needs { Trace } {
+    if Trace.is_on() {
+        body()
+    }
+}
+
+/// Returns all buffered decisions whose `tag` matches.
+pub fn TraceBuffer.by_tag(tag: str) -> Vec<DecisionTrace> needs { TraceBuffer } {
+    filter_decisions(TraceBuffer.entries().view_of(), .Some(tag.clone()), .None, .None)
+}
+
+/// Returns all buffered decisions whose `actor` matches.
+pub fn TraceBuffer.by_actor(actor: i64) -> Vec<DecisionTrace> needs { TraceBuffer } {
+    filter_decisions(TraceBuffer.entries().view_of(), .None, .Some(actor), .None)
+}
+
+/// Returns all buffered decisions recorded at `tick`.
+pub fn TraceBuffer.at_tick(tick: i64) -> Vec<DecisionTrace> needs { TraceBuffer } {
+    filter_decisions(TraceBuffer.entries().view_of(), .None, .None, .Some(tick))
+}
+
+/// Returns all buffered decisions matching any provided `tag`, `actor`, and/or `tick` filters.
+pub fn TraceBuffer.filter(
+    tag: Option<str> = .None,
+    actor: Option<i64> = .None,
+    tick: Option<i64> = .None,
+) -> Vec<DecisionTrace> needs { TraceBuffer } {
+    filter_decisions(TraceBuffer.entries().view_of(), tag, actor, tick)
+}
+
+/// Serializes all buffered decisions as a JSON array.
+pub fn TraceBuffer.to_json() -> str needs { TraceBuffer } {
+    decisions_to_json(TraceBuffer.entries().view_of())
+}
+
+/// Filters a slice of decisions by optional `tag`, `actor`, and `tick`.
+pub fn filter_decisions(
+    entries: [DecisionTrace],
+    tag: Option<str> = .None,
+    actor: Option<i64> = .None,
+    tick: Option<i64> = .None,
+) -> Vec<DecisionTrace> {
+    let out: Vec<DecisionTrace> = []
+    for entry in entries {
+        if tag is .Some(want_tag) && entry.tag != want_tag { continue }
+        if actor is .Some(want_actor) && entry.actor != want_actor { continue }
+        if tick is .Some(want_tick) && entry.tick != want_tick { continue }
+        out.push(entry.clone())
+    }
+    out
+}
+
+/// Serializes a slice of decisions as a JSON array.
+pub fn decisions_to_json(entries: [DecisionTrace]) -> str {
+    std.json.encode<Vec<DecisionTrace>>(entries.to_vec())
+}

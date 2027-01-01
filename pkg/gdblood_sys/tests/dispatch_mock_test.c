@@ -4093,10 +4093,12 @@ static void test_trace_ring_buffer(void) {
 
 #ifdef __OPTIMIZE__
     // Release builds compile tracing out completely.
+    assert(gdblood_sys_trace_enabled() == 0);
     assert(gdblood_sys_trace_count() == 0);
     assert(gdblood_sys_trace_dropped() == 0);
     assert(gdblood_sys_trace_dump_json(NULL, 0) == 0);
 #else
+    assert(gdblood_sys_trace_enabled() == 1);
     assert(gdblood_sys_trace_count() == 2);
     assert(gdblood_sys_trace_dropped() == 0);
     int64_t needed = gdblood_sys_trace_dump_json(NULL, 0);

@@ -18,11 +18,31 @@ scenes, tune exports in the Inspector, and mix freely with GDScript and [C#](doc
 > very encouraging. `gdblood new` vendors a copy of `gdblood` inside your project so updates happen only when you run
 > `gdblood upgrade`.
 
+## Start with an AI agent
+
+Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh terminal or session to install
+`gdblood` + Blood `0.0.30`, scaffold a new Godot project with the `gdblood` agent skill and a passing smoke test, verify
+everything end-to-end, and hand you a ready-to-play game:
+
+```text
+Set up a new Godot 4 + Blood game with gdblood in ./my-game:
+1. Install gdblood and Blood 0.0.30 if missing:
+   - macOS / Linux: curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+   - Windows (PowerShell): irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+2. Verify the environment with `gdblood doctor`.
+3. Clone https://github.com/mrkordell/gdblood.git (or use an existing checkout) and run `gdblood new my-game` — this
+   creates the Godot project, installs `.agents/skills/gdblood/` automatically, and writes `tests/smoke.play`.
+4. Read `my-game/AGENTS.md` and `my-game/.agents/skills/gdblood/SKILL.md`.
+5. Run `gdblood/gdblood check` and `gdblood/gdblood play run tests/smoke.play` inside `my-game` and verify both pass.
+6. Confirm the project is ready to open in Godot (`my-game/godot/project.godot`) and ask what game we should build next.
+```
+
 ## Highlights
 
 - **Pure game rules and math.** Blood's effect system (`needs { gdblood.Godot }`) keeps engine calls out of game logic.
   Pure-Blood `Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`, `Transform3D`, `Rect2`, and `AABB` math, unit
-  tests, regression diffs, and `gdblood game profile` all run natively without starting Godot.
+  tests, pure decision tracing (`gdblood_state.Trace`, zero-cost at `-O2` when off), quantitative multi-seed regression
+  diffs (`gdblood game compare --stats`), and `gdblood game profile` all run natively without starting Godot.
 - **Fast native runtime.** Compiles directly to a native GDExtension with zero C++ glue. Small plain states
   (`<= 128 B`) live inline in their cell without heap allocation; packed arrays and `move` arguments avoid unnecessary
   copies; linear `Ref<T>` handles (`until_return()`, `to_variant()`, `release()`) prevent resource leaks and
@@ -163,7 +183,7 @@ and return consistent exit codes (`0` pass, `1` issues found, `2` could not run)
 
 | Command | What it does |
 |---|---|
-| `gdblood new <name>` | Scaffold a standalone Godot + Blood project (or `new --rules <name>` for a pure-rules package) |
+| `gdblood new <name>` | Scaffold a Godot + Blood project with `.agents/skills/gdblood/` and passing `tests/smoke.play` (or `new --rules <name>` for pure rules) |
 | `gdblood add <project>` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
 | `gdblood setup` | Build the extension and run initial Godot import in a fresh clone or worktree |
 | `gdblood check --quick` | Fail-fast type-check, unit tests, hidden engine calls inside `edit`, copy & key-truncation warnings — without Godot |
@@ -172,7 +192,7 @@ and return consistent exit codes (`0` pass, `1` issues found, `2` could not run)
 | `gdblood test` | Check all extension code and run unit tests without Godot |
 | `gdblood watch` | Rebuild and restart on save; live-reload `.tres` resources on Linux (`--build-only` for editor workflows) |
 | `gdblood play` | Agent+Human UI, 3D & perf harness on Linux, Windows, and macOS: parallel `.play` runs (`--jobs N`, `--perf`, `expect max_frame_ms`), `start --close` one-shots, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas, `zoom`, `state`/`diff`/`trace`, visual `record --shots`/`replay`, `say`, and Human Pins — works on GDScript/C# projects too |
-| `gdblood game run` / `compare` / `profile` | Run `/// @command` pure rules in release builds, diff against `HEAD`/commits/`cases.jsonl`, and profile per-line timing, allocations, and hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
+| `gdblood game run` / `compare` / `profile` | Run `/// @command` pure rules in release builds, diff against `HEAD`/commits/`cases.jsonl` (with `--stats` for multi-seed mean/median/std, `delta_in_sds`, and `--top K` movers), and profile per-line timing, allocations, and hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
 | `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find`, `docs guides`) |
 | `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts |
 | `gdblood upgrade` | Update a project's vendored `gdblood`, manifests, and migrated APIs cleanly (`--dry-run` previews changes) |

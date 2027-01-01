@@ -9,7 +9,8 @@ The game is Blood in `my_game/`, and its Godot project is `godot/`. Your game re
 | `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs small-game` a whole game to start from, `docs guides` the rest |
-| `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
+| `gdblood/gdblood play run tests/smoke.play` | Runs starter smoke test (`expect`, `audit --fail-on error`, `shot`). Interactive: `play start "press Click me"`, `play again`, `play stop` |
+| `gdblood/gdblood game compare CMD cases.jsonl --stats` | Diffs `/// @command` rules vs `HEAD` across seeds (mean/median/std, `delta_in_sds`, `--top K` movers) |
 
 `check` and `play` build it and start Godot. Don't edit `gdblood/` or `gdblood_generated/`. The engine's classes: `docs`, no search.
 
@@ -70,9 +71,9 @@ test "a ship is sent" {
 }
 ```
 
-- **A rule, `mut s: Harbour.State`,** changes fields. Tests can call it: it has no engine. Write most of the game so,
-  also `Harbour.State._process(mut s, delta: f64)`. A package of them: `docs rules-in-a-package`.
-  Slow work: `docs heavy-work-on-other-threads`.
+- **A rule, `mut s: Harbour.State`,** changes fields without Godot; also `Harbour.State._process(mut s, delta: f64)`.
+  Separate package: `docs rules-in-a-package`. Tracing: `needs { gdblood_state.Trace }` + `Trace.record_with() { ... }`
+  (`Trace.Off` zero-cost, `Trace.Buffer` in tests, `gdblood.GodotTrace` in Godot). Jobs: `docs heavy-work-on-other-threads`.
 - **`changed`** shows them. It runs after `_ready` and each change. Don't call it.
   Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,

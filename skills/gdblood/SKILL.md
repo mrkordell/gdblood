@@ -38,7 +38,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 
 | Command | Purpose |
 |---|---|
-| `gdblood new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game (`--rules` for pure rules without Godot) |
+| `gdblood new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game with `.agents/skills/gdblood/` and passing `tests/smoke.play` (`--rules` for pure rules without Godot) |
 | `gdblood add PROJECT [NAME]` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
 | `gdblood setup [GAME]` | Build library and run initial Godot import in a fresh clone/worktree |
 | `gdblood check [GAME] [--quick] [--json]` | Fail-fast verification including `.tscn`/`.tres`/`[sub_resource]` property checks (`--quick` skips Godot; exit `0`/`1`/`2`) |
@@ -48,7 +48,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood build [GAME] --target TARGET` | Cross-compile (`linux-x86_64`, `windows-x86_64`, `macos-arm64`, `macos-x86_64`, `all`) + `.made-from` hashes |
 | `gdblood run / watch [GAME] [-- GODOT ARGS]` | Build and run; `watch` rebuilds on save and live-applies `.tres` edits on Linux (`--build-only` for editor) |
 | `gdblood play start \| COMMAND \| [run] FILE.play \| replay \| stop` | Agent+Human UI, 3D & perf harness: parallel `.play` runs (`--jobs N`, `--perf`, `expect max_frame_ms`), `start --close` one-shots, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas (`--quiet`), `zoom`, `state`/`diff`/`trace`, `record --shots`/`replay`, `say`, and Human Pins (`play help more` for full list) |
-| `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits, and profile `/// @command` rules with hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
+| `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits (`compare --stats [--top K] [--json]` for multi-seed mean/median/std, `delta_in_sds`, and top movers), and profile `/// @command` rules with hard budget gates (`--max-us`, `--max-allocs`, `--max-bytes`) without Godot |
 | `gdblood docs NAME \| --find WORD \| guides` | Offline signature, description, and verified example lookup |
 | `gdblood generate [--clean] [--godot 4.7\|4.8]` | Regenerate bindings; `--godot 4.8` opts the workspace into Godot 4.8 APIs (`// @godot 4.8`) |
 | `gdblood rename Old New [--dry-run]` | Rename a class or exported field (`Class.old Class.new`) across Blood, `.tscn`, `.tres`, and scripts |
@@ -68,7 +68,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 - **Typed signals & payload enums:** mark enums `@derive(gdblood.GodotType)` and signals `@derive(gdblood.Signal)`, emit with `me.emit(MyClass.Event { ... })`, handle with `/// @handler` (`MyClass.ON_EVENT`).
 - **Decoupled callbacks -> `Callback<A, R>`:** erase target class via `MyClass.HANDLER.on(me)`, invoke via `.call(...)` / `.ask(...)` / `.call_deferred(...)`.
 - **Attachable `.blood` scripts:** add `/// @script` (or `/// @script global`) above `@derive(gdblood.Class) pub struct Foo.State` to attach directly to any Godot node with independent per-instance state.
-- **Debug-only trace ring buffer:** emit zero-cost-in-release events via `gdblood.trace(tag, actor, msg)` and `gdblood.trace_decision(tag, actor, decision, detail)`, then inspect live with `gdblood play trace [--tag TAG] [--actor ID]`.
+- **Debug-only & pure-Blood decision tracing:** for Godot node code, emit events via `gdblood.trace(tag, actor, msg)` and `gdblood.trace_decision(tag, actor, decision, detail)`. For pure rules (zero Godot dependency), ask for `needs { gdblood_state.Trace }` and build records lazily via `gdblood_state.Trace.record_with() { gdblood_state.DecisionTrace { ... } }` (zero-cost `Trace.Off` at `-O2`, queryable `Trace.Buffer` in `blood test` / `gdblood game run`, and `provide { gdblood.GodotTrace }` in Godot to forward into `gdblood play trace [--tag TAG] [--actor ID]`).
 - **Godot 4.8 APIs:** opt in with `gdblood new --godot 4.8 my-game` or `gdblood generate --godot 4.8` (writes `// @godot 4.8` to `workspace.blood` and raises `.gdextension` `compatibility_minimum = "4.8"`).
 
 See [references/idioms.md](references/idioms.md) for copy-paste examples of every pattern.

@@ -36,11 +36,17 @@ pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) n
             }
         }
         copy_gdblood(gdblood, std.path.join(folder, "gdblood"))?
+        let skill_src = std.path.join(gdblood, "skills/gdblood")
+        if exists(std.path.join(skill_src, "SKILL.md")) {
+            let skill_dst = std.path.join(folder, ".agents/skills/gdblood")
+            std.sys.Fs.make_dir_all(parent_folder(skill_dst))?
+            copy_tree(skill_src, skill_dst)?
+        }
     } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
         _ => ?
     }
-    std.sys.Stdio.eprintln("gdblood: made $folder. Next:\n  cd $target\n  gdblood/gdblood watch\nAn AI agent reads $target/AGENTS.md first: one page.")
+    std.sys.Stdio.eprintln("gdblood: made $folder. Next:\n  cd $target\n  gdblood/gdblood check\n  gdblood/gdblood play run tests/smoke.play\n  gdblood/gdblood watch\nAn AI agent reads $target/AGENTS.md first (and .agents/skills/gdblood/ is pre-installed).")
 }
 
 /// How the file begins that keeps the 1,900 files of the copy out of the listings and searches of ripgrep, and of what is

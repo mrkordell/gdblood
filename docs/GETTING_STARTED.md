@@ -23,6 +23,24 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
 `| sh -s -- --version v0.6.5`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
+## Start with an AI agent
+
+Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh session to install `gdblood` +
+Blood `0.0.30`, create a project with `.agents/skills/gdblood/` and a passing `tests/smoke.play`, verify `check` +
+`play`, and hand you a ready-to-play Godot project:
+
+```text
+Set up a new Godot 4 + Blood game with gdblood in ./my-game:
+1. Install gdblood and Blood 0.0.30 if missing:
+   - macOS / Linux: curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+   - Windows (PowerShell): irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+2. Verify the environment with `gdblood doctor`.
+3. Clone https://github.com/mrkordell/gdblood.git (or use an existing checkout) and run `gdblood new my-game`.
+4. Read `my-game/AGENTS.md` and `my-game/.agents/skills/gdblood/SKILL.md`.
+5. Run `gdblood/gdblood check` and `gdblood/gdblood play run tests/smoke.play` inside `my-game` and verify both pass.
+6. Confirm the project is ready to open in Godot (`my-game/godot/project.godot`) and ask what game we should build next.
+```
+
 ### Create your first game
 
 ```sh
@@ -32,7 +50,9 @@ gdblood --gdblood gdblood new my-game
 
 (On macOS and Linux you can also run `gdblood/gdblood new my-game` directly.)
 
-Open `my-game/godot/project.godot` in Godot and press Play: a window opens with a button that counts its clicks.
+Every new project ships with `.agents/skills/gdblood/` pre-installed (kept fresh by `gdblood upgrade`) and a passing
+`tests/smoke.play` (`gdblood/gdblood play run tests/smoke.play`). Open `my-game/godot/project.godot` in Godot and press
+Play: a window opens with a button that counts its clicks.
 
 ## Pressing Play
 
@@ -206,6 +226,37 @@ A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, o
 that it cannot read, such as a node, is named and never counts as the same.
 
 For structured logging inside pure rules without Godot, ask for `needs { std.Log }` (which defaults to `std.Log.Null` at zero cost), route records into Godot from node callbacks with `provide { gdblood.GodotLog } { ... }` (outside `me.edit { ... }`, since logging calls into Godot's sink), and assert captured records in unit tests with `provide { std.Log.Sim } { ...; let events = std.sim.Log.events(); ... }`.
+
+For structured AI or rule **decision tracing** without Godot, ask for `needs { gdblood_state.Trace }` and build records lazily inside `gdblood_state.Trace.record_with() { ... }` (if copying this into a game package like `my_game/` rather than a pure-rules package, add `Dep { name: "gdblood_state" }` to its `package.blood`). It defaults to `gdblood_state.Trace.Off`, which `@inline(always)` eliminates completely at `-O2` (zero overhead and zero heap allocations when off). Capture and query decisions in `blood test` or `gdblood game run` with `provide { gdblood_state.Trace.Buffer }`, keep pure `State._process` ticks effect-free with `provide { gdblood_state.Trace.Off }`, and forward decisions into Godot's debug ring buffer (`gdblood play trace`) from node callbacks with `provide { gdblood.GodotTrace }` (outside `me.edit { ... }`):
+
+```blood
+pub fn choose_stance(tick: i64, actor: i64, dist: f64) -> str needs { gdblood_state.Trace } {
+    let choice = if dist < 5.0 { "attack" } else { "hold" }
+    gdblood_state.Trace.record_with() {
+        gdblood_state.DecisionTrace {
+            tick
+            actor
+            tag: "ai"
+            seen: "dist=$dist"
+            options: [
+                gdblood_state.TraceOption { name: "attack", score: 10.0 - dist, note: "close" }
+                gdblood_state.TraceOption { name: "hold", score: 5.0, note: "safe" }
+            ]
+            choice: choice.clone()
+            reason: if dist < 5.0 { "in range" } else { "too far" }
+        }
+    }
+    choice
+}
+
+test "decision trace captures scored options without Godot" {
+    provide { gdblood_state.Trace.Buffer } {
+        assert choose_stance(1, 7, 3.0) == "attack"
+        let ai = gdblood_state.TraceBuffer.by_tag("ai")
+        assert ai.len() == 1 && ai[0].actor == 7 && ai[0].choice == "attack"
+    }
+}
+```
 
 When an error ends a test, Blood names only its type: `returned error std.sys.IoError (tag 1)`. For now, write `dbg(path.clone())` where
 the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path above that, and
@@ -784,7 +835,7 @@ and `stop` let go, not a command that failed. `Left` and `Right` are also arrow 
 
 `play` turns vsync off, and the game reads it like that. A settings screen shows it as off, and may save that.
 
-What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
+What you played can stay as a check. Every new project starts with a working `tests/smoke.play` (`expect`, `audit --fail-on error`, and `shot`) that you can run immediately with `gdblood/gdblood play run tests/smoke.play`. Write additional sequences into `.play` files, one command per line, with what has to be true:
 
 ```
 start res://main.tscn --seed 1 --save old.save
@@ -838,6 +889,7 @@ gdblood/gdblood game run walk towns/north.json --at 60,120             # the res
 gdblood/gdblood game run walk towns/north.json --set gap=0.5 --show moments[1]
 gdblood/gdblood game compare walk towns/*.json                         # does it still give what the last commit gave?
 gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
+gdblood/gdblood game compare walk seeds.jsonl --stats --top 5 --json   # multi-seed mean/median/std, delta_in_sds, top movers
 ```
 
 A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
@@ -863,6 +915,7 @@ a folder of results: `results/north.walk.json`, or `results/north.json`. Every b
 allows a difference between floats, and the answer says so. NaN equals NaN, `5` equals `5.0`, and `0.0` is not `-0.0`. A field that is
 missing on one side is a difference: leave it out with `--skip`, which takes `moments[].time` too. What was not compared is always named,
 and a file that gdblood does not fully understand is refused. So is a command with a result that it cannot write in full, such as a struct with `priv` fields.
+Pass `--stats` (optionally with `--top K`, default `5`, and/or `--json`) when comparing across many seeds or cases to print an aligned per-metric distribution table (`n`, `old_mean`, `new_mean`, `delta_mean`, `old_median`, `new_median`, `old_std`, `new_std`, and `delta_in_sds = delta_mean / max(old_std, 1e-9)`) plus the top-K largest moving cases per metric so you can see immediately whether a tuning change exceeds natural seed-to-seed spread.
 
 The person and the step come from your own type, and `moment` makes the first difference the one that happened first, wherever it is in the list:
 
