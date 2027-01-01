@@ -109,8 +109,10 @@ func _exit_tree() -> void:
 		_setup_dialog.cancel_install()
 		_setup_dialog.queue_free()
 		_setup_dialog = null
-	remove_export_plugin(_builder)
-	remove_export_plugin(_export_filter)
+	if get("_builder") is LibraryBuilder:
+		remove_export_plugin(_builder)
+	if get("_export_filter") is EditorFilesFilter:
+		remove_export_plugin(_export_filter)
 	var script_editor := EditorInterface.get_script_editor()
 	if script_editor != null:
 		script_editor.unregister_syntax_highlighter(_colours)
@@ -130,8 +132,12 @@ func _ensure_hot_reload_state() -> void:
 	if not (get("_builder") is LibraryBuilder):
 		_builder = LibraryBuilder.new()
 		_builder.is_running = _is_running
+		if is_inside_tree():
+			add_export_plugin(_builder)
 	if not (get("_export_filter") is EditorFilesFilter):
 		_export_filter = EditorFilesFilter.new()
+		if is_inside_tree():
+			add_export_plugin(_export_filter)
 	_builder.ensure_hot_reload_state()
 	if not (get("_last_setup_context") is Dictionary):
 		_last_setup_context = {}

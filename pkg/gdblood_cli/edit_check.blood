@@ -224,13 +224,14 @@ pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
     let refused = split_rejections(text_out)
     for text in refused {
         // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
-        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood_sys.LogSink`") || text.contains("`gdblood.GodotCalls`") || text.contains("`gdblood_sys.Values`") || text.contains("`gdblood.VectorValues`")
+        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood_sys.LogSink`") || text.contains("`gdblood.GodotCalls`") || text.contains("`gdblood_sys.Values`") || text.contains("`gdblood.VectorValues`") || text.contains("`gdblood.GodotLog`")
+        let is_par_capture = text.contains("cannot be captured by a `par_map`") || text.contains("cannot provide layer `gdblood.GodotLog` inside a `par_map`")
         let is_ignored = text.contains("[access] rejected") || (!is_engine && text.contains("cannot be captured by a `par_map`"))
         let .Some(r) = Rejection.read(text) else {
             if !is_ignored && round.other == "" { round.other = text.lines()[0].clone() }
             continue
         }
-        if is_engine && text.contains("cannot be captured by a `par_map`") {
+        if is_engine && is_par_capture {
             round.calls.push(r)
         } else if is_engine && text.contains("which the enclosing definition does not hold") {
             round.needing.push(r)

@@ -320,7 +320,7 @@ test "in the copy the fields of an object ask for no engine, and `edit` only for
 }
 
 test "parse_edit_check_output recognizes all non-shareable engine services in Godot bundle" {
-    for service in ["gdblood_sys.GdExtensionDispatch", "gdblood.GodotCalls", "gdblood_sys.Values", "gdblood.VectorValues"] {
+    for service in ["gdblood_sys.GdExtensionDispatch", "gdblood_sys.LogSink", "gdblood.GodotCalls", "gdblood_sys.Values", "gdblood.VectorValues"] {
         let par = "[check] rejected service_wiring: `$service` cannot be captured by a `par_map` / parallel task closure (shop.f) at shop/till.blood:12:5 (expr 1)\n  --> shop/till.blood:12:5\n"
         let parsed_par = parse_edit_check_output(par)
         assert parsed_par.calls.len() == 1 && parsed_par.other == ""
@@ -328,6 +328,9 @@ test "parse_edit_check_output recognizes all non-shareable engine services in Go
         let parsed_need = parse_edit_check_output(need)
         assert parsed_need.needing.len() == 1 && parsed_need.other == ""
     }
+    let godot_log_in_edit = "[check] rejected service_wiring: cannot provide layer `gdblood.GodotLog` inside a `par_map` / parallel task closure: host-capability and non-shareable layers cannot be wired inside a parallel closure (shop.bad_log) at shop/till.blood:18:9 (expr 5)\n  --> shop/till.blood:18:9\n"
+    let parsed_log = parse_edit_check_output(godot_log_in_edit)
+    assert parsed_log.calls.len() == 1 && parsed_log.other == "" && parsed_log.calls[0].line == 18
 }
 
 test "consuming dot-calls on captured outer variables inside `edit` are borrowed via take_for_edit" {
