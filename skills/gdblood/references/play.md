@@ -24,11 +24,11 @@ Useful `start` flags: `--scene res://other.tscn`, `--headless` (faster, no `shot
 
 | Category | Commands |
 |---|---|
-| Inspect | `look [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `places [24x16\|hover]`, `get NODE`, `get $Node.prop`, `shot file.png`, `log [N]` |
-| Visual audits & zoom | `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error\|warning]` (`--json`), `ui-audit [NODE]`, `scene-audit [NODE] [--max-nodes N]`, `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--threshold N] [--expect-same] [--json]`, `zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]`, `zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]` |
+| Inspect | `look [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `places [24x16\|hover]`, `get NODE`, `get $Node.prop`, `shot NAME\|file.png`, `log [N]` |
+| Visual audits, overlays & zoom | `audit [NODE] [--ui] [--scene] [--geometry] [--clearance] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error\|warning]` (`--json`), `ui-audit [NODE]`, `scene-audit [NODE] [--max-nodes N]`, `overlay <wireframe,overdraw,collisions,bounds,ui-boxes,clearance\|custom\|off>`, `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--threshold N] [--expect-same] [--json]`, `diff-shots BASE..HEAD FILE.play [--sheet DIFF.png] [--threshold N] [--headless] [--json]`, `zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]`, `zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]` |
 | Live DVR & trace | `state [Node.field]`, `diff [--since LABEL] [--save LABEL]`, `record NAME [--shots]` / `record-stop`, `replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]`, `trace [--tag TAG] [--actor ID] [--clear]` (`--json`) |
 | Whiteboard & pins | `say "MSG" [--at TARGET\|x,y] [--arrow TARGET\|x1,y1,x2,y2] [--clear]`, `pin "NOTE" [--at TARGET\|x,y]`, `pins [--clear] [--json]` (live window: `F9` or `Ctrl+Shift+Click`) |
-| UI, 3D & mouse | `press TARGET [--index N]`, `click TARGET\|x,y [--index N]`, `click-world x,y,z\|Node3D\|@N\|@place [right\|middle]`, `hover TARGET [--index N]`, `hover-world TARGET`, `camera [inspect \| look-at TARGET \| set x,y,z \| turn yaw,pitch]`, `drag A B`, `hold ...` / `release`, `wheel TARGET down 3` (alias `scroll`) |
+| UI, 2D/3D & mouse | `press TARGET [--index N]`, `click TARGET\|x,y [--index N]`, `click-world x,y,z\|Node3D\|@N\|@place [right\|middle]`, `hover TARGET [--index N]`, `hover-world TARGET`, `camera [inspect \| look-at TARGET \| set x,y,z \| turn yaw,pitch]`, `camera2d [inspect \| set x,y [zoom z]]`, `drag A B`, `hold ...` / `release`, `wheel TARGET down 3` (alias `scroll`) |
 | Keyboard & state | `key Space`, `key Ctrl+S`, `type [@N] "hello"`, `action jump`, `set Player.hp = 5` |
 | Time | `step 60` (alias `frames`), `wait $Player.score >= 3 [--frames 600]`, `wait look "Victory"` |
 
@@ -42,14 +42,19 @@ Modifiers after `click`/`drag`: `right`, `middle`, `shift`, `ctrl`, `alt`, `meta
 - **3D world clicking & camera aiming:** `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (returning structured `no_camera`, `behind_camera`, `off_screen`, or `blocked` errors with `camera look-at` hints). `camera` inspects or aims the active `Camera3D` (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`) and detects if game code overrides the camera on the next frame.
 - **Blocker & ambiguity diagnostics:** Occluded clicks return `error_kind: "blocked"` with `target` and occluding `blocker` details. Ambiguous text matches return `error_kind: "ambiguous"` with indexed `candidates` — disambiguate directly with `--index N` (e.g. `gdblood play click "Buy" --index 1`) or by `@N` handle.
 
-## Unified audits, filmstrips, diffs, and pure-Godot zoom
+## Unified audits, overlays, visual rigs, diff-shots, and pure-Godot zoom
 
 ```sh
-gdblood play "audit --fail-on error" --json              # UI hygiene + 3D/2D scene + recent runtime errors in one pass
-gdblood play "audit Main --ui --fail-on warning" --json  # scope to a subtree or section (--ui / --scene / --errors)
-gdblood play "ui-audit" --json                           # clip-rect & modulate.a aware: overlaps, clipped text, out-of-bounds, zero-size, empty_textures, focus, visible_modals
-gdblood play "scene-audit --max-nodes 500" --json        # NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
+gdblood play "audit --fail-on error" --json              # UI hygiene (incl. LineEdit, clip_text, gdblood_text_boxes) + 3D spatial-hash geometry + runtime errors
+gdblood play "audit --geometry --clearance --fail-on error" --json
+                                                         # 10k-mesh duplicate/z-fighting/mirrored_scale/alpha_opaque_clash + CapsuleShape3D clearance along gdblood_clearance_path
+gdblood play "audit Main --ui --fail-on warning" --json  # scope to a subtree or section (--ui / --scene / --geometry / --clearance / --errors)
+gdblood play "overlay collisions,bounds,clearance"       # zero-code overlays (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`, `clearance`, or `gdblood_overlay_provider` custom names; `overlay off` clears)
+gdblood play "camera2d set 640,360 zoom 1.5"             # 2D camera positioning (counterpart to 3D `camera`)
 gdblood play "filmstrip walk.png --frames 60 --shots 6"  # step 60 frames and write one labeled 6-frame contact sheet
+gdblood play run --sheet shots.png tests/smoke.play      # compose all named `shot` frames into one labeled contact sheet PNG
+gdblood play diff-shots HEAD~1..HEAD tests/smoke.play --sheet diff.png --json
+                                                         # build BASE in isolated temp worktree, run FILE.play on both refs, write Before/After/Diff sheet sorted by visual delta
 gdblood play diff-shot before.png after.png --out diff.png --expect-same --json
                                                          # works standalone (no running session) or inside a session
 gdblood play zoom shot.png 120x48+640+300 --scale 3 --out crop.png --json

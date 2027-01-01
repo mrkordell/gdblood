@@ -5,7 +5,7 @@ write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build sys
 
 **Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.30,
 and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
-or `-Version v0.6.5` to pin a release):
+or `-Version v0.7.0` to pin a release):
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.6.5`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.7.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ## Start with an AI agent
 
