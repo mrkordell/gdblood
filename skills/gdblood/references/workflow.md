@@ -9,6 +9,7 @@
 | Fast verify | `gdblood check --quick` | After every code edit (markers, rules, `blood check`, `blood test`, `edit`-box & silent-copy checks; no Godot) |
 | Single test | `blood test -k "substring"` | Iterating on one pure rule test |
 | Full verify | `gdblood check` | Before finishing (builds library, validates `.tscn`, `.tres` / `[sub_resource]` silent property mismatches, scripts, signals, and runs main scene 120 frames) |
+| Cross-target | `gdblood check --targets linux,macos,windows` | Linux-hosted cross-target compilation check (`--targets all` supported; isolated in `.gdblood/cross/<target>/`; exit `2` if SDK missing) |
 | Machine-readable | `gdblood check --json` / `gdblood docs --json <Name>` | Automated parsing (`0` pass, `1` issues, `2` could not run) |
 
 Set `GDBLOOD_MAX_FPS=10` on shared machines so `check`/`play`/`run` keep CPU usage polite.
@@ -21,6 +22,8 @@ Mark pure entry points with `/// @command` in your rules package, then run relea
 gdblood game                              # list @command functions
 gdblood game run sim cases.jsonl          # run every case in release mode
 gdblood game compare sim cases.jsonl      # bit-exact diff vs HEAD (--tolerance 0.001 for floats)
+gdblood game compare sim cases.jsonl --stats --top 5 --json
+                                          # multi-seed mean/median/std, delta_in_sds, and top-K movers
 gdblood game profile sim cases.jsonl:1    # line-level timing, allocations, and peak memory
 gdblood game profile sim cases.jsonl:1 --max-us 500 --max-allocs 0 --max-bytes 0
                                           # fail with exit code 1 if any performance budget is exceeded
@@ -58,7 +61,7 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   ```sh
   gdblood update --check                  # check current vs latest GitHub Release without writing
   gdblood update                          # download, SHA-256 verify, and atomically replace binaries
-  gdblood update --version v0.6.5         # pin a specific release tag
+  gdblood update --version v0.7.0         # pin a specific release tag
   ```
 - **Install this agent skill:**
   ```sh
