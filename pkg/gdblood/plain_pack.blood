@@ -1,0 +1,338 @@
+/// Bit-exact word packing for plain-state classes (`<= 16` `u64` words = 128 bytes) stored in
+/// `gdblood_sys`'s C11 seqlock plain-state slab. Every method is `@inline(always)` and zero-allocation
+/// so LLVM lowers `pack_plain` / `unpack_plain` to straight register moves.
+namespace gdblood
+
+/// Packs or unpacks one plain field into a fixed `[u64]` slice at compile-time offset `at`.
+pub trait PlainPack {
+    fn pack_at(value: Self, mut words: [u64], at: u64)
+    fn unpack_at(words: [u64], at: u64) -> Self
+}
+
+@inline(always)
+priv fn pack_f32x2(a: f32, b: f32) -> u64 {
+    a.to_bits().to_u64() | (b.to_bits().to_u64() << 32)
+}
+
+@inline(always)
+priv fn unpack_f32_lo(w: u64) -> f32 { std.f32.from_bits((w & 0xFFFF_FFFF).to_u32()) }
+
+@inline(always)
+priv fn unpack_f32_hi(w: u64) -> f32 { std.f32.from_bits((w >> 32).to_u32()) }
+
+@inline(always)
+priv fn pack_i32x2(a: i32, b: i32) -> u64 {
+    a.cast_unsigned().to_u64() | (b.cast_unsigned().to_u64() << 32)
+}
+
+@inline(always)
+priv fn unpack_i32_lo(w: u64) -> i32 { (w & 0xFFFF_FFFF).to_u32().cast_signed() }
+
+@inline(always)
+priv fn unpack_i32_hi(w: u64) -> i32 { (w >> 32).to_u32().cast_signed() }
+
+impl PlainPack for bool {
+    @inline(always) fn pack_at(value: bool, mut words: [u64], at: u64) { words[at] = if value { 1 } else { 0 } }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> bool { words[at] != 0 }
+}
+
+impl PlainPack for i8 {
+    @inline(always) fn pack_at(value: i8, mut words: [u64], at: u64) { words[at] = value.to_i64().cast_unsigned() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> i8 { words[at].cast_signed().to_i8() }
+}
+
+impl PlainPack for i16 {
+    @inline(always) fn pack_at(value: i16, mut words: [u64], at: u64) { words[at] = value.to_i64().cast_unsigned() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> i16 { words[at].cast_signed().to_i16() }
+}
+
+impl PlainPack for i32 {
+    @inline(always) fn pack_at(value: i32, mut words: [u64], at: u64) { words[at] = value.to_i64().cast_unsigned() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> i32 { words[at].cast_signed().to_i32() }
+}
+
+impl PlainPack for i64 {
+    @inline(always) fn pack_at(value: i64, mut words: [u64], at: u64) { words[at] = value.cast_unsigned() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> i64 { words[at].cast_signed() }
+}
+
+impl PlainPack for u8 {
+    @inline(always) fn pack_at(value: u8, mut words: [u64], at: u64) { words[at] = value.to_u64() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> u8 { words[at].to_u8() }
+}
+
+impl PlainPack for u16 {
+    @inline(always) fn pack_at(value: u16, mut words: [u64], at: u64) { words[at] = value.to_u64() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> u16 { words[at].to_u16() }
+}
+
+impl PlainPack for u32 {
+    @inline(always) fn pack_at(value: u32, mut words: [u64], at: u64) { words[at] = value.to_u64() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> u32 { words[at].to_u32() }
+}
+
+impl PlainPack for u64 {
+    @inline(always) fn pack_at(value: u64, mut words: [u64], at: u64) { words[at] = value }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> u64 { words[at] }
+}
+
+impl PlainPack for f32 {
+    @inline(always) fn pack_at(value: f32, mut words: [u64], at: u64) { words[at] = value.to_bits().to_u64() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> f32 { std.f32.from_bits(words[at].to_u32()) }
+}
+
+impl PlainPack for f64 {
+    @inline(always) fn pack_at(value: f64, mut words: [u64], at: u64) { words[at] = value.to_bits() }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> f64 { std.f64.from_bits(words[at]) }
+}
+
+impl PlainPack for Object {
+    @inline(always) fn pack_at(value: Object, mut words: [u64], at: u64) { words[at] = value.id }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Object { Object.from_id(words[at]) }
+}
+
+impl PlainPack for ObjectPlace {
+    @inline(always) fn pack_at(value: ObjectPlace, mut words: [u64], at: u64) {
+        words[at] = value.block
+        words[at + 1] = value.cell
+        words[at + 2] = value.object.id
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> ObjectPlace {
+        ObjectPlace { block: words[at], cell: words[at + 1], object: Object.from_id(words[at + 2]) }
+    }
+}
+
+impl PlainPack for Vector2 {
+    @inline(always) fn pack_at(v: Vector2, mut words: [u64], at: u64) { words[at] = pack_f32x2(v.x, v.y) }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector2 {
+        let w = words[at]
+        Vector2 { x: unpack_f32_lo(w), y: unpack_f32_hi(w) }
+    }
+}
+
+impl PlainPack for Vector2i {
+    @inline(always) fn pack_at(v: Vector2i, mut words: [u64], at: u64) { words[at] = pack_i32x2(v.x, v.y) }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector2i {
+        let w = words[at]
+        Vector2i { x: unpack_i32_lo(w), y: unpack_i32_hi(w) }
+    }
+}
+
+impl PlainPack for Vector3 {
+    @inline(always) fn pack_at(v: Vector3, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.x, v.y)
+        words[at + 1] = v.z.to_bits().to_u64()
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector3 {
+        let w0 = words[at]
+        Vector3 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(words[at + 1]) }
+    }
+}
+
+impl PlainPack for Vector3i {
+    @inline(always) fn pack_at(v: Vector3i, mut words: [u64], at: u64) {
+        words[at] = pack_i32x2(v.x, v.y)
+        words[at + 1] = v.z.cast_unsigned().to_u64()
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector3i {
+        let w0 = words[at]
+        Vector3i { x: unpack_i32_lo(w0), y: unpack_i32_hi(w0), z: unpack_i32_lo(words[at + 1]) }
+    }
+}
+
+impl PlainPack for Vector4 {
+    @inline(always) fn pack_at(v: Vector4, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.x, v.y)
+        words[at + 1] = pack_f32x2(v.z, v.w)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector4 {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Vector4 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1), w: unpack_f32_hi(w1) }
+    }
+}
+
+impl PlainPack for Vector4i {
+    @inline(always) fn pack_at(v: Vector4i, mut words: [u64], at: u64) {
+        words[at] = pack_i32x2(v.x, v.y)
+        words[at + 1] = pack_i32x2(v.z, v.w)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Vector4i {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Vector4i { x: unpack_i32_lo(w0), y: unpack_i32_hi(w0), z: unpack_i32_lo(w1), w: unpack_i32_hi(w1) }
+    }
+}
+
+impl PlainPack for Color {
+    @inline(always) fn pack_at(v: Color, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.r, v.g)
+        words[at + 1] = pack_f32x2(v.b, v.a)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Color {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Color { r: unpack_f32_lo(w0), g: unpack_f32_hi(w0), b: unpack_f32_lo(w1), a: unpack_f32_hi(w1) }
+    }
+}
+
+impl PlainPack for Rect2 {
+    @inline(always) fn pack_at(v: Rect2, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.position.x, v.position.y)
+        words[at + 1] = pack_f32x2(v.size.x, v.size.y)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Rect2 {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Rect2 {
+            position: Vector2 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0) }
+            size: Vector2 { x: unpack_f32_lo(w1), y: unpack_f32_hi(w1) }
+        }
+    }
+}
+
+impl PlainPack for Rect2i {
+    @inline(always) fn pack_at(v: Rect2i, mut words: [u64], at: u64) {
+        words[at] = pack_i32x2(v.position.x, v.position.y)
+        words[at + 1] = pack_i32x2(v.size.x, v.size.y)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Rect2i {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Rect2i {
+            position: Vector2i { x: unpack_i32_lo(w0), y: unpack_i32_hi(w0) }
+            size: Vector2i { x: unpack_i32_lo(w1), y: unpack_i32_hi(w1) }
+        }
+    }
+}
+
+impl PlainPack for Plane {
+    @inline(always) fn pack_at(v: Plane, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.normal.x, v.normal.y)
+        words[at + 1] = pack_f32x2(v.normal.z, v.d)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Plane {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Plane { normal: Vector3 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1) }, d: unpack_f32_hi(w1) }
+    }
+}
+
+impl PlainPack for Quaternion {
+    @inline(always) fn pack_at(v: Quaternion, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.x, v.y)
+        words[at + 1] = pack_f32x2(v.z, v.w)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Quaternion {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        Quaternion { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1), w: unpack_f32_hi(w1) }
+    }
+}
+
+impl PlainPack for Transform2D {
+    @inline(always) fn pack_at(v: Transform2D, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.x.x, v.x.y)
+        words[at + 1] = pack_f32x2(v.y.x, v.y.y)
+        words[at + 2] = pack_f32x2(v.origin.x, v.origin.y)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Transform2D {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        let w2 = words[at + 2]
+        Transform2D {
+            x: Vector2 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0) }
+            y: Vector2 { x: unpack_f32_lo(w1), y: unpack_f32_hi(w1) }
+            origin: Vector2 { x: unpack_f32_lo(w2), y: unpack_f32_hi(w2) }
+        }
+    }
+}
+
+impl PlainPack for AABB {
+    @inline(always) fn pack_at(v: AABB, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.position.x, v.position.y)
+        words[at + 1] = pack_f32x2(v.position.z, v.size.x)
+        words[at + 2] = pack_f32x2(v.size.y, v.size.z)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> AABB {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        let w2 = words[at + 2]
+        AABB {
+            position: Vector3 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1) }
+            size: Vector3 { x: unpack_f32_hi(w1), y: unpack_f32_lo(w2), z: unpack_f32_hi(w2) }
+        }
+    }
+}
+
+impl PlainPack for Basis {
+    @inline(always) fn pack_at(v: Basis, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.row_x.x, v.row_x.y)
+        words[at + 1] = pack_f32x2(v.row_x.z, v.row_y.x)
+        words[at + 2] = pack_f32x2(v.row_y.y, v.row_y.z)
+        words[at + 3] = pack_f32x2(v.row_z.x, v.row_z.y)
+        words[at + 4] = v.row_z.z.to_bits().to_u64()
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Basis {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        let w2 = words[at + 2]
+        let w3 = words[at + 3]
+        Basis {
+            row_x: Vector3 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1) }
+            row_y: Vector3 { x: unpack_f32_hi(w1), y: unpack_f32_lo(w2), z: unpack_f32_hi(w2) }
+            row_z: Vector3 { x: unpack_f32_lo(w3), y: unpack_f32_hi(w3), z: unpack_f32_lo(words[at + 4]) }
+        }
+    }
+}
+
+impl PlainPack for Transform3D {
+    @inline(always) fn pack_at(v: Transform3D, mut words: [u64], at: u64) {
+        words[at] = pack_f32x2(v.basis.row_x.x, v.basis.row_x.y)
+        words[at + 1] = pack_f32x2(v.basis.row_x.z, v.basis.row_y.x)
+        words[at + 2] = pack_f32x2(v.basis.row_y.y, v.basis.row_y.z)
+        words[at + 3] = pack_f32x2(v.basis.row_z.x, v.basis.row_z.y)
+        words[at + 4] = pack_f32x2(v.basis.row_z.z, v.origin.x)
+        words[at + 5] = pack_f32x2(v.origin.y, v.origin.z)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Transform3D {
+        let w0 = words[at]
+        let w1 = words[at + 1]
+        let w2 = words[at + 2]
+        let w3 = words[at + 3]
+        let w4 = words[at + 4]
+        let w5 = words[at + 5]
+        Transform3D {
+            basis: Basis {
+                row_x: Vector3 { x: unpack_f32_lo(w0), y: unpack_f32_hi(w0), z: unpack_f32_lo(w1) }
+                row_y: Vector3 { x: unpack_f32_hi(w1), y: unpack_f32_lo(w2), z: unpack_f32_hi(w2) }
+                row_z: Vector3 { x: unpack_f32_lo(w3), y: unpack_f32_hi(w3), z: unpack_f32_lo(w4) }
+            }
+            origin: Vector3 { x: unpack_f32_hi(w4), y: unpack_f32_lo(w5), z: unpack_f32_hi(w5) }
+        }
+    }
+}
+
+impl PlainPack for Projection {
+    @inline(always) fn pack_at(v: Projection, mut words: [u64], at: u64) {
+        PlainPack.pack_at<Vector4>(v.x, mut words, at)
+        PlainPack.pack_at<Vector4>(v.y, mut words, at + 2)
+        PlainPack.pack_at<Vector4>(v.z, mut words, at + 4)
+        PlainPack.pack_at<Vector4>(v.w, mut words, at + 6)
+    }
+    @inline(always) fn unpack_at(words: [u64], at: u64) -> Projection {
+        Projection {
+            x: PlainPack.unpack_at<Vector4>(words, at)
+            y: PlainPack.unpack_at<Vector4>(words, at + 2)
+            z: PlainPack.unpack_at<Vector4>(words, at + 4)
+            w: PlainPack.unpack_at<Vector4>(words, at + 6)
+        }
+    }
+}
+
+/// Helpers called by `@derive(gdblood.Class)` for engine handles and Blood object handles.
+@inline(always)
+pub fn pack_plain_u64(value: u64, mut words: [u64], at: u64) { words[at] = value }
+
+@inline(always)
+pub fn unpack_plain_u64(words: [u64], at: u64) -> u64 { words[at] }

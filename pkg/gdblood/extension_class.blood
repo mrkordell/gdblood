@@ -30,6 +30,10 @@ namespace gdblood
         gdblood.drop_frozen,
         gdblood.mend_frozen,
         gdblood.push_run,
+        gdblood.PlainPack,
+        gdblood.pack_plain_u64,
+        gdblood.unpack_plain_u64,
+        gdblood.ObjectPlace,
     ],
 )
 pub trait Class {
@@ -59,6 +63,12 @@ pub trait Class {
     /// Whether the state is made of numbers, handles and the like, so that copying it neither allocates nor traps, and nothing in it
     /// has to be kept alive.
     fn is_plain() -> bool
+    /// Number of packed `u64` words (1..=16) for the C seqlock plain-state slab, or `0` to use `std.hot`.
+    fn plain_words() -> u64
+    /// Packs `state` into `words[0..plain_words()]`. Only called when `plain_words() > 0`.
+    fn pack_plain(state: Self, mut words: [u64])
+    /// Unpacks `Self` from `words[0..plain_words()]`. Only called when `plain_words() > 0`.
+    fn unpack_plain(words: [u64]) -> Self
     fn resources(state: Self, mut out: Vec<u64>)
     /// Whether the class has fields of the type `Run`.
     fn holds_runs() -> bool

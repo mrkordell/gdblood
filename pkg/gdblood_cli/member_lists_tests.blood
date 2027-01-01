@@ -1101,12 +1101,12 @@ test "State._process and State._physics_process generate direct plain-state tick
     let members = plan.files[0].text.clone()
     assert members.contains("m.process_plain(Counter._process)")
     assert members.contains("m.physics_process_plain(Counter._physics_process)")
-    assert members.contains("pub fn Counter.godot_tick(member: i64, instance: u64, object: u64, cell: u64, delta: f64) -> i64 {")
-    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, Counter.State._process)")
-    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, Counter.State._physics_process)")
+    assert members.contains("pub fn Counter.godot_tick(member: i64, instance: u64, object: u64, cell: u64, delta: f64, mut words: [u64]) -> i64 {")
+    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, mut words, Counter.State._process)")
+    assert members.contains("gdblood.run_plain_tick<Counter.State>(instance, object, cell, delta, mut words, Counter.State._physics_process)")
     let entry = entry_of(plan, "shop")
     assert entry.contains("@export(\"gdblood_dispatch_tick\")")
-    assert entry.contains("1 => shop.Counter.godot_tick(member, instance, object, cell, delta)")
+    assert entry.contains("1 => shop.Counter.godot_tick(member, instance, object, cell, delta, mut words)")
 
     let shown_plan = plan_generated(
         [SourceFile.read("shop/counter.blood", "shop", "$COUNTER\n$plain_ticks\npub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot } {}")],
@@ -1114,7 +1114,7 @@ test "State._process and State._physics_process generate direct plain-state tick
         [GamePackages { packages: ["shop"] }],
     )
     assert problems_of(shown_plan) == ""
-    assert shown_plan.files[0].text.contains("gdblood.run_plain_shown_tick<Counter.State>(instance, object, cell, delta, Counter.State._process)")
+    assert shown_plan.files[0].text.contains("gdblood.run_plain_shown_tick<Counter.State>(instance, object, cell, delta, mut words, Counter.State._process)")
 }
 
 test "a class in any file Blood treats as a test is rejected during planning" {

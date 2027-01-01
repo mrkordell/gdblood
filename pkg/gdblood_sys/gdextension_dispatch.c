@@ -488,12 +488,15 @@ typedef struct gdblood_steps {
     char name[];
 } gdblood_steps_t;
 
+typedef struct gdblood_plain_cell gdblood_plain_cell_t;
+
 typedef struct gdblood_instance {
     int64_t class_id;
     uint64_t handle;  // Of the box with the Blood struct.
     // Where it is: the number of a gdblood_block_t, and in the lower 16 bits the place in its box.
     uint64_t cell;
     uint64_t object_id;
+    gdblood_plain_cell_t *plain_slot;  // Cached direct pointer into g_plain_blocks for O(1) plain ticks.
     // The resources the struct holds. Blood 0.0.27 has no destructors, so the references live here,
     // where a trap cannot lose them.
     gdblood_references_t kept;
@@ -5204,7 +5207,9 @@ void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr) {
 // Weak, because packages that only test or generate code link this file without an extension.
 extern int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell)
     __attribute__((weak));
-extern int64_t gdblood_dispatch_tick(int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell, double delta)
+extern int64_t gdblood_dispatch_tick(
+    int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell, double delta,
+    uint64_t *words, size_t word_count)
     __attribute__((weak));
 extern uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box)
     __attribute__((weak));
@@ -5285,6 +5290,635 @@ static gdblood_block_t *g_blocks[GDBLOOD_MAX_BLOCKS];
 static uint32_t g_block_count;  // Numbers handed out so far.
 static uint16_t g_free_block_numbers[GDBLOOD_MAX_BLOCKS];
 static uint32_t g_free_block_number_count;
+
+// ---------------------------------------------------------------------------
+// Per-cell C plain-state slab (<= 16 u64 words)
+//
+// Plain-state classes (numbers, handles, value math) carry no heap pointers or
+// drop glue, so storing their packed words in a never-unmapped per-cell slab
+// guarded by a C11 seqlock avoids Blood's std.hot keyed-handle crypto on every
+// tick, read, and edit while preserving full trap isolation, thread safety,
+// and live-reload serialization.
+// ---------------------------------------------------------------------------
+#define GDBLOOD_PLAIN_HANDLE_BIT (1ULL << 63)
+#define GDBLOOD_PLAIN_MAX_WORDS 16u
+#define GDBLOOD_PLAIN_CHANGES_FIELD (1ULL << 63)
+#define GDBLOOD_PLAIN_LOCK_BIT (1ULL << 62)
+#define GDBLOOD_PLAIN_SIZE_CLASSES 5u
+
+struct gdblood_plain_cell {
+    _Atomic uint64_t seq;        // seqlock: odd while words/metadata are mutating
+    _Atomic uint64_t editor;     // 0 = free, tid = editing, GDBLOOD_PLAIN_LOCK_BIT = short C op
+    _Atomic uint64_t owner;      // Godot object_id, or 0 when unoccupied
+    _Atomic uint64_t version;    // monotonic state change counter
+    _Atomic uint8_t has_plain;   // 1 when words[] holds valid state
+    _Atomic uint8_t word_count;  // 1..16
+    uint8_t has_last;            // 1 when last_words holds last shown state (under last_lock)
+    atomic_flag last_lock;       // guards has_last and last_words independently of editor
+    uint8_t pad[4];
+    uint64_t lost_by;            // tid that lost state to a trap (under editor lock)
+    uint64_t *last_words;        // lazily allocated 16-word buffer for `changed(me, s, was)`
+    _Atomic uint64_t words[GDBLOOD_PLAIN_MAX_WORDS];
+};
+
+typedef struct gdblood_plain_block {
+    gdblood_plain_cell_t *cells;
+    uint32_t size;
+    uint32_t next_free;  // 1-based next free block id, or 0
+} gdblood_plain_block_t;
+
+static atomic_flag g_plain_registry_lock = ATOMIC_FLAG_INIT;
+static gdblood_plain_block_t g_plain_blocks[GDBLOOD_MAX_BLOCKS];
+static _Atomic uint32_t g_plain_block_count;  // 1-based ids: 1..GDBLOOD_MAX_BLOCKS-1
+static uint32_t g_plain_free_heads[GDBLOOD_PLAIN_SIZE_CLASSES];
+
+static _Atomic uint64_t g_plain_next_tid = 1;
+static _Thread_local uint64_t g_plain_tid = 0;
+
+static inline uint64_t gdblood_plain_tid(void) {
+    uint64_t t = g_plain_tid;
+    if (GDBLOOD_UNLIKELY(t == 0)) {
+        t = atomic_fetch_add_explicit(&g_plain_next_tid, 1u, memory_order_relaxed);
+        t &= ~(GDBLOOD_PLAIN_CHANGES_FIELD | GDBLOOD_PLAIN_LOCK_BIT);
+        if (t == 0) {
+            t = 1u;
+        }
+        g_plain_tid = t;
+    }
+    return t;
+}
+
+static inline void gdblood_plain_release_short(gdblood_plain_cell_t *slot) {
+    atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+}
+
+static inline int gdblood_plain_size_class(uint32_t size) {
+    switch (size) {
+        case 1: return 0;
+        case 8: return 1;
+        case 64: return 2;
+        case 512: return 3;
+        case 4096: return 4;
+        default: return -1;
+    }
+}
+
+static inline gdblood_plain_cell_t *gdblood_plain_lookup(uint64_t handle, uint64_t cell) {
+    if (GDBLOOD_UNLIKELY((handle & GDBLOOD_PLAIN_HANDLE_BIT) == 0)) {
+        return NULL;
+    }
+    const uint32_t bid = (uint32_t)(handle & 0xFFFFFFFFu);
+    const uint32_t count = atomic_load_explicit(&g_plain_block_count, memory_order_acquire);
+    if (GDBLOOD_UNLIKELY(bid == 0 || bid > count)) {
+        return NULL;
+    }
+    const gdblood_plain_block_t *blk = &g_plain_blocks[bid];
+    const uint32_t idx = (uint32_t)(cell & ((1u << GDBLOOD_CELL_INDEX_BITS) - 1u));
+    if (GDBLOOD_UNLIKELY(idx >= blk->size)) {
+        return NULL;
+    }
+    return &blk->cells[idx];
+}
+
+static inline void gdblood_plain_reset_cell(gdblood_plain_cell_t *slot, uint8_t word_count, uint8_t release_last) {
+    for (;;) {
+        uint64_t cur = atomic_load_explicit(&slot->editor, memory_order_relaxed);
+        if (cur == GDBLOOD_PLAIN_LOCK_BIT) {
+            gdblood_yield();
+            continue;
+        }
+        if (atomic_compare_exchange_weak_explicit(
+                &slot->editor, &cur, GDBLOOD_PLAIN_LOCK_BIT,
+                memory_order_acquire, memory_order_relaxed)) {
+            break;
+        }
+    }
+    const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+    atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+    atomic_thread_fence(memory_order_release);
+    atomic_store_explicit(&slot->owner, 0u, memory_order_relaxed);
+    atomic_store_explicit(&slot->version, 0u, memory_order_relaxed);
+    atomic_store_explicit(&slot->has_plain, 0u, memory_order_relaxed);
+    atomic_store_explicit(&slot->word_count, word_count, memory_order_relaxed);
+    slot->lost_by = 0;
+    gdblood_lock(&slot->last_lock);
+    slot->has_last = 0;
+    if (release_last && slot->last_words) {
+        free(slot->last_words);
+        slot->last_words = NULL;
+    }
+    gdblood_unlock(&slot->last_lock);
+    atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+    gdblood_plain_release_short(slot);
+}
+
+uint64_t gdblood_sys_plain_block_new(uint64_t count, uint64_t word_count) {
+    if (count == 0 || count > (1u << GDBLOOD_CELL_INDEX_BITS) || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return 0;
+    }
+    const uint32_t size = (uint32_t)count;
+    const uint8_t wc = (uint8_t)word_count;
+    const int sc = gdblood_plain_size_class(size);
+
+    gdblood_lock(&g_plain_registry_lock);
+    if (sc >= 0 && g_plain_free_heads[sc] != 0) {
+        const uint32_t bid = g_plain_free_heads[sc];
+        g_plain_free_heads[sc] = g_plain_blocks[bid].next_free;
+        g_plain_blocks[bid].next_free = 0;
+        gdblood_unlock(&g_plain_registry_lock);
+        gdblood_plain_cell_t *cells = g_plain_blocks[bid].cells;
+        for (uint32_t i = 0; i < size; ++i) {
+            gdblood_plain_reset_cell(&cells[i], wc, 0u);
+        }
+        return GDBLOOD_PLAIN_HANDLE_BIT | (uint64_t)bid;
+    }
+    const uint32_t cur = atomic_load_explicit(&g_plain_block_count, memory_order_relaxed);
+    if (cur + 1u >= GDBLOOD_MAX_BLOCKS) {
+        gdblood_unlock(&g_plain_registry_lock);
+        return 0;
+    }
+    gdblood_plain_cell_t *cells = (gdblood_plain_cell_t *)calloc(size, sizeof(gdblood_plain_cell_t));
+    if (!cells) {
+        gdblood_unlock(&g_plain_registry_lock);
+        return 0;
+    }
+    for (uint32_t i = 0; i < size; ++i) {
+        atomic_init(&cells[i].seq, 0u);
+        atomic_init(&cells[i].editor, 0u);
+        atomic_init(&cells[i].owner, 0u);
+        atomic_init(&cells[i].version, 0u);
+        atomic_init(&cells[i].has_plain, 0u);
+        atomic_init(&cells[i].word_count, wc);
+        atomic_flag_clear(&cells[i].last_lock);
+        for (uint32_t w = 0; w < GDBLOOD_PLAIN_MAX_WORDS; ++w) {
+            atomic_init(&cells[i].words[w], 0u);
+        }
+    }
+    const uint32_t bid = cur + 1u;
+    g_plain_blocks[bid].cells = cells;
+    g_plain_blocks[bid].size = size;
+    g_plain_blocks[bid].next_free = 0;
+    atomic_store_explicit(&g_plain_block_count, bid, memory_order_release);
+    gdblood_unlock(&g_plain_registry_lock);
+    return GDBLOOD_PLAIN_HANDLE_BIT | (uint64_t)bid;
+}
+
+void gdblood_sys_plain_block_free(uint64_t handle) {
+    if ((handle & GDBLOOD_PLAIN_HANDLE_BIT) == 0) {
+        return;
+    }
+    const uint32_t bid = (uint32_t)(handle & 0xFFFFFFFFu);
+    const uint32_t count = atomic_load_explicit(&g_plain_block_count, memory_order_acquire);
+    if (bid == 0 || bid > count) {
+        return;
+    }
+    gdblood_plain_block_t *blk = &g_plain_blocks[bid];
+    for (uint32_t i = 0; i < blk->size; ++i) {
+        gdblood_plain_reset_cell(&blk->cells[i], 0u, 1u);
+    }
+    const int sc = gdblood_plain_size_class(blk->size);
+    if (sc >= 0) {
+        gdblood_lock(&g_plain_registry_lock);
+        blk->next_free = g_plain_free_heads[sc];
+        g_plain_free_heads[sc] = bid;
+        gdblood_unlock(&g_plain_registry_lock);
+    }
+}
+
+void gdblood_sys_plain_cell_init(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || !words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return;
+    }
+    for (;;) {
+        uint64_t cur = atomic_load_explicit(&slot->editor, memory_order_relaxed);
+        if (cur == GDBLOOD_PLAIN_LOCK_BIT) {
+            gdblood_yield();
+            continue;
+        }
+        // Cell is unoccupied (or left with a stale editor from a forced reload take).
+        if (cur != 0u && cur != GDBLOOD_PLAIN_CHANGES_FIELD &&
+            atomic_load_explicit(&slot->owner, memory_order_acquire) != 0u) {
+            gdblood_yield();
+            continue;
+        }
+        if (atomic_compare_exchange_weak_explicit(
+                &slot->editor, &cur, GDBLOOD_PLAIN_LOCK_BIT,
+                memory_order_acquire, memory_order_relaxed)) {
+            break;
+        }
+    }
+    const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+    atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+    atomic_thread_fence(memory_order_release);
+    for (size_t i = 0; i < word_count; ++i) {
+        atomic_store_explicit(&slot->words[i], words[i], memory_order_relaxed);
+    }
+    atomic_store_explicit(&slot->word_count, (uint8_t)word_count, memory_order_relaxed);
+    atomic_store_explicit(&slot->owner, object_id, memory_order_relaxed);
+    atomic_store_explicit(&slot->version, 0u, memory_order_relaxed);
+    atomic_store_explicit(&slot->has_plain, 1u, memory_order_relaxed);
+    slot->lost_by = 0;
+    gdblood_lock(&slot->last_lock);
+    slot->has_last = 0;
+    gdblood_unlock(&slot->last_lock);
+    atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+    gdblood_plain_release_short(slot);
+}
+
+int64_t gdblood_sys_plain_read(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (GDBLOOD_UNLIKELY(!slot || !out_words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS)) {
+        return 0;
+    }
+    const uint64_t tid = gdblood_plain_tid();
+    for (;;) {
+        const uint64_t s1 = atomic_load_explicit(&slot->seq, memory_order_acquire);
+        if (GDBLOOD_UNLIKELY((s1 & 1u) != 0)) {
+            gdblood_yield();
+            continue;
+        }
+        const uint64_t owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+        const uint64_t editor = atomic_load_explicit(&slot->editor, memory_order_relaxed);
+        const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_relaxed);
+        if (GDBLOOD_UNLIKELY(owner != object_id)) {
+            atomic_thread_fence(memory_order_acquire);
+            if (atomic_load_explicit(&slot->seq, memory_order_relaxed) != s1) {
+                continue;
+            }
+            return 0;
+        }
+        if (GDBLOOD_UNLIKELY((editor & ~GDBLOOD_PLAIN_CHANGES_FIELD) == tid)) {
+            atomic_thread_fence(memory_order_acquire);
+            if (atomic_load_explicit(&slot->seq, memory_order_relaxed) != s1) {
+                continue;
+            }
+            return -1;
+        }
+        if (GDBLOOD_UNLIKELY(!has_plain)) {
+            atomic_thread_fence(memory_order_acquire);
+            if (atomic_load_explicit(&slot->seq, memory_order_relaxed) != s1) {
+                continue;
+            }
+            return (editor == 0 || editor == GDBLOOD_PLAIN_CHANGES_FIELD) ? -3 : -2;
+        }
+        for (size_t i = 0; i < word_count; ++i) {
+            out_words[i] = atomic_load_explicit(&slot->words[i], memory_order_relaxed);
+        }
+        atomic_thread_fence(memory_order_acquire);
+        if (GDBLOOD_LIKELY(atomic_load_explicit(&slot->seq, memory_order_relaxed) == s1)) {
+            return 1;
+        }
+    }
+}
+
+int64_t gdblood_sys_plain_begin_edit(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint8_t in_place, uint64_t *out_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (GDBLOOD_UNLIKELY(!slot || !out_words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS)) {
+        return 0;
+    }
+    const uint64_t tid = gdblood_plain_tid();
+    for (;;) {
+        uint64_t expected = 0u;
+        if (GDBLOOD_LIKELY(atomic_compare_exchange_strong_explicit(
+                &slot->editor, &expected, tid, memory_order_acquire, memory_order_relaxed))) {
+            const uint64_t owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+            const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_relaxed);
+            if (GDBLOOD_UNLIKELY(owner != object_id || !has_plain)) {
+                atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+                return owner != object_id ? 0 : -3;
+            }
+            for (size_t i = 0; i < word_count; ++i) {
+                out_words[i] = atomic_load_explicit(&slot->words[i], memory_order_relaxed);
+            }
+            if (GDBLOOD_UNLIKELY(in_place != 0)) {
+                const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+                atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+                atomic_thread_fence(memory_order_release);
+                atomic_store_explicit(&slot->has_plain, 0u, memory_order_relaxed);
+                atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+            }
+            if (GDBLOOD_LIKELY(g_held_count < g_held_cap)) {
+                g_held[g_held_count++] = (gdblood_held_t){handle, object_id, in_place};
+            } else {
+                gdblood_sys_state_hold(handle, object_id, in_place);
+            }
+            return 1;
+        }
+        if (expected == GDBLOOD_PLAIN_LOCK_BIT) {
+            gdblood_yield();
+            continue;
+        }
+        if (atomic_load_explicit(&slot->owner, memory_order_acquire) != object_id) {
+            return 0;
+        }
+        if (expected == GDBLOOD_PLAIN_CHANGES_FIELD) {
+            return -3;
+        }
+        if ((expected & ~GDBLOOD_PLAIN_CHANGES_FIELD) == tid) {
+            return -1;
+        }
+        return -2;
+    }
+}
+
+void gdblood_sys_plain_end_edit(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *in_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (GDBLOOD_LIKELY(slot != NULL && in_words != NULL && word_count > 0 && word_count <= GDBLOOD_PLAIN_MAX_WORDS)) {
+        const uint64_t tid = gdblood_plain_tid();
+        if (GDBLOOD_LIKELY(atomic_load_explicit(&slot->editor, memory_order_relaxed) == tid)) {
+            const uint64_t cur_owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+            if (GDBLOOD_LIKELY(cur_owner == object_id)) {
+                const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+                atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+                atomic_thread_fence(memory_order_release);
+                for (size_t i = 0; i < word_count; ++i) {
+                    atomic_store_explicit(&slot->words[i], in_words[i], memory_order_relaxed);
+                }
+                atomic_store_explicit(&slot->has_plain, 1u, memory_order_relaxed);
+                const uint64_t ver = atomic_load_explicit(&slot->version, memory_order_relaxed);
+                atomic_store_explicit(&slot->version, ver + 1u, memory_order_relaxed);
+                atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+                atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+            } else if (cur_owner == 0u) {
+                atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+            }
+        }
+    }
+    if (GDBLOOD_LIKELY(g_held_count > 0)) {
+        --g_held_count;
+    }
+}
+
+int64_t gdblood_sys_plain_read_for_compare(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || !out_words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return 0;
+    }
+    // Caller holds `editor == tid`, so `words[]` is stable and uncontended.
+    if (atomic_load_explicit(&slot->owner, memory_order_relaxed) != object_id) {
+        return 0;
+    }
+    if (!atomic_load_explicit(&slot->has_plain, memory_order_relaxed)) {
+        return -1;
+    }
+    for (size_t i = 0; i < word_count; ++i) {
+        out_words[i] = atomic_load_explicit(&slot->words[i], memory_order_relaxed);
+    }
+    return 1;
+}
+
+uint8_t gdblood_sys_plain_restore(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *defaults, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || !defaults || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return 0;
+    }
+    uint8_t restored = 0;
+    uint64_t prev_editor = 0u;
+    for (;;) {
+        uint64_t cur = atomic_load_explicit(&slot->editor, memory_order_relaxed);
+        if (cur == GDBLOOD_PLAIN_LOCK_BIT) {
+            gdblood_yield();
+            continue;
+        }
+        if (cur != 0u && cur != GDBLOOD_PLAIN_CHANGES_FIELD) {
+            return 0;
+        }
+        if (atomic_compare_exchange_weak_explicit(
+                &slot->editor, &cur, GDBLOOD_PLAIN_LOCK_BIT,
+                memory_order_acquire, memory_order_relaxed)) {
+            prev_editor = cur;
+            break;
+        }
+    }
+    if (atomic_load_explicit(&slot->owner, memory_order_relaxed) == object_id) {
+        const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_relaxed);
+        if (!has_plain || prev_editor == GDBLOOD_PLAIN_CHANGES_FIELD) {
+            const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+            atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+            atomic_thread_fence(memory_order_release);
+            if (!has_plain) {
+                for (size_t i = 0; i < word_count; ++i) {
+                    atomic_store_explicit(&slot->words[i], defaults[i], memory_order_relaxed);
+                }
+                atomic_store_explicit(&slot->has_plain, 1u, memory_order_relaxed);
+                slot->lost_by = prev_editor & ~GDBLOOD_PLAIN_CHANGES_FIELD;
+                const uint64_t ver = atomic_load_explicit(&slot->version, memory_order_relaxed);
+                atomic_store_explicit(&slot->version, ver + 1u, memory_order_relaxed);
+                restored = 1;
+            }
+            atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+        }
+    }
+    gdblood_plain_release_short(slot);
+    if (restored) {
+        gdblood_sys_state_changed(cell);
+    }
+    return restored;
+}
+
+uint8_t gdblood_sys_plain_recover(uint64_t handle, uint64_t cell, uint64_t object_id) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot) {
+        return 0;
+    }
+    const uint64_t tid = gdblood_plain_tid();
+    uint8_t is_lost = 0;
+    if (atomic_load_explicit(&slot->editor, memory_order_relaxed) == tid) {
+        const uint64_t cur_owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+        if (cur_owner == object_id) {
+            is_lost = atomic_load_explicit(&slot->has_plain, memory_order_relaxed) == 0 ? 1u : 0u;
+            atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+        } else if (cur_owner == 0u) {
+            atomic_store_explicit(&slot->editor, 0u, memory_order_release);
+        }
+    }
+    return is_lost;
+}
+
+int64_t gdblood_sys_plain_version(uint64_t handle, uint64_t cell, uint64_t object_id) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot) {
+        return -1;
+    }
+    for (;;) {
+        const uint64_t s1 = atomic_load_explicit(&slot->seq, memory_order_acquire);
+        if ((s1 & 1u) != 0) {
+            gdblood_yield();
+            continue;
+        }
+        const uint64_t owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+        const uint64_t ver = atomic_load_explicit(&slot->version, memory_order_relaxed);
+        atomic_thread_fence(memory_order_acquire);
+        if (atomic_load_explicit(&slot->seq, memory_order_relaxed) == s1) {
+            return owner == object_id ? (int64_t)ver : -1;
+        }
+    }
+}
+
+int64_t gdblood_sys_plain_free(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint8_t saves, uint8_t is_read, uint8_t force_take,
+    uint64_t *out_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return 0;
+    }
+    if (is_read) {
+        const int64_t rc = gdblood_sys_plain_read(handle, cell, object_id, out_words, word_count);
+        if (rc != 1) {
+            return rc;
+        }
+        return saves ? 1 : 0;
+    }
+    const uint64_t tid = gdblood_plain_tid();
+    uint64_t prev_editor = 0u;
+    uint8_t stole = 0u;
+    for (;;) {
+        uint64_t cur = atomic_load_explicit(&slot->editor, memory_order_acquire);
+        if (cur == GDBLOOD_PLAIN_LOCK_BIT) {
+            gdblood_yield();
+            continue;
+        }
+        const uint64_t owner = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+        if (owner != object_id) {
+            return 0;
+        }
+        const uint8_t is_own = (cur & ~GDBLOOD_PLAIN_CHANGES_FIELD) == tid;
+        const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_relaxed);
+        const uint8_t is_left = (cur == 0u && !has_plain) || cur == GDBLOOD_PLAIN_CHANGES_FIELD;
+        if (cur == 0u || cur == GDBLOOD_PLAIN_CHANGES_FIELD) {
+            if (atomic_compare_exchange_weak_explicit(
+                    &slot->editor, &cur, GDBLOOD_PLAIN_LOCK_BIT,
+                    memory_order_acquire, memory_order_relaxed)) {
+                prev_editor = cur;
+                break;
+            }
+            continue;
+        }
+        if (saves && !is_own && !is_left && !force_take) {
+            return -2;
+        }
+        if (is_own) {
+            // Current thread already holds exclusive edit ownership of this slot.
+            prev_editor = cur;
+            break;
+        }
+        // Forced take after reload timeout while another thread holds edit: mark owner=0 without racing on seq.
+        prev_editor = cur;
+        stole = 1u;
+        break;
+    }
+    int64_t rc = 0;
+    if (stole) {
+        const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_acquire);
+        if (saves && has_plain && out_words) {
+            for (size_t i = 0; i < word_count; ++i) {
+                out_words[i] = atomic_load_explicit(&slot->words[i], memory_order_relaxed);
+            }
+            rc = 2;
+        } else if (saves) {
+            rc = 3;
+        }
+        atomic_store_explicit(&slot->owner, 0u, memory_order_release);
+        return rc;
+    }
+    if (atomic_load_explicit(&slot->owner, memory_order_relaxed) != object_id) {
+        gdblood_plain_release_short(slot);
+        return 0;
+    }
+    const uint8_t has_plain = atomic_load_explicit(&slot->has_plain, memory_order_relaxed);
+    if (saves && has_plain && out_words) {
+        for (size_t i = 0; i < word_count; ++i) {
+            out_words[i] = atomic_load_explicit(&slot->words[i], memory_order_relaxed);
+        }
+        rc = prev_editor != 0u ? 2 : 1;
+    } else if (saves && prev_editor != 0u) {
+        rc = 3;
+    }
+    const uint64_t s = atomic_load_explicit(&slot->seq, memory_order_relaxed);
+    atomic_store_explicit(&slot->seq, s + 1u, memory_order_relaxed);
+    atomic_thread_fence(memory_order_release);
+    atomic_store_explicit(&slot->owner, 0u, memory_order_relaxed);
+    atomic_store_explicit(&slot->has_plain, 0u, memory_order_relaxed);
+    slot->lost_by = 0;
+    gdblood_lock(&slot->last_lock);
+    slot->has_last = 0;
+    gdblood_unlock(&slot->last_lock);
+    atomic_store_explicit(&slot->seq, s + 2u, memory_order_release);
+    gdblood_plain_release_short(slot);
+    return rc;
+}
+
+uint8_t gdblood_sys_plain_take_last(
+    uint64_t handle, uint64_t cell, uint64_t object_id, uint64_t *out_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || !out_words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return 0;
+    }
+    uint8_t found = 0;
+    gdblood_lock(&slot->last_lock);
+    if (atomic_load_explicit(&slot->owner, memory_order_acquire) == object_id && slot->has_last && slot->last_words) {
+        for (size_t i = 0; i < word_count; ++i) {
+            out_words[i] = slot->last_words[i];
+        }
+        found = 1;
+    }
+    gdblood_unlock(&slot->last_lock);
+    return found;
+}
+
+void gdblood_sys_plain_set_last(
+    uint64_t handle, uint64_t cell, uint64_t object_id, const uint64_t *in_words, size_t word_count) {
+    gdblood_plain_cell_t *slot = gdblood_plain_lookup(handle, cell);
+    if (!slot || !in_words || word_count == 0 || word_count > GDBLOOD_PLAIN_MAX_WORDS) {
+        return;
+    }
+    gdblood_lock(&slot->last_lock);
+    if (atomic_load_explicit(&slot->owner, memory_order_acquire) == object_id) {
+        if (!slot->last_words) {
+            slot->last_words = (uint64_t *)calloc(GDBLOOD_PLAIN_MAX_WORDS, sizeof(uint64_t));
+        }
+        if (slot->last_words) {
+            for (size_t i = 0; i < word_count; ++i) {
+                slot->last_words[i] = in_words[i];
+            }
+            slot->has_last = 1;
+        }
+    }
+    gdblood_unlock(&slot->last_lock);
+}
+
+int64_t gdblood_sys_plain_find_lost(uint64_t handle) {
+    if ((handle & GDBLOOD_PLAIN_HANDLE_BIT) == 0) {
+        return 0;
+    }
+    const uint32_t bid = (uint32_t)(handle & 0xFFFFFFFFu);
+    const uint32_t count = atomic_load_explicit(&g_plain_block_count, memory_order_acquire);
+    if (bid == 0 || bid > count) {
+        return 0;
+    }
+    const uint64_t tid = gdblood_plain_tid();
+    gdblood_plain_block_t *blk = &g_plain_blocks[bid];
+    uint64_t lost = 0;
+    for (uint32_t i = 0; i < blk->size; ++i) {
+        gdblood_plain_cell_t *slot = &blk->cells[i];
+        uint64_t expected = GDBLOOD_PLAIN_CHANGES_FIELD | tid;
+        if (atomic_compare_exchange_strong_explicit(
+                &slot->editor, &expected, GDBLOOD_PLAIN_CHANGES_FIELD,
+                memory_order_acq_rel, memory_order_relaxed)) {
+            if (!atomic_load_explicit(&slot->has_plain, memory_order_relaxed)) {
+                lost = atomic_load_explicit(&slot->owner, memory_order_relaxed);
+            }
+        }
+    }
+    return (int64_t)lost;
+}
 // References on their way to an object, and then those it let go of, until its struct is back in the box and
 // they may be freed.
 static _Thread_local gdblood_references_t g_exchanged;
@@ -5437,7 +6071,16 @@ static void gdblood_references_release(gdblood_references_t *list) {
 
 // Whose struct is in `cell`. Only for the thread that has its box open, so that the object cannot go.
 static gdblood_instance_t *gdblood_record_in(uint64_t cell) {
-    return g_blocks[cell >> GDBLOOD_CELL_INDEX_BITS]->cells[cell & ((1u << GDBLOOD_CELL_INDEX_BITS) - 1)].record;
+    const size_t block_index = (size_t)(cell >> GDBLOOD_CELL_INDEX_BITS);
+    if (block_index >= GDBLOOD_MAX_BLOCKS) {
+        return NULL;
+    }
+    gdblood_block_t *block = g_blocks[block_index];
+    const size_t item = (size_t)(cell & ((1u << GDBLOOD_CELL_INDEX_BITS) - 1u));
+    if (!block || item >= block->size) {
+        return NULL;
+    }
+    return block->cells[item].record;
 }
 
 // The next three make the object in `cell` keep exactly the RefCounted objects in `object_ids`. What takes
@@ -7499,6 +8142,9 @@ static void gdblood_list_change(gdblood_instance_t *instance) {
 // Nothing here can trap, so the box may be open.
 void gdblood_sys_state_changed(uint64_t cell) {
     gdblood_instance_t *instance = gdblood_record_in(cell);
+    if (!instance) {
+        return;
+    }
     const gdblood_class_t *cls = &g_classes[instance->class_id];
     if (cls->changed_member == 0 || cls->is_dormant) {
         return;
@@ -8855,6 +9501,7 @@ static void gdblood_give_record(gdblood_instance_t *record) {
     record->handle = 0;
     record->cell = 0;
     record->object_id = 0;
+    record->plain_slot = NULL;
     atomic_store(&record->gone, 0);
     atomic_store(&record->waiting, 0);
     gdblood_lock(&g_records_lock);
@@ -9700,6 +10347,8 @@ static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) 
         gdblood_publish_block(block, (uint64_t)handle);
     }
     instance->handle = (uint64_t)handle;
+    instance->plain_slot = ((uint64_t)handle & GDBLOOD_PLAIN_HANDLE_BIT)
+        ? gdblood_plain_lookup((uint64_t)handle, instance->cell) : NULL;
     instance->class_id = class_id;
     // The address before the id; see gdblood_find_callee.
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_SET_ADDRESS);
@@ -9843,9 +10492,70 @@ static uint8_t gdblood_call_fast_f64(gdblood_instance_t *instance, int64_t real_
         atomic_fetch_add(&g_callbacks_elsewhere, 1);
     }
     gdblood_stack_forget_trap();
-    const int64_t status = gdblood_dispatch_tick(
-        instance->class_id, real_member, instance->handle, instance->object_id, instance->cell, delta);
-    const uint8_t has_trapped = blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap();
+    int64_t status = -1;
+    gdblood_plain_cell_t *plain_slot = NULL;
+    uint64_t plain_words[GDBLOOD_PLAIN_MAX_WORDS];
+    uint8_t plain_wc = 0;
+    uint64_t plain_ver = 0;
+    if (GDBLOOD_LIKELY((instance->handle & GDBLOOD_PLAIN_HANDLE_BIT) != 0)) {
+        plain_slot = instance->plain_slot;
+        if (GDBLOOD_UNLIKELY(!plain_slot)) {
+            plain_slot = gdblood_plain_lookup(instance->handle, instance->cell);
+            if (!plain_slot) {
+                if (GDBLOOD_UNLIKELY(is_elsewhere)) {
+                    atomic_fetch_sub(&g_callbacks_elsewhere, 1);
+                }
+                return 0;
+            }
+            instance->plain_slot = plain_slot;
+        }
+        // Wait-free seqlock snapshot of the plain state before calling Blood (zero atomic RMW on load).
+        uint8_t loaded = 0;
+        for (;;) {
+            const uint64_t s1 = atomic_load_explicit(&plain_slot->seq, memory_order_acquire);
+            if (GDBLOOD_UNLIKELY((s1 & 1u) != 0)) {
+                gdblood_yield();
+                continue;
+            }
+            const uint64_t owner = atomic_load_explicit(&plain_slot->owner, memory_order_relaxed);
+            const uint64_t editor = atomic_load_explicit(&plain_slot->editor, memory_order_relaxed);
+            const uint8_t has_plain = atomic_load_explicit(&plain_slot->has_plain, memory_order_relaxed);
+            const uint8_t wc = atomic_load_explicit(&plain_slot->word_count, memory_order_relaxed);
+            plain_ver = atomic_load_explicit(&plain_slot->version, memory_order_relaxed);
+            if (GDBLOOD_UNLIKELY(owner != instance->object_id || editor != 0 || !has_plain || wc == 0 || wc > GDBLOOD_PLAIN_MAX_WORDS)) {
+                atomic_thread_fence(memory_order_acquire);
+                if (atomic_load_explicit(&plain_slot->seq, memory_order_relaxed) != s1) {
+                    continue;
+                }
+                break;
+            }
+            plain_wc = wc;
+            for (uint8_t i = 0; i < wc; ++i) {
+                plain_words[i] = atomic_load_explicit(&plain_slot->words[i], memory_order_relaxed);
+            }
+            atomic_thread_fence(memory_order_acquire);
+            if (GDBLOOD_LIKELY(atomic_load_explicit(&plain_slot->seq, memory_order_relaxed) == s1)) {
+                loaded = 1;
+                break;
+            }
+        }
+        if (GDBLOOD_UNLIKELY(!loaded)) {
+            if (GDBLOOD_UNLIKELY(is_elsewhere)) {
+                atomic_fetch_sub(&g_callbacks_elsewhere, 1);
+            }
+            return 0;
+        }
+        status = gdblood_dispatch_tick(
+            instance->class_id, real_member, instance->handle, instance->object_id, instance->cell, delta,
+            plain_words, plain_wc);
+    } else {
+        status = gdblood_dispatch_tick(
+            instance->class_id, real_member, instance->handle, instance->object_id, instance->cell, delta, NULL, 0);
+    }
+    // Blood @export returns 0 on trap; non-zero status (3 = slab commit, 1 = shown changed, 2 = shown unchanged)
+    // guarantees no trap occurred, skipping the external blood_cdylib_last_trap() check on the hot path.
+    const uint8_t has_trapped = GDBLOOD_UNLIKELY(status == 0)
+        && blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap();
     if (GDBLOOD_UNLIKELY(has_trapped)) {
         atomic_fetch_add(&g_errors, 1);
     }
@@ -9859,7 +10569,33 @@ static uint8_t gdblood_call_fast_f64(gdblood_instance_t *instance, int64_t real_
     if (GDBLOOD_UNLIKELY(status < 0)) {
         return 0;
     }
-    if (status > 0) {
+    if (GDBLOOD_LIKELY(plain_slot != NULL) && status != 2) {
+        uint64_t expected = 0u;
+        uint8_t committed = 0u;
+        if (GDBLOOD_LIKELY(atomic_compare_exchange_strong_explicit(
+                &plain_slot->editor, &expected, GDBLOOD_PLAIN_LOCK_BIT,
+                memory_order_acquire, memory_order_relaxed))) {
+            const uint8_t still_ok = atomic_load_explicit(&plain_slot->owner, memory_order_relaxed) == instance->object_id
+                && atomic_load_explicit(&plain_slot->has_plain, memory_order_relaxed) != 0
+                && atomic_load_explicit(&plain_slot->version, memory_order_relaxed) == plain_ver;
+            if (GDBLOOD_LIKELY(still_ok)) {
+                const uint64_t s = atomic_load_explicit(&plain_slot->seq, memory_order_relaxed);
+                atomic_store_explicit(&plain_slot->seq, s + 1u, memory_order_relaxed);
+                atomic_thread_fence(memory_order_release);
+                for (uint8_t i = 0; i < plain_wc; ++i) {
+                    atomic_store_explicit(&plain_slot->words[i], plain_words[i], memory_order_relaxed);
+                }
+                atomic_store_explicit(&plain_slot->version, plain_ver + 1u, memory_order_relaxed);
+                atomic_store_explicit(&plain_slot->seq, s + 2u, memory_order_release);
+                committed = 1u;
+            }
+            atomic_store_explicit(&plain_slot->editor, 0u, memory_order_release);
+        }
+        if (GDBLOOD_UNLIKELY(!committed)) {
+            return 0;
+        }
+    }
+    if (status == 1) {
         const gdblood_class_t *cls = &g_classes[instance->class_id];
         if (cls->changed_member != 0 && !cls->is_dormant) {
             atomic_fetch_add(&instance->changes, 1);

@@ -1425,8 +1425,9 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
         }
     }
 
-    // Direct tick mutates state and bumps version.
-    let status = run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, dt =>
+    // Direct tick mutates state and bumps version (fallback std.hot path with empty words).
+    let no_words: [u64; 0] = []
+    let status = run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, dt =>
         s.count += 3
         s.speed += dt
     }
@@ -1441,18 +1442,82 @@ test "run_plain_tick mutates plain cell directly, bumps version, and falls back 
     opened.block.cells[0].user.editor = 99
     opened.close()
 
-    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, _dt => s.count += 1 } == -1
 
     // Clear editor and verify !has_plain also returns -1.
     let .Some(opened2) = open_block<TestPlainSmall.State>(handle, 0) else { assert false; return }
     opened2.block.cells[0].user.editor = 0
     opened2.block.cells[0].user.has_plain = false
     opened2.close()
-    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5) { mut s, _dt => s.count += 1 } == -1
+    assert run_plain_tick<TestPlainSmall.State>(handle, 42, 0, 0.5, mut no_words[0..0]) { mut s, _dt => s.count += 1 } == -1
 
-    free_block<TestPlainSmall.State>(handle)
     // Non-plain class immediately returns -1.
-    assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5) { mut _s, _dt => } == -1
+    assert run_plain_tick<TestDoor.State>(0, 1, 0, 0.5, mut no_words[0..0]) { mut _s, _dt => } == -1
+
+    provide { Godot } {
+        free_block<TestPlainSmall.State>(handle)
+    }
+}
+
+@derive(Class)
+priv struct TestPlainSlab.State {
+    pub node: Node2D
+    pub count: i64 = 0
+    pub speed: f64 = 2.0
+    pub active: bool = false
+    pub pos: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 3.0 }
+}
+
+@derive(StateCode)
+priv linear struct TestPlainSlab.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestPlainSlab.State
+}
+
+impl ClassState for TestPlainSlab.State {
+    fn save(state: TestPlainSlab.State, mut out: Vec<DictionaryEntry>, only: str) { TestPlainSlab.GdbloodStateCode.save(state, mut out, 1, only) }
+    fn load(mut state: TestPlainSlab.State, mut saved: SavedFields, mut objects: SavedObjects) { TestPlainSlab.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestPlainSlab.State, mut out: Vec<u64>) { TestPlainSlab.GdbloodStateCode.resources(state, mut out) }
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainSlab.State>> { state_key<TestPlainSlab.State>() }
+}
+
+test "C plain-state slab packs/unpacks and handles read, edit, tick, and recovery without std.hot" {
+    assert Class.plain_words<TestPlainSlab.State>() == 6
+    let words: [u64; 6] = [0; 6]
+    let init_state = TestPlainSlab.State {
+        node: Node2D.from_id(42)
+        count: 10
+        speed: 1.5
+        active: true
+        pos: Vector3 { x: 4.5, y: -2.25, z: 9.0 }
+    }
+    Class.pack_plain<TestPlainSlab.State>(init_state, mut words[0..6])
+    let slab_status = run_plain_tick<TestPlainSlab.State>(0, 42, 0, 0.25, mut words[0..6]) { mut s, dt =>
+        s.count += 5
+        s.speed += dt
+        s.active = false
+        s.pos = Vector3 { x: s.pos.x + 1.0, y: s.pos.y, z: s.pos.z }
+    }
+    assert slab_status == 3
+    let after = Class.unpack_plain<TestPlainSlab.State>(words[0..6])
+    assert after.node.id == 42 && after.count == 15 && after.speed == 1.75 && !after.active && after.pos.x == 5.5 && after.pos.y == -2.25 && after.pos.z == 9.0
+
+    provide { Godot } {
+        let block = gdblood_sys.GdExtensionDispatch.plain_block_new(4, 6)
+        assert block != 0
+        let place = ObjectPlace { block, cell: 1, object: Object.from_id(999) }
+        gdblood_sys.GdExtensionDispatch.plain_cell_init(block, 1, 999, words[0..6])
+        let seen = read_state<TestPlainSlab.State, i64>(place) { s => s.count }
+        assert seen == 15
+        let (edited, found) = begin_edit<TestPlainSlab.State>(place, false)
+        assert found && edited.count == 15
+        edited.count = 77
+        end_edit<TestPlainSlab.State>(place, move edited, found)
+        assert read_state<TestPlainSlab.State, i64>(place) { s => s.count } == 77
+        assert gdblood_sys.GdExtensionDispatch.plain_version(block, 1, 999) == 1
+        // Stale object_id reads blank/none cleanly.
+        assert gdblood_sys.GdExtensionDispatch.plain_version(block, 1, 888) == -1
+        free_block<TestPlainSlab.State>(block)
+    }
 }
 
 @derive(Class)

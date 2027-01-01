@@ -206,6 +206,62 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let plain_verified: Set<str> = Set.new()
     for f in fields { if is_all_plain && !is_plain_type(s, mut b, f.ty, 0, mut plain_visiting, mut plain_verified) { is_all_plain = false } }
     let is_plain = std.meta.bool_lit(mut b, is_all_plain)
+    let plain_pack_trait = std.meta.declared_use(s, "gdblood.PlainPack")?
+    let pack_u64_fn = std.meta.declared_use(s, "gdblood.pack_plain_u64")?
+    let unpack_u64_fn = std.meta.declared_use(s, "gdblood.unpack_plain_u64")?
+    let place_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood.ObjectPlace")?, args: [] })
+    let can_pack_plain = is_all_plain
+    let plain_word_count: u64 = 0
+    let pack_stmts: Vec<std.meta.Expr> = []
+    let unpack_inits: Vec<std.meta.FieldInit> = []
+    if can_pack_plain {
+        for f in fields {
+            let off = plain_word_count
+            let width = plain_pack_width(s, b, f.ty)
+            if width == 0 || off + width > 16 {
+                can_pack_plain = false
+                break
+            }
+            let fval = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+            let w_mut = std.meta.inout_arg(std.meta.param(mut b, 1))
+            let w_read = std.meta.read_arg(std.meta.param(mut b, 0))
+            let at_lit = std.meta.read_arg(std.meta.uint_lit(mut b, off))
+            if gdblood_state.engine_class(s, b, f.ty) is .Some(eng_def) {
+                let fid = std.meta.field_expr(mut b, fval, "id")
+                pack_stmts.push(std.meta.fn_call(mut b, pack_u64_fn, [std.meta.read_arg(fid), w_mut, at_lit]))
+                let raw = std.meta.fn_call(mut b, unpack_u64_fn, [w_read, at_lit])
+                unpack_inits.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $eng_def { id: $raw } } })
+            } else if gdblood_state.is_blood_object(s, b, f.ty) {
+                let .Named { def: obj_def, .. } = gdblood_state.type_node(b, f.ty) else { can_pack_plain = false; break }
+                let fplace = std.meta.field_expr(mut b, fval, "place")
+                pack_stmts.push(std.meta.trait_call_typed(mut b, plain_pack_trait, "pack_at", [place_type], [std.meta.read_arg(fplace), w_mut, at_lit]))
+                let pl = std.meta.trait_call_typed(mut b, plain_pack_trait, "unpack_at", [place_type], [w_read, at_lit])
+                unpack_inits.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $obj_def { place: $pl } } })
+            } else {
+                pack_stmts.push(std.meta.trait_call_typed(mut b, plain_pack_trait, "pack_at", [f.ty], [std.meta.read_arg(fval), w_mut, at_lit]))
+                let val = std.meta.trait_call_typed(mut b, plain_pack_trait, "unpack_at", [f.ty], [w_read, at_lit])
+                unpack_inits.push(std.meta.FieldInit { name: f.name.clone(), value: val })
+            }
+            plain_word_count += width
+        }
+    }
+    if plain_word_count == 0 { can_pack_plain = false }
+    let plain_words_expr = std.meta.uint_lit(mut b, if can_pack_plain { plain_word_count } else { 0 })
+    let pack_plain_expr = if can_pack_plain { std.meta.block_stmts(mut b, pack_stmts) } else { std.meta.unit(mut b) }
+    let unpack_plain_expr = if can_pack_plain {
+        std.meta.quote_record(mut b, s.target, unpack_inits)
+    } else {
+        let zero_id = std.meta.uint_lit(mut b, 0)
+        let fallback_blanks: Vec<std.meta.FieldInit> = []
+        for init in blanks {
+            if init.name == "node" {
+                fallback_blanks.push(std.meta.FieldInit { name: "node", value: quote { $base { id: $zero_id } } })
+            } else {
+                fallback_blanks.push(init.clone())
+            }
+        }
+        std.meta.quote_record(mut b, s.target, fallback_blanks)
+    }
     let list_runs = std.meta.block_stmts(mut b, runs)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
@@ -258,6 +314,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
         member("is_plain", is_plain)
+        member("plain_words", plain_words_expr)
+        member("pack_plain", pack_plain_expr)
+        member("unpack_plain", unpack_plain_expr)
         member("resources", resources)
         member("holds_runs", holds_runs)
         member("runs", list_runs)
@@ -1046,4 +1105,27 @@ priv fn snake_case(name: str) -> str {
         out.push_byte(if upper { c + 32 } else { c })
     }
     out.into_str_lossy()
+}
+
+/// Number of `u64` words needed to pack `ty` into `gdblood_sys`'s C plain-state slab, or `0` if unsupported.
+priv fn plain_pack_width(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> u64 {
+    match gdblood_state.type_node(b, ty) {
+        .Bool | .Scalar { .. } => 1
+        .Named { def, args } => {
+            if !args.is_empty() { return 0 }
+            if gdblood_state.engine_class(s, b, ty) is .Some(_) { return 1 }
+            if gdblood_state.is_blood_object(s, b, ty) { return 3 }
+            match std.meta.def_info(s, def).path {
+                "gdblood.Object" | "gdblood.Vector2" | "gdblood.Vector2i" => 1
+                "gdblood.Vector3" | "gdblood.Vector3i" | "gdblood.Vector4" | "gdblood.Vector4i"
+                | "gdblood.Color" | "gdblood.Rect2" | "gdblood.Rect2i" | "gdblood.Plane" | "gdblood.Quaternion" => 2
+                "gdblood.Transform2D" | "gdblood.AABB" | "gdblood.ObjectPlace" => 3
+                "gdblood.Basis" => 5
+                "gdblood.Transform3D" => 6
+                "gdblood.Projection" => 8
+                _ => 0
+            }
+        }
+        _ => 0
+    }
 }
