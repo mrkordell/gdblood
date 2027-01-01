@@ -150,7 +150,16 @@ pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sy
     let found: Vec<Problem> = []
     try {
         let options = read_check_options(words)?
-        found = run_steps(here, gdblood, options, mut state)?
+        let verified_blood = require_blood_toolchain(gdblood)?
+        let needs_env_blood = match std.sys.Env.var("BLOOD") {
+            .Some(existing) => existing != verified_blood
+            .None => true
+        }
+        found = if needs_env_blood {
+            provide { std.sys.Env.With([("BLOOD", verified_blood)]) } { run_steps(here, gdblood, options, mut state)? }
+        } else {
+            run_steps(here, gdblood, options, mut state)?
+        }
     } catch {
         Stopped { reason } => {
             if is_json {

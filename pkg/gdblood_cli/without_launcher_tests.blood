@@ -96,15 +96,17 @@ test "gdblood_folder error mentions --gdblood when unset" {
 }
 
 test "blood_install_fix and format_blood_problem format platform-specific upgrade guidance" {
-    let win_fix = blood_install_fix("windows", "0.6.3", "0.0.29")
+    let win_fix = blood_install_fix("windows", "0.6.3", "0.0.29", true)
     assert win_fix == "$$env:GDBLOOD_VERSION='v0.6.3'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.ps1 | iex"
-    assert blood_install_fix("windows", "v0.6.3", "0.0.29") == win_fix
-    assert blood_install_fix("windows", "", "0.0.29").contains("/dev/scripts/install.ps1")
-    assert blood_install_fix("linux", "0.6.3", "0.0.29") == "blood toolchain install 0.0.29"
-    assert blood_install_fix("macos", "0.6.3", "0.0.29") == "blood toolchain install 0.0.29"
+    assert blood_install_fix("windows", "v0.6.3", "0.0.29", false) == win_fix
+    assert blood_install_fix("windows", "", "0.0.29", false).contains("/dev/scripts/install.ps1")
+    assert blood_install_fix("linux", "0.6.3", "0.0.29", true) == "blood toolchain install 0.0.29"
+    assert blood_install_fix("macos", "0.6.3", "0.0.29", true) == "blood toolchain install 0.0.29"
+    assert blood_install_fix("linux", "0.6.3", "0.0.29", false) == "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.sh | sh -s -- --version v0.6.3"
+    assert blood_install_fix("macos", "", "0.0.29", false).contains("/dev/scripts/install.sh")
 
     let check = evaluate_blood_version("blood 0.0.28 (#old)", "C:/Users/dev/blood.exe", "0.0.29", .None)
-    let win_msg = format_blood_problem(check, "windows", "0.6.3", "0.0.29")
+    let win_msg = format_blood_problem(check, "windows", "0.6.3", "0.0.29", true)
     assert win_msg.contains("blood 0.0.28 (#old) is older than gdblood's required 0.0.29")
     assert win_msg.contains("  C:/Users/dev/blood.exe")
     assert win_msg.contains("  fix: $$env:GDBLOOD_VERSION='v0.6.3'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.6.3/scripts/install.ps1 | iex")

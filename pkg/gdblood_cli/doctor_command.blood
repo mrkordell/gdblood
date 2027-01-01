@@ -289,7 +289,6 @@ priv fn check_blood_toolchain(gdblood: str, workspace_pin: Option<str>) -> Docto
     let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
     let system = this_system()
     let gd_ver = gdblood_version(gdblood)
-    let fix_cmd = blood_install_fix(system, gd_ver, wanted)
     match select_blood(tools, wanted) {
         .Exact { path } => {
             let version_line = (try version_among(tools, path)).ok() ?? "blood $wanted"
@@ -299,7 +298,7 @@ priv fn check_blood_toolchain(gdblood: str, workspace_pin: Option<str>) -> Docto
         .Older { path, version } => {
             let check = evaluate_blood_version(version, path, wanted, workspace_pin)
             if system == "windows" {
-                DoctorCheck { name: check.name, status: check.status, detail: check.detail, path: check.path, fix: fix_cmd }
+                DoctorCheck { name: check.name, status: check.status, detail: check.detail, path: check.path, fix: blood_install_fix(system, gd_ver, wanted, true) }
             } else {
                 check
             }
@@ -309,17 +308,13 @@ priv fn check_blood_toolchain(gdblood: str, workspace_pin: Option<str>) -> Docto
             status: "fail"
             detail: "`$path --version` failed"
             path
-            fix: fix_cmd
+            fix: blood_install_fix(system, gd_ver, wanted, false)
         }
         .Missing => DoctorCheck {
             name: "blood"
             status: "fail"
             detail: "Blood not found (requires $wanted)"
-            fix: if system == "windows" {
-                fix_cmd
-            } else {
-                "Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put `blood` on PATH, or set BLOOD=/path/to/blood"
-            }
+            fix: blood_install_fix(system, gd_ver, wanted, false)
         }
     }
 }

@@ -213,7 +213,9 @@ priv fn choose_blood(tools: str, wanted: str) -> Option<str> needs { std.sys.Env
 
 /// Actionable install/upgrade command for missing or outdated Blood on `system`.
 /// On Windows, prints the `install.ps1` one-liner pinned to the project's `gdblood` release tag.
-pub fn blood_install_fix(system: str, gdblood_ver: str, wanted: str) -> str {
+/// On Linux/macOS, prints `blood toolchain install <wanted>` when a working `blood` binary exists,
+/// or the pinned `install.sh` one-liner when Blood is missing or broken.
+pub fn blood_install_fix(system: str, gdblood_ver: str, wanted: str, has_blood: bool) -> str {
     let clean_ver = if gdblood_ver.starts_with("v") && gdblood_ver.len() > 1 { gdblood_ver[1..].clone() } else { gdblood_ver.trim().clone() }
     if system == "windows" {
         if clean_ver != "" {
@@ -221,18 +223,22 @@ pub fn blood_install_fix(system: str, gdblood_ver: str, wanted: str) -> str {
         }
         return "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
     }
-    "blood toolchain install $wanted"
+    if has_blood { return "blood toolchain install $wanted" }
+    if clean_ver != "" {
+        return "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v$clean_ver/scripts/install.sh | sh -s -- --version v$clean_ver"
+    }
+    "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh"
 }
 
 /// Formats a failing `DoctorCheck` (older/broken/missing Blood) into a concise multi-line CLI message
 /// showing the version found, its path, and the platform-appropriate install command.
-pub fn format_blood_problem(check: DoctorCheck, system: str, gdblood_ver: str, wanted: str) -> str {
-    let fix = if system == "windows" {
-        blood_install_fix(system, gdblood_ver, wanted)
+pub fn format_blood_problem(check: DoctorCheck, system: str, gdblood_ver: str, wanted: str, has_blood: bool) -> str {
+    let fix = if system == "windows" || !has_blood {
+        blood_install_fix(system, gdblood_ver, wanted, has_blood)
     } else if check.fix != "" {
         check.fix.clone()
     } else {
-        blood_install_fix(system, gdblood_ver, wanted)
+        blood_install_fix(system, gdblood_ver, wanted, has_blood)
     }
     let lines: Vec<str> = [check.detail.clone()]
     if check.path != "" { lines.push("  ${check.path}") }
@@ -253,7 +259,7 @@ pub fn require_blood_toolchain(gdblood: str) -> str needs { std.sys.Env, std.sys
         .Newer { path, .. } => path
         .Older { path, version } => {
             let check = evaluate_blood_version(version, path, wanted, .None)
-            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted, true) }
         }
         .Broken { path } => {
             let check = DoctorCheck {
@@ -261,9 +267,9 @@ pub fn require_blood_toolchain(gdblood: str) -> str needs { std.sys.Env, std.sys
                 status: "fail"
                 detail: "`$path --version` did not report a Blood version (requires $wanted)"
                 path
-                fix: blood_install_fix(system, gd_ver, wanted)
+                fix: blood_install_fix(system, gd_ver, wanted, false)
             }
-            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted, false) }
         }
         .Missing => {
             let named = match std.sys.Env.var("BLOOD") {
@@ -274,9 +280,9 @@ pub fn require_blood_toolchain(gdblood: str) -> str needs { std.sys.Env, std.sys
                 name: "blood"
                 status: "fail"
                 detail: "cannot run `$named` (requires Blood $wanted)"
-                fix: blood_install_fix(system, gd_ver, wanted)
+                fix: blood_install_fix(system, gd_ver, wanted, false)
             }
-            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted) }
+            fail Stopped { reason: format_blood_problem(check, system, gd_ver, wanted, false) }
         }
     }
 }
