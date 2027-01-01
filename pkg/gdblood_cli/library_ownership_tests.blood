@@ -45,3 +45,51 @@ test "CRLF .made-by-gdblood list strips carriage returns" {
         assert files.contains("alpha.blood") && files.contains("beta.blood") && !files.contains("alpha.blood\r")
     }
 }
+
+test "embedded GDBLOOD_OWNED_LIBRARY_V1 marker turns missing or mismatched .made-from into Outdated while refusing third-party binaries" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-owned-marker-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let source = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        // 1. Marked library straddling the exact 256 KB streaming chunk boundary (offset 262135..262159).
+        let marked = std.path.join(root, "libmarked.so")
+        let data = std.bytes.Bytes.with_capacity(270000)
+        let pad: Vec<u8> = Vec.filled(262135, 0x41u8)
+        data.push_bytes(pad.view_of())
+        data.push_str(OWNED_LIBRARY_MARKER)
+        let tail_pad: Vec<u8> = Vec.filled(4096, 0x42u8)
+        data.push_bytes(tail_pad.view_of())
+        std.sys.Fs.write_atomic(marked, data.view_of())?
+
+        // Without `.made-from`, marker fallback recognizes ownership and reports Outdated (never NotOurs).
+        assert has_owned_library_marker(marked)
+        stop_unless_own(marked)?
+        provide { std.sys.Env.With([("BLOOD", ""), ("BLOOD_CC", "")]) } {
+            assert check_library(marked, "debug", source, true)? is .Outdated { .. }
+        }
+
+        // With mismatched `.made-from` (e.g. after git pull), marker fallback still yields Outdated.
+        write_file("$marked.made-from", "$OWN_MARK\nlibrary deadbeef\nsource $source\nkind debug\nblood blood $WANTED_BLOOD (#test)\ncompiler \n")?
+        stop_unless_own(marked)?
+        provide { std.sys.Env.With([("BLOOD", ""), ("BLOOD_CC", "")]) } {
+            assert check_library(marked, "debug", source, true)? is .Outdated { .. }
+        }
+
+        // 2. Unknown third-party library without marker is still refused and reported as NotOurs.
+        let alien = std.path.join(root, "libthirdparty.so")
+        std.sys.Fs.write_atomic(alien, std.bytes.of_str("ELF-third-party-library-without-marker").view_of())?
+        assert !has_owned_library_marker(alien)
+        assert (try stop_unless_own(alien)).is_err()
+        provide { std.sys.Env.With([("BLOOD", ""), ("BLOOD_CC", "")]) } {
+            assert check_library(alien, "debug", source, true)? is .NotOurs { .. }
+        }
+
+        // 3. Symlink pointing to a marked library must never be accepted.
+        let link_path = std.path.join(root, "liblink.so")
+        std.sys.Fs.symlink(marked, link_path)?
+        assert !has_owned_library_marker(link_path)
+        assert (try stop_unless_own(link_path)).is_err()
+    }
+}

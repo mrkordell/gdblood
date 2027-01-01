@@ -25,20 +25,22 @@ pub struct GameProgram {
 /// The program for the source in `root`. The programs are kept below `home`, by the hash of their source, so that one which
 /// was built before is there at once.
 pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let kept = own_folder(home, "$COMMANDS_FOLDER/programs")?
-    let hash_cache = SourceHashCache {}
-    for tries in 1..MAX_TRIES + 1 {
-        let source = hash_source_fast(root, gdblood, mut hash_cache)?
-        let said: Vec<str> = []
-        let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
-        if hash_source_fast(root, gdblood, mut hash_cache)? != source && tries < MAX_TRIES {
-            tell("gdblood: the source changed during the build, which starts over")
-            continue
+    in_turn(root) {
+        let kept = own_folder(home, "$COMMANDS_FOLDER/programs")?
+        let hash_cache = SourceHashCache {}
+        for tries in 1..MAX_TRIES + 1 {
+            let source = hash_source_fast(root, gdblood, mut hash_cache)?
+            let said: Vec<str> = []
+            let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
+            if hash_source_fast(root, gdblood, mut hash_cache)? != source && tries < MAX_TRIES {
+                tell("gdblood: the source changed during the build, which starts over")
+                continue
+            }
+            if tried is .Err(_) { for text in said { tell(text) } }
+            return tried?
         }
-        if tried is .Err(_) { for text in said { tell(text) } }
-        return tried?
-    }
-    fail Stopped { reason: "the source keeps changing" }
+        fail Stopped { reason: "the source keeps changing" }
+    }?
 }
 
 priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, source: str, mut said: Vec<str>) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
@@ -69,7 +71,7 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     let output = "$path.${std.sys.Process.pid()}.new"
     let entry = "${game.package}.$COMMANDS_NAMESPACE.main"
     let command = command_in(root, blood, ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"])
-    let built = run_step(own_folder(root, ".gdblood")?, command, "blood build")?
+    let built = run_blood_step(own_folder(root, ".gdblood")?, command, "blood build")?
     if !(built.status is .Code { code: 0 }) {
         let errors = with_real_names("${built.stdout}${built.stderr}".trim())
         explain_first(plan, errors, mut said)

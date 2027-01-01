@@ -12,6 +12,51 @@ priv const INHERITED_NAMES: str = "gdblood/generated/inherited_names.txt"
 priv const LEFT_OUT_FILE: str = "gdblood/generated/left_out/left_out.blood"
 priv const GODOT_API_FILE: str = "gdblood/generated/godot_api.txt"
 
+/// Whether `.gdblood/engine` already has all three engine package manifests and generated classes directory.
+pub fn is_engine_bootstrapped(root: str) -> bool needs { std.sys.Fs } {
+    for name in ENGINE_PACKAGES {
+        if !exists(std.path.join(root, "$ENGINE_FOLDER/$name/package.blood")) { return false }
+    }
+    exists(std.path.join(root, "$ENGINE_FOLDER/$CLASSES"))
+}
+
+/// Auto-bootstraps `.gdblood/engine` on demand inside a fresh checkout/worktree when missing.
+/// Fast no-op once `.gdblood/engine` exists.
+pub fn ensure_engine_bootstrapped(workspace: GameWorkspace, gdblood: str, generated_dir: str = "") needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { Stopped } {
+    if gdblood == "" || is_engine_bootstrapped(workspace.root) { return }
+    in_turn(workspace.root) {
+        if is_engine_bootstrapped(workspace.root) { return }
+        let gen = if generated_dir == "" {
+            ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
+        } else {
+            generated_dir.clone()
+        }
+        update_engine(workspace, gdblood, false, gen)?
+    }?
+}
+
+/// Best-effort on-demand bootstrap for CLI entrypoints (`check`, `test`, `build`, `play`, `game`) in a fresh worktree.
+/// Silently skips non-Blood Godot projects and pure `--rules` workspaces.
+pub fn auto_bootstrap_engine_if_needed(gdblood: str, here: str) needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} {
+    if gdblood == "" { return }
+    let .Ok(root) = try find_workspace(here) else { return }
+    if is_engine_bootstrapped(root) { return }
+    let .Ok(workspace) = try GameWorkspace.open(root) else { return }
+    let _ = (try ensure_engine_bootstrapped(workspace, gdblood)).is_ok()
+}
+
 /// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
 /// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
 pub fn check_engine_members(members: Vec<str>) fails { Stopped } {

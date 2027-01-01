@@ -81,6 +81,14 @@ pub fn split_outside_brackets(text: str) -> Vec<str> {
 pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
     k.ensure_api()?
     let .Some(r) = Rejection.read(text) else {
+        if has_no_answer(text) {
+            return Problem {
+                message: text.trim()
+                stage: stage.clone()
+                kind: "blood_store_contention"
+                fix: K2_CONTENTION_DIAGNOSIS.clone()
+            }
+        }
         // The linker names no place in the code.
         let fix = if text.contains("link exit") && text.contains("${STATE_PACKAGE}_") { k.missing_lines("") } else { "" }
         return Problem { message: text.trim(), stage: stage.clone(), fix }

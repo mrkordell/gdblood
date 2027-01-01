@@ -377,3 +377,21 @@ test "cross --release writes only release export libraries and uses release file
     assert shared_rel.len() == 1 && shared_rel[0].kind is .Release && shared_rel[0].paths == ["godot/bin/libgame.dylib"]
     assert shared_rel[0].output_file_name(shared_libs) == "libgame.dylib"
 }
+
+test "parse_targets_list parses short OS aliases, canonical names, all, and deduplicates" {
+    let (short_list, is_all1) = parse_targets_list("linux,macos,windows", .LinuxX86_64)?
+    assert !is_all1 && short_list == [.LinuxX86_64, .MacosArm64, .WindowsX86_64]
+
+    let (canonical, is_all2) = parse_targets_list("windows-x64, macos-x86_64, windows-x86_64", .LinuxX86_64)?
+    assert !is_all2 && canonical == [.WindowsX86_64, .MacosX86_64]
+
+    let (all_list, is_all3) = parse_targets_list("all", .LinuxX86_64)?
+    assert is_all3 && all_list == [.LinuxX86_64, .MacosArm64, .WindowsX86_64]
+
+    let (arm_list, _) = parse_targets_list("linux", .LinuxArm64)?
+    assert arm_list == [.LinuxArm64]
+
+    assert (try parse_targets_list("", .LinuxX86_64)).is_err()
+    assert (try parse_targets_list("linux,,windows", .LinuxX86_64)).is_err()
+    assert (try parse_targets_list("plan9", .LinuxX86_64)).is_err()
+}

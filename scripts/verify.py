@@ -181,6 +181,15 @@ BLOOD_HOST_TEST = f"""{HEADERS}
     "$work/blood_host_test_tsan"
 done"""
 
+OWNED_MARKER_TEST = """clang -std=c11 -O2 -fPIC -ffunction-sections -fdata-sections -Wall -Wextra -Werror \\
+    -Ipkg/gdblood_sys -Ithird_party/godot/4.7-stable -shared -Wl,--gc-sections \\
+    pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/library_builds.c pkg/gdblood_sys/author_lines_linux.c \\
+    pkg/gdblood_sys/crash_log_linux.c pkg/gdblood_sys/live_answers.c pkg/gdblood_sys/live_resources.c \\
+    pkg/gdblood_sys/thread_priority.c pkg/gdblood_sys/thread_traps.c -lm -lpthread -ldl -o "$work/libmarker_check.so"
+strip --strip-all "$work/libmarker_check.so"
+LC_ALL=C grep -aFq -- "GDBLOOD_OWNED_LIBRARY_V1" "$work/libmarker_check.so"
+"""
+
 
 def scene(example: str) -> Check:
     # The limit only matters when a scene fails to quit by itself.
@@ -236,6 +245,7 @@ PARTS = [
         # Without a sanitizer, because it tests a `pthread_create` of ours.
         Check("priority of threads", PRIORITY_TEST, ("c",)),
         Check("script host parser and concurrency", BLOOD_HOST_TEST, ("c",)),
+        Check("embedded ownership marker survives gc-sections and strip", OWNED_MARKER_TEST, ("c",)),
     ]),
     Part("bindings", "Generated bindings", [
         Check("bindings are up to date", '"$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated', ("codegen", "bindings")),

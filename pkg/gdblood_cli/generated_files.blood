@@ -22,6 +22,9 @@ pub fn generate_files(
     let folder = own_folder(workspace.root, ".gdblood")?
     try {
         std.sys.Fs.with_lock(std.path.join(folder, "generate.lock"), .Exclusive) {
+            if !is_engine_bootstrapped(workspace.root) {
+                update_engine(workspace, gdblood, is_clean, generated_dir)?
+            }
             sync_gdextension_minimum(workspace, .None, mut said)?
             let plan = update_generated(workspace, gdblood, generated_dir, needed, mut unread, mut said)?
             update_engine(workspace, gdblood, is_clean, generated_dir)?

@@ -471,6 +471,8 @@ enum {
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
+// Exported accessor keeping the embedded GDBLOOD_OWNED_LIBRARY_V1 marker alive across GC/LTO/strip.
+const char *gdblood_owned_marker(void);
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,

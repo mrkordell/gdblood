@@ -15,6 +15,8 @@ const QUICK_STEP := 4
 const DIM := Color(0, 0, 0, 0.5)
 const BACK := Color(0.1, 0.1, 0.12)
 const FAINT := Color(1, 1, 1, 0.6)
+const CANCEL_BG := Color(0.24, 0.24, 0.28)
+const CANCEL_BORDER := Color(1, 1, 1, 0.35)
 
 ## All that the build has said, without colours.
 var output := ""
@@ -23,14 +25,67 @@ var _title := ""
 var _item := RID()
 var _window: Window
 var _is_stopped := false
+var _cancel_rect := Rect2()
 # -1 until somebody has asked.
 static var _can_tie := -1
 
 
-## Returns the build's exit code, or `STOPPED` if somebody pressed Esc or it could not start.
+static func _has_editor_node() -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return false
+	var tree := loop as SceneTree
+	if tree.root == null:
+		return false
+	for child: Node in tree.root.get_children():
+		if child.get_class() == "EditorNode":
+			return true
+	return false
+
+
+static func format_elapsed(seconds: int) -> String:
+	var s := maxi(seconds, 0)
+	if s < 60:
+		return "%d s" % s
+	return "%dm %02ds" % [s / 60, s % 60]
+
+
+static func tail_lines(text: String, max_lines := 4) -> String:
+	var clean := RegEx.create_from_string("\\x1b\\[[0-9;]*m").sub(text, "", true)
+	var kept := PackedStringArray()
+	for raw_line: String in clean.replace("\r\n", "\n").split("\n"):
+		var line := raw_line.strip_edges().trim_prefix("gdblood: ")
+		if not line.is_empty():
+			kept.append(line)
+	if kept.is_empty():
+		return ""
+	var start := maxi(0, kept.size() - maxi(max_lines, 1))
+	return "\n".join(kept.slice(start))
+
+
+func _ensure_hot_reload_state() -> void:
+	if not (get("output") is String):
+		output = ""
+	if not (get("_title") is String):
+		_title = ""
+	if not (get("_is_stopped") is bool):
+		_is_stopped = false
+	if not (get("_cancel_rect") is Rect2):
+		_cancel_rect = Rect2()
+
+
+## Requests cancellation of an in-progress build.
+func stop() -> void:
+	_is_stopped = true
+
+
+## Returns the build's exit code, or `STOPPED` if somebody pressed Esc / Cancel or it could not start.
 ##
 ## With `--if-needed` in the command, nobody sees anything of it until it says that it has something to build.
-func run(title: String, command: PackedStringArray, env_overrides: Variant = {}) -> int:
+func run(title: String, command: PackedStringArray, env_overrides: Variant = {}, on_progress: Callable = Callable()) -> int:
+	_ensure_hot_reload_state()
 	_title = title
 	# This hands over each argument as it is. `OS.execute` would have a shell read them.
 	var program := command[0]
@@ -58,19 +113,23 @@ func run(title: String, command: PackedStringArray, env_overrides: Variant = {})
 			_open()
 		if Time.get_ticks_msec() >= shown:
 			shown = Time.get_ticks_msec() + 200
-			_draw((Time.get_ticks_msec() - began) / 1000, _last_line(bytes))
+			var elapsed := int((Time.get_ticks_msec() - began) / 1000)
+			var tail := _log_tail(bytes)
+			_draw(elapsed, tail)
+			if on_progress.is_valid():
+				on_progress.call(_title, elapsed, tail)
 		if _window != null:
 			DisplayServer.process_events()
-			if _is_stopped:
-				# What the build has started ends with it.
-				var pid := int(started["pid"])
-				if pid > 1:
-					if OS.has_feature("macos"):
-						# Not by itself there. Godot has made the build the first of a group, and Blood ends its compilers when it is asked to.
-						OS.execute("/bin/kill", ["-TERM", "--", "-%d" % pid])
-					OS.kill(pid)
-				_is_stopped = true
-				break
+		if _is_stopped:
+			# What the build has started ends with it.
+			var pid := int(started["pid"])
+			if pid > 1:
+				if OS.has_feature("macos") or OS.has_feature("linux"):
+					# Signal the build's process group safely using `--` before the negative PGID.
+					OS.execute("/bin/kill", ["-TERM", "--", "-%d" % pid])
+				OS.kill(pid)
+			_is_stopped = true
+			break
 		OS.delay_msec(STEP)
 	_read(pipes, bytes)
 	_close()
@@ -118,10 +177,13 @@ func _stop() -> void:
 	_is_stopped = true
 
 
-# A short press may begin and end between two looks at the keyboard.
+# A short press or Cancel button click may happen between two looks at input.
 func _hear(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed() and event.get_keycode() == KEY_ESCAPE:
 		_stop()
+	elif event is InputEventMouseButton and event.is_pressed() and event.button_index == MOUSE_BUTTON_LEFT:
+		if get("_cancel_rect") is Rect2 and _cancel_rect.has_point(event.position):
+			_stop()
 
 
 func _read(pipes: Array[FileAccess], bytes: Array[PackedByteArray]) -> void:
@@ -137,21 +199,28 @@ func _text(bytes: PackedByteArray) -> String:
 	return RegEx.create_from_string("\\x1b\\[[0-9;]*m").sub(bytes.get_string_from_utf8(), "", true)
 
 
-func _last_line(bytes: Array[PackedByteArray]) -> String:
-	var lines := _text(bytes[1]).strip_edges().split("\n")
-	return lines[-1].trim_prefix("gdblood: ")
+func _log_tail(bytes: Array[PackedByteArray]) -> String:
+	var combined := _text(bytes[1])
+	if combined.strip_edges().is_empty():
+		combined = _text(bytes[0])
+	return tail_lines(combined, 4)
 
 
 func _open() -> void:
-	if DisplayServer.get_name() == "headless":
+	if not _has_editor_node() or DisplayServer.get_name() == "headless":
 		return
-	_window = EditorInterface.get_base_control().get_last_exclusive_window()
+	var base := EditorInterface.get_base_control()
+	if base == null:
+		return
+	_window = base.get_last_exclusive_window()
+	if _window == null:
+		return
 	_item = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(_item, _window.find_world_2d().canvas)
 	RenderingServer.canvas_item_set_z_index(_item, RenderingServer.CANVAS_ITEM_Z_MAX)
 	# Whoever closes the editor wants no build either.
 	_window.get_tree().root.close_requested.connect(_stop)
-	# Only Esc is for us. A click on a button of the editor would start something in the middle of this.
+	# Only Esc and the Cancel button are for us. A click elsewhere would start something in the middle of this.
 	for window in _windows():
 		window.gui_disable_input = true
 		window.window_input.connect(_hear)
@@ -166,6 +235,7 @@ func _close() -> void:
 		window.gui_disable_input = false
 		window.window_input.disconnect(_hear)
 	_window = null
+	_cancel_rect = Rect2()
 
 
 func _windows() -> Array[Window]:
@@ -177,21 +247,29 @@ func _draw(seconds: int, detail: String) -> void:
 	if _window == null:
 		return
 	var font := ThemeDB.fallback_font
-	var unit := EditorInterface.get_editor_scale()
+	var unit := EditorInterface.get_editor_scale() if _has_editor_node() else 1.0
 	var size := roundi(20 * unit)
 	var small := roundi(14 * unit)
-	var width := minf(640 * unit, _window.size.x - 2 * size)
-	var box := Rect2(Vector2.ZERO, Vector2(width, size * 6.2))
+	var width := minf(680 * unit, _window.size.x - 2 * size)
+	var box := Rect2(Vector2.ZERO, Vector2(width, size * 9.2))
 	# Above the middle, where Godot's own progress is while it opens a project.
-	box.position = ((Vector2(_window.size) - box.size) * Vector2(0.5, 0.25)).round()
+	box.position = ((Vector2(_window.size) - box.size) * Vector2(0.5, 0.22)).round()
 	RenderingServer.canvas_item_clear(_item)
 	RenderingServer.canvas_item_add_rect(_item, Rect2(Vector2.ZERO, _window.size), DIM)
 	RenderingServer.canvas_item_add_rect(_item, box, BACK)
 	var at := box.position + Vector2(size, size + font.get_ascent(size))
 	font.draw_string(_item, at, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-	font.draw_string(_item, at, "%d s" % seconds, HORIZONTAL_ALIGNMENT_RIGHT, width - 2 * size, size, FAINT)
+	font.draw_string(_item, at, format_elapsed(seconds), HORIZONTAL_ALIGNMENT_RIGHT, width - 2 * size, size, FAINT)
 	at.y += size * 1.6
-	font.draw_multiline_string(_item, at, detail, HORIZONTAL_ALIGNMENT_LEFT, width - 2 * size, small, 2, FAINT)
-	at.y = box.end.y - size * 0.7
-	font.draw_string(_item, at, "Esc stops this", HORIZONTAL_ALIGNMENT_RIGHT, width - 2 * size, small, FAINT)
+	var tail_text := detail if not detail.is_empty() else "Working…"
+	font.draw_multiline_string(_item, at, tail_text, HORIZONTAL_ALIGNMENT_LEFT, width - 2 * size, small, 4, FAINT)
+	var btn_w := roundf(92 * unit)
+	var btn_h := roundf(28 * unit)
+	_cancel_rect = Rect2(box.end.x - size - btn_w, box.end.y - size * 0.55 - btn_h, btn_w, btn_h)
+	RenderingServer.canvas_item_add_rect(_item, _cancel_rect, CANCEL_BG)
+	RenderingServer.canvas_item_add_rect(_item, Rect2(_cancel_rect.position, Vector2(_cancel_rect.size.x, 1)), CANCEL_BORDER)
+	RenderingServer.canvas_item_add_rect(_item, Rect2(Vector2(_cancel_rect.position.x, _cancel_rect.end.y - 1), Vector2(_cancel_rect.size.x, 1)), CANCEL_BORDER)
+	var btn_text_y := _cancel_rect.position.y + (btn_h + font.get_ascent(small) - font.get_descent(small)) * 0.5
+	font.draw_string(_item, Vector2(_cancel_rect.position.x, btn_text_y), "Cancel", HORIZONTAL_ALIGNMENT_CENTER, btn_w, small, Color.WHITE)
+	font.draw_string(_item, Vector2(box.position.x + size, btn_text_y), "Esc or Cancel stops this", HORIZONTAL_ALIGNMENT_LEFT, width - 2 * size - btn_w - size, small, FAINT)
 	RenderingServer.force_draw()

@@ -5,8 +5,83 @@ namespace gdblood_cli
 
 pub const OWN_MARK: str = "Written by gdblood."
 
+/// Embedded read-only sentinel baked into every gdblood-compiled extension library (`gdextension_dispatch.c`).
+/// Scanned ONLY as a fallback when `.made-from` is missing or mismatched.
+pub const OWNED_LIBRARY_MARKER: str = "GDBLOOD_OWNED_LIBRARY_V1"
+
+priv const STREAM_CHUNK_BYTES: u64 = 262144
+priv const MARKER_OVERLAP_BYTES: u64 = 32
+
 /// The list in a folder whose files gdblood deletes: a first line with the mark, and `file <path>` for each.
 pub const OWN_LIST: str = ".made-by-gdblood"
+
+/// Streams `path` in 256 KB chunks with 32-byte overlap looking for `OWNED_LIBRARY_MARKER`.
+/// Never loads an entire debug library into memory.
+pub fn has_owned_library_marker(path: str) -> bool needs { std.sys.Fs } {
+    if is_link(path) { return false }
+    let fd = (try std.sys.Fs.open(path, .Read)).ok() ?? return false
+    defer std.sys.Fs.close_quiet(move fd)
+    let needle = std.bytes.of_str(OWNED_LIBRARY_MARKER)
+    let buf = std.bytes.Bytes.with_capacity(STREAM_CHUNK_BYTES + MARKER_OVERLAP_BYTES)
+    let offset: u64 = 0
+    loop {
+        let read = (try std.sys.Fs.read_at(fd, offset, STREAM_CHUNK_BYTES, mut buf)).ok() ?? return false
+        if read == 0 { return false }
+        if contains_bytes(buf.view_of(), needle.view_of()) { return true }
+        if read < STREAM_CHUNK_BYTES { return false }
+        offset += read
+        let len = buf.len()
+        if len > MARKER_OVERLAP_BYTES {
+            let tail = buf.view_of()[len - MARKER_OVERLAP_BYTES..len].to_vec()
+            buf.clear()
+            buf.push_bytes(tail.view_of())
+        }
+    }
+}
+
+/// Computes the SHA-256 hex digest of `path` in 256 KB streaming chunks.
+pub fn sha256_file_stream(path: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    defer std.sys.Fs.close_quiet(move fd)
+    let sum = std.crypto.Sha256.new()
+    let buf = std.bytes.Bytes.with_capacity(STREAM_CHUNK_BYTES)
+    let offset: u64 = 0
+    loop {
+        buf.clear()
+        let read = std.sys.Fs.read_at(fd, offset, STREAM_CHUNK_BYTES, mut buf) catch {
+            std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named })
+        }
+        if read == 0 { break }
+        sum.update(buf.view_of())
+        if read < STREAM_CHUNK_BYTES { break }
+        offset += read
+    }
+    let out = std.bytes.Bytes.new()
+    for byte in sum.finish() { out.push_hex(byte.to_u64(), 2, .Lower) }
+    out.into_str_lossy()
+}
+
+/// Subsequence search on raw bytes (needle must be non-empty).
+priv fn contains_bytes(haystack: [u8], needle: [u8]) -> bool {
+    let n = needle.len()
+    if n == 0 { return true }
+    if haystack.len() < n { return false }
+    let first = needle[0]
+    let limit = haystack.len() - n + 1
+    let i: u64 = 0
+    while i < limit {
+        if haystack[i] == first {
+            let matched = for j in 1..n {
+                if haystack[i + j] != needle[j] { break false }
+            } else {
+                true
+            }
+            if matched { return true }
+        }
+        i += 1
+    }
+    false
+}
 
 /// Makes `folder`, a path below `root`, and returns where it is. Fails if there is a link on the way, since the files
 /// behind that are somebody else's.

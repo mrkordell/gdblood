@@ -52,6 +52,46 @@ pub fn parse_target_request(raw: str) -> TargetRequest fails { Stopped } {
     }
 }
 
+/// Parses a comma-separated `--targets LIST` argument for `gdblood check --targets`.
+/// Accepts short OS names (`linux`, `macos`, `windows`), canonical names (`linux-x86_64`, `linux-arm64`,
+/// `windows-x86_64`, `windows-x64`, `macos-arm64`, `macos-x86_64`, `macos-x64`), and `all`.
+/// Returns `(targets, includes_all)` with duplicates removed while preserving order.
+pub fn parse_targets_list(raw: str, host: BuildTarget) -> (Vec<BuildTarget>, bool) fails { Stopped } {
+    let trimmed = raw.trim()
+    if trimmed == "" {
+        fail Stopped {
+            reason: "--targets needs a comma-separated list of targets (for example: linux,macos,windows or all)"
+        }
+    }
+    let out: Vec<BuildTarget> = []
+    let includes_all = false
+    for part in trimmed.split(",") {
+        let key = std.text.ascii_lower_str(part.trim())
+        if key == "" {
+            fail Stopped { reason: "--targets has an empty entry in `$raw`. Example: --targets linux,macos,windows" }
+        }
+        if key == "all" {
+            includes_all = true
+            let linux_default = if host.is_linux() { host } else { BuildTarget.LinuxX86_64 }
+            for t in [linux_default, BuildTarget.MacosArm64, BuildTarget.WindowsX86_64] {
+                if !out.contains(t) { out.push(t) }
+            }
+            continue
+        }
+        let resolved_target: BuildTarget = match key {
+            "linux" => if host.is_linux() { host } else { BuildTarget.LinuxX86_64 }
+            "macos" | "mac" | "darwin" => if host.is_macos() { host } else { BuildTarget.MacosArm64 }
+            "windows" | "win" => BuildTarget.WindowsX86_64
+            _ => match parse_target_request(part)? {
+                .Single { target } => target
+                .All => BuildTarget.LinuxX86_64
+            }
+        }
+        if !out.contains(resolved_target) { out.push(resolved_target) }
+    }
+    (out, includes_all)
+}
+
 /// The target that this machine builds for natively.
 pub fn BuildTarget.host() -> BuildTarget needs { std.sys.Env } fails { Stopped } {
     let system = this_system()

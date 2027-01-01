@@ -9,6 +9,7 @@ signal tools_chosen
 signal setup_guide_chosen
 signal check_and_build_chosen
 signal replace_library_chosen
+signal cancel_build_chosen
 
 const NOT_SAVED := "Not saved:"
 const OLD_BUILD := "gdblood:old-build"
@@ -18,6 +19,7 @@ const TOOLS := "gdblood:tools"
 const OPEN_SETUP := "gdblood:open-setup"
 const CHECK_AND_BUILD := "gdblood:check-and-build"
 const REPLACE_LIBRARY := "gdblood:replace-and-rebuild"
+const CANCEL_BUILD := "gdblood:cancel-build"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
 const DEFAULT_RELEASE_TAG := "v0.6.5"
@@ -171,6 +173,28 @@ func say_built() -> void:
 	_copy_command = ""
 	_copied_note_shown = false
 	add_text("Your code is built. Press Play.")
+
+
+## Displays live first-launch progress (async toolchain probe or initial compilation) in the Blood panel.
+func show_progress(step_name: String, elapsed_sec: int, log_tail := "", can_cancel := true) -> void:
+	clear()
+	var scale := EditorInterface.get_editor_scale() if _has_editor_node() else 1.0
+	var s := maxi(elapsed_sec, 0)
+	var elapsed_text := ("%d s" % s) if s < 60 else ("%dm %02ds" % [s / 60, s % 60])
+	push_font_size(roundi(16 * scale))
+	add_text("%s  (%s)\n" % [step_name, elapsed_text])
+	pop()
+	var trimmed := log_tail.strip_edges()
+	if not trimmed.is_empty():
+		push_mono()
+		add_text(trimmed + "\n")
+		pop()
+	if can_cancel:
+		newline()
+		push_meta(CANCEL_BUILD)
+		add_text("Cancel")
+		pop()
+	scroll_to_line(0)
 
 
 static func sanitize_release_tag(release_tag: String) -> String:
@@ -411,6 +435,8 @@ func _open(meta: String) -> void:
 		check_and_build_chosen.emit()
 	elif meta == REPLACE_LIBRARY:
 		replace_library_chosen.emit()
+	elif meta == CANCEL_BUILD:
+		cancel_build_chosen.emit()
 	elif meta == COPY_COMMAND:
 		if not (get("_copy_command") is String):
 			_copy_command = ""

@@ -405,6 +405,10 @@ priv fn run_in_folder_checked(move arguments: Arguments, here: str) -> u8 needs 
         _ => .None
     }
     let wanted = WantedGame { gdblood: arguments.gdblood.clone(), here: here.clone(), name: arguments.name.clone(), builds, is_watched: arguments.command == "watch", target: single_target }
+    let is_help_request = arguments.passed_on.contains("--help") || arguments.passed_on.contains("-h") || arguments.passed_on.contains("help")
+    if !is_help_request && (arguments.command == "check" || arguments.command == "test" || arguments.command == "build" || arguments.command == "play" || arguments.command == "game") {
+        auto_bootstrap_engine_if_needed(arguments.gdblood, here)
+    }
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
@@ -475,17 +479,24 @@ priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Clock, 
     in_turn(root) { test_in(root, arguments, here)? }?
 }
 
-priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     for tries in 1..MAX_TRIES + 1 {
         let before = source_state(root)
         let said: Vec<str> = []
-        let status = try test_once(arguments, here, mut said)
+        let has_tests = false
+        let status = try test_once(arguments, here, mut said, mut has_tests)
         let is_outdated = source_state(root) != before
-        let is_stopped = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) })
-        if (is_outdated || is_stopped) && tries < MAX_TRIES {
+        let is_contended = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) || (has_tests && is_zero_tests_ran_output(text)) })
+        let retry_limit = if is_contended && said.any({ text => text.contains("store pinned to another std-store") }) { 2 } else { MAX_TRIES }
+        if (is_outdated || is_contended) && tries < retry_limit {
             let why = if is_outdated { "the source changed during the test" } else { "another command stopped Blood" }
             tell("gdblood: $why. The test starts over")
+            if is_contended { sleep_k2_backoff(tries - 1) }
             continue
+        }
+        if is_contended {
+            tell("gdblood: $K2_CONTENTION_DIAGNOSIS")
+            return 2
         }
         for text in said { tell(text) }
         if is_outdated { fail give_up(status is .Ok(0), if status is .Err(Stopped { reason }) { reason } else { "" }) }
@@ -495,13 +506,20 @@ priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sy
 }
 
 /// Returns Blood's exit status. Errors go to `said`.
-priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>, mut has_tests: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let (workspace, plan) = generate_only(arguments.gdblood, here, false, mut said)?
     let game = workspace.choose_game(arguments.name, here)?
     let packages = tested_packages(workspace, game)
     let others = other_workspace_packages(workspace, game)
     if !others.is_empty() {
         tell("gdblood: note: checking and testing ${game.package}'s packages (${std.text.join(packages, ", ")}); other workspace packages not included: ${std.text.join(others, ", ")} (run `blood test` for them)")
+    }
+    if arguments.passed_on.is_empty() {
+        let source = AuthorSource.read(workspace, game)?
+        let target_pkgs = if packages.is_empty() { workspace.packages_of(game) } else { packages.clone() }
+        for pkg in target_pkgs {
+            if source.count_tests(pkg) > 0 { has_tests = true }
+        }
     }
     // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
     // wants a quick answer.
@@ -544,19 +562,21 @@ pub fn run_blood(
 /// Updates `workspace.blood` and `.gdextension` files to `target` (`"4.7"` or `"4.8"`) and regenerates files.
 priv fn apply_godot_target(gdblood: str, here: str, target: str, is_clean: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(here)?
-    let ws_path = std.path.join(root, "workspace.blood")
-    let before = read_file(ws_path)?
-    let previous = godot_api_in_workspace(before)?
-    let after = with_godot_api(before, target)
-    if after != before {
-        write_file(ws_path, after)?
-        tell("gdblood: updated workspace.blood to target Godot $target")
-    }
-    let workspace = GameWorkspace.open(root)?
-    let said: Vec<str> = []
-    sync_gdextension_minimum(workspace, .Some(target.clone()), mut said)?
-    for line in said { tell(line) }
-    let _ = generate_and_say(gdblood, here, is_clean || previous != target)?
+    in_turn(root) {
+        let ws_path = std.path.join(root, "workspace.blood")
+        let before = read_file(ws_path)?
+        let previous = godot_api_in_workspace(before)?
+        let after = with_godot_api(before, target)
+        if after != before {
+            write_file(ws_path, after)?
+            tell("gdblood: updated workspace.blood to target Godot $target")
+        }
+        let workspace = GameWorkspace.open(root)?
+        let said: Vec<str> = []
+        sync_gdextension_minimum(workspace, .Some(target.clone()), mut said)?
+        for line in said { tell(line) }
+        let _ = generate_and_say(gdblood, here, is_clean || previous != target)?
+    }?
 }
 
 /// Writes the generated files of the whole workspace, and prints errors and warnings.

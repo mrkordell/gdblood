@@ -51,6 +51,23 @@ var _using_prebuilt := false
 var _tools_timer: Timer
 # Declared `.gdextension` editor library that failed ownership check, offered for explicit in-Godot replace & rebuild.
 var _unowned_library_path := ""
+# GUI-only first-launch progress banner (strictly guarded by `_has_editor_node()` + non-headless).
+var _progress_banner: FirstLaunchBanner
+var _probe_thread: Thread
+var _probe_timer: Timer
+var _probe_cancelled := false
+var _probe_done := false
+var _probe_result := {}
+var _first_launch_started_msec := 0
+var _active_build: RunningBuild
+
+
+static func _has_editor_node() -> bool:
+	return BuildPanel._has_editor_node()
+
+
+static func _can_show_progress_banner() -> bool:
+	return _has_editor_node() and DisplayServer.get_name() != "headless"
 
 
 static func strip_blood_script(source: String) -> String:
@@ -90,19 +107,24 @@ func _enter_tree() -> void:
 	_panel.setup_guide_chosen.connect(_open_setup_dialog)
 	_panel.check_and_build_chosen.connect(_check_again_and_build)
 	_panel.replace_library_chosen.connect(_replace_and_rebuild)
+	_panel.cancel_build_chosen.connect(_cancel_first_launch)
 	add_control_to_bottom_panel(_panel, "Blood")
 	_guard.copied.connect(_say_copied)
 	_guard.saved.connect(_forget_copy)
 	_guard.incomplete.connect(_say_incomplete)
 	_guard.is_behind = _is_behind
 	_guard.start()
-	_is_building = true
-	_prepare_editor()
-	_is_building = false
-	_show_older_copies()
+	if _can_show_progress_banner() and _needs_first_launch_prepare():
+		_begin_async_first_launch()
+	else:
+		_is_building = true
+		_prepare_editor()
+		_is_building = false
+		_show_older_copies()
 
 
 func _exit_tree() -> void:
+	_cleanup_async_first_launch()
 	if _tools_timer != null:
 		_tools_timer.stop()
 	if _setup_dialog != null:
@@ -157,6 +179,14 @@ func _ensure_hot_reload_state() -> void:
 		_skipped_source = ""
 	if not (get("_early_builds") is Array):
 		_early_builds = []
+	if not (get("_probe_cancelled") is bool):
+		_probe_cancelled = false
+	if not (get("_probe_done") is bool):
+		_probe_done = false
+	if not (get("_probe_result") is Dictionary):
+		_probe_result = {}
+	if not (get("_first_launch_started_msec") is int):
+		_first_launch_started_msec = 0
 	if _panel != null:
 		if _panel.has_signal("setup_guide_chosen") and not _panel.is_connected("setup_guide_chosen", _open_setup_dialog):
 			_panel.connect("setup_guide_chosen", _open_setup_dialog)
@@ -164,6 +194,8 @@ func _ensure_hot_reload_state() -> void:
 			_panel.connect("check_and_build_chosen", _check_again_and_build)
 		if _panel.has_signal("replace_library_chosen") and not _panel.is_connected("replace_library_chosen", _replace_and_rebuild):
 			_panel.connect("replace_library_chosen", _replace_and_rebuild)
+		if _panel.has_signal("cancel_build_chosen") and not _panel.is_connected("cancel_build_chosen", _cancel_first_launch):
+			_panel.connect("cancel_build_chosen", _cancel_first_launch)
 
 
 # Godot calls this before it plays any scene, here or on another device. `false` keeps it from starting.
@@ -350,8 +382,12 @@ func _make_ready(extension: String) -> bool:
 	var build := RunningBuild.new()
 	var code := NO_BLOOD
 	var build_args := PackedStringArray(["build", extension.get_file().get_basename(), "--if-needed", "--in", project, "--root", workspace])
+	var progress_cb := _on_build_progress if _can_show_progress_banner() else Callable()
+	var build_title := "Step 2/2: Compiling Blood extension…" if (get("_progress_banner") is FirstLaunchBanner and _progress_banner.visible) else "Building the Blood code…"
 	if not command.is_empty():
-		code = build.run("Building the Blood code…", command + build_args, _builder.get_discovered_env())
+		_active_build = build
+		code = build.run(build_title, command + build_args, _builder.get_discovered_env(), progress_cb)
+		_active_build = null
 	if code != 0 and code != RunningBuild.STOPPED and code != NO_BLOOD and code != NO_COMPILER:
 		var comp := _builder._probe_compiler(BuildPanel.current_os())
 		if str(comp.get("status", "")) != "ok":
@@ -364,7 +400,9 @@ func _make_ready(extension: String) -> bool:
 			if not probed_cmd.is_empty() and (command.is_empty() or fresh_env != _builder.get_discovered_env()):
 				_builder.discovered_env_cache = fresh_env
 				build = RunningBuild.new()
-				code = build.run("Building the Blood code…", probed_cmd + build_args, fresh_env)
+				_active_build = build
+				code = build.run(build_title, probed_cmd + build_args, fresh_env, progress_cb)
+				_active_build = null
 		if code == NO_BLOOD or code == NO_COMPILER:
 			var wanted := str(probe.get("wanted_blood", SourceHash.read_wanted_blood(gdblood)))
 			if is_there:
@@ -376,7 +414,7 @@ func _make_ready(extension: String) -> bool:
 					_panel.show_prebuilt_info(wanted, str(probe.get("gdblood_tag", BuildPanel.DEFAULT_RELEASE_TAG)))
 					return true
 				if code == NO_BLOOD:
-					var status := "outdated" if check["code"] == SourceHash.OUTDATED else "unverified"
+					var status := "outdated" if (check["code"] == SourceHash.OUTDATED and not bool(check.get("unverified", false))) else "unverified"
 					return _show_missing_blood(status, true, str(check["reason"]), wanted, probe)
 			if code == NO_BLOOD:
 				var status := "wrong_blood" if str(probe.get("blood", {}).get("status", "")) == "wrong_version" else "missing_library"
@@ -404,6 +442,148 @@ func _make_ready(extension: String) -> bool:
 	if is_unowned:
 		_unowned_library_path = library
 	return _fail(_panel.headline_of(build.output, workspace), build.output, workspace, false, is_unowned)
+
+
+func _needs_first_launch_prepare() -> bool:
+	_ensure_hot_reload_state()
+	var extensions := _builder.find_extensions()
+	if extensions.is_empty():
+		return false
+	for extension: String in extensions:
+		if not GDExtensionManager.is_extension_loaded(extension):
+			return true
+		var library := _builder.find_editor_library(extension)
+		if library.is_empty() or not FileAccess.file_exists(library):
+			return true
+	return false
+
+
+func _ensure_progress_banner() -> FirstLaunchBanner:
+	if not _can_show_progress_banner():
+		return null
+	if not (get("_progress_banner") is FirstLaunchBanner) or not is_instance_valid(_progress_banner):
+		_progress_banner = FirstLaunchBanner.new()
+		_progress_banner.cancel_requested.connect(_cancel_first_launch)
+		add_control_to_container(CONTAINER_TOOLBAR, _progress_banner)
+	return _progress_banner
+
+
+func _hide_progress_banner() -> void:
+	if get("_progress_banner") is FirstLaunchBanner and is_instance_valid(_progress_banner):
+		_progress_banner.visible = false
+
+
+func _begin_async_first_launch() -> void:
+	_ensure_hot_reload_state()
+	if not _can_show_progress_banner():
+		return
+	var project := ProjectSettings.globalize_path("res://")
+	var gdblood := _builder.find_gdblood(project)
+	_is_building = true
+	_probe_cancelled = false
+	_probe_done = false
+	_probe_result = {}
+	_first_launch_started_msec = Time.get_ticks_msec()
+	var banner := _ensure_progress_banner()
+	if banner != null:
+		banner.visible = true
+		banner.update_progress("Step 1/2: Checking GDBlood & Blood toolchain…", 0, "Probing local GDBlood, Blood, and C compiler…")
+	if _panel != null:
+		_panel.show_progress("Step 1/2: Checking GDBlood & Blood toolchain…", 0, "Probing local GDBlood, Blood, and C compiler…", true)
+		make_bottom_panel_item_visible.call_deferred(_panel)
+	_probe_thread = Thread.new()
+	var err := _probe_thread.start(func() -> void:
+		var res := LibraryBuilder.probe_toolchain(gdblood)
+		_probe_result = res
+		_probe_done = true)
+	if err != OK:
+		_probe_thread = null
+		_probe_done = true
+		_finish_async_first_launch()
+		return
+	if not (get("_probe_timer") is Timer) or not is_instance_valid(_probe_timer):
+		_probe_timer = Timer.new()
+		_probe_timer.wait_time = 0.1
+		_probe_timer.timeout.connect(_poll_first_launch_probe)
+		add_child(_probe_timer)
+	_probe_timer.start()
+
+
+func _poll_first_launch_probe() -> void:
+	_ensure_hot_reload_state()
+	var elapsed := int((Time.get_ticks_msec() - _first_launch_started_msec) / 1000)
+	if not _probe_done:
+		if get("_progress_banner") is FirstLaunchBanner and is_instance_valid(_progress_banner) and _progress_banner.visible:
+			_progress_banner.update_progress("Step 1/2: Checking GDBlood & Blood toolchain…", elapsed, "Probing local GDBlood, Blood, and C compiler…")
+		if _panel != null:
+			_panel.show_progress("Step 1/2: Checking GDBlood & Blood toolchain…", elapsed, "Probing local GDBlood, Blood, and C compiler…", true)
+		return
+	if get("_probe_timer") is Timer and is_instance_valid(_probe_timer):
+		_probe_timer.stop()
+	if get("_probe_thread") is Thread and _probe_thread.is_started():
+		_probe_thread.wait_to_finish()
+	_probe_thread = null
+	_finish_async_first_launch()
+
+
+func _finish_async_first_launch() -> void:
+	_ensure_hot_reload_state()
+	if _probe_cancelled:
+		_hide_progress_banner()
+		_is_building = false
+		if _panel != null:
+			_panel.clear()
+			_panel.add_text("First-launch Blood setup was cancelled. Press Play to build when ready.")
+		_show_older_copies()
+		return
+	if not _probe_result.is_empty():
+		var fresh_env := _builder.discovered_env(_probe_result)
+		if not fresh_env.is_empty():
+			_builder.discovered_env_cache = fresh_env
+	var elapsed := int((Time.get_ticks_msec() - _first_launch_started_msec) / 1000)
+	if get("_progress_banner") is FirstLaunchBanner and is_instance_valid(_progress_banner):
+		_progress_banner.visible = true
+		_progress_banner.update_progress("Step 2/2: Compiling Blood extension…", elapsed, "Preparing first build…")
+	_prepare_editor()
+	_hide_progress_banner()
+	_is_building = false
+	_show_older_copies()
+
+
+func _on_build_progress(step_name: String, elapsed_sec: int, log_tail: String) -> void:
+	if not _can_show_progress_banner():
+		return
+	_ensure_hot_reload_state()
+	if get("_progress_banner") is FirstLaunchBanner and is_instance_valid(_progress_banner) and _progress_banner.visible:
+		_progress_banner.update_progress(step_name, elapsed_sec, log_tail)
+	if _panel != null:
+		_panel.show_progress(step_name, elapsed_sec, log_tail, true)
+
+
+func _cancel_first_launch() -> void:
+	_ensure_hot_reload_state()
+	_probe_cancelled = true
+	if get("_active_build") is RunningBuild:
+		_active_build.stop()
+
+
+func _cleanup_async_first_launch() -> void:
+	if get("_probe_cancelled") is bool:
+		_probe_cancelled = true
+	if get("_active_build") is RunningBuild:
+		_active_build.stop()
+		_active_build = null
+	if get("_probe_timer") is Timer and is_instance_valid(_probe_timer):
+		_probe_timer.stop()
+		_probe_timer.queue_free()
+		_probe_timer = null
+	if get("_probe_thread") is Thread and _probe_thread.is_started():
+		_probe_thread.wait_to_finish()
+	_probe_thread = null
+	if get("_progress_banner") is FirstLaunchBanner and is_instance_valid(_progress_banner):
+		remove_control_from_container(CONTAINER_TOOLBAR, _progress_banner)
+		_progress_banner.queue_free()
+		_progress_banner = null
 
 
 # Apple's installer asks the person, fetches the tools and says nothing to us. macOS names their folder once they are there.
@@ -2231,3 +2411,53 @@ class BloodColours extends EditorSyntaxHighlighter:
 				kind = {"mark": "keyword", "call": "function", "word": "text"}.get(kind, kind)
 			found[part.get_start()] = {"color": _colour(kind)}
 		return found
+
+
+## Compact first-launch progress banner shown in the GUI editor toolbar during async `probe_toolchain`
+## and the first `RunningBuild` compilation. Never instantiated in headless mode.
+class FirstLaunchBanner extends PanelContainer:
+	signal cancel_requested
+
+	var _step_label := Label.new()
+	var _elapsed_label := Label.new()
+	var _tail_label := Label.new()
+	var _cancel_button := Button.new()
+
+	func _init() -> void:
+		name = "GdBloodFirstLaunchBanner"
+		var scale := EditorInterface.get_editor_scale() if BuildPanel._has_editor_node() else 1.0
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", roundi(8 * scale))
+		add_child(box)
+
+		_step_label.text = "Preparing GDBlood…"
+		box.add_child(_step_label)
+
+		_elapsed_label.text = "0 s"
+		box.add_child(_elapsed_label)
+
+		_tail_label.text = ""
+		_tail_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_tail_label.custom_minimum_size.x = roundi(180 * scale)
+		_tail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(_tail_label)
+
+		_cancel_button.text = "Cancel"
+		_cancel_button.pressed.connect(func() -> void: cancel_requested.emit())
+		box.add_child(_cancel_button)
+
+	func update_progress(step_name: String, elapsed_sec: int, log_tail := "") -> void:
+		_step_label.text = step_name
+		_elapsed_label.text = RunningBuild.format_elapsed(elapsed_sec)
+		var lines := log_tail.strip_edges().split("\n", false)
+		_tail_label.text = lines[-1] if not lines.is_empty() else ""
+		_tail_label.tooltip_text = log_tail
+
+	func get_step_text() -> String:
+		return _step_label.text
+
+	func get_elapsed_text() -> String:
+		return _elapsed_label.text
+
+	func get_tail_text() -> String:
+		return _tail_label.text
