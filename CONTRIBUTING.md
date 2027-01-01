@@ -32,7 +32,7 @@ The only requirement is honesty:
 
 ### Requirements
 
-- **Blood** `0.0.29`+ (with precompiled `std-store`)
+- **Blood** `0.0.30`+ (with precompiled `std-store`)
 - **Clang** 16 or newer (tested with 18.1.3)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene

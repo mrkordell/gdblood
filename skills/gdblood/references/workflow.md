@@ -58,7 +58,7 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   ```sh
   gdblood update --check                  # check current vs latest GitHub Release without writing
   gdblood update                          # download, SHA-256 verify, and atomically replace binaries
-  gdblood update --version v0.6.3         # pin a specific release tag
+  gdblood update --version v0.6.4         # pin a specific release tag
   ```
 - **Install this agent skill:**
   ```sh

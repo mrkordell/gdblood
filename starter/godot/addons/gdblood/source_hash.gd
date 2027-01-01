@@ -8,8 +8,8 @@ extends RefCounted
 ## opening a project with an up-to-date prebuilt library lets Play start immediately on any platform.
 
 const OWN_MARK := "Written by gdblood."
-const FALLBACK_WANTED_BLOOD := "0.0.29"
-const FALLBACK_GDBLOOD_VERSION := "0.6.3"
+const FALLBACK_WANTED_BLOOD := "0.0.30"
+const FALLBACK_GDBLOOD_VERSION := "0.6.4"
 const OWN_SOURCE: Array[String] = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
 
 const UP_TO_DATE := 0

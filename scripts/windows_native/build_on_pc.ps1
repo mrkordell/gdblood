@@ -92,14 +92,14 @@ try {
     Note 'administrator' "$admin"
 
     # ---- What a person would have to have, and we fetch.
-    $blood_zip = Fetch 'https://github.com/anomalyco/blood/releases/download/v0.0.29/blood-0.0.29-windows-x86_64.zip' 'd171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb'
-    $installer = Fetch 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.29/tools/install/install.ps1' '65312de2da87419dd4a60c38e50d41441c3e292e21a97235ced05e5b0eee9c50'
+    $blood_zip = Fetch 'https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-windows-x86_64.zip' 'cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec'
+    $installer = Fetch 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.ps1' '65312de2da87419dd4a60c38e50d41441c3e292e21a97235ced05e5b0eee9c50'
     $mingw_zip = Fetch 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip' '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'
     $godot_zip = Fetch 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953'
 
     # Blood's own installer, because the archive keeps the times of some files beside them, and Blood checks those.
     $sums = "$downloads\SHA256SUMS.txt"
-    [IO.File]::WriteAllText($sums, "d171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb  blood-0.0.29-windows-x86_64.zip`n")
+    [IO.File]::WriteAllText($sums, "cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec  blood-0.0.30-windows-x86_64.zip`n")
     $blood_folder = "$home_folder\blood"
     $began = [DateTime]::UtcNow
     $installed = Invoke-Program 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ArchivePath', $blood_zip, '-ChecksumsPath', $sums, '-InstallRoot', $blood_folder, '-NoPathUpdate', '-SkipDoctor')

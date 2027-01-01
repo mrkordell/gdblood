@@ -1,5 +1,5 @@
 # One-step Windows (x64) installer for the gdblood toolchain.
-# Installs gdblood.exe, gdblood-clang.exe, pinned Blood 0.0.29 (with restored
+# Installs gdblood.exe, gdblood-clang.exe, pinned Blood 0.0.30 (with restored
 # std-store proof timestamps), and pinned llvm-mingw into
 # %LOCALAPPDATA%\gdblood\tools (Godot editor plugin's default search path).
 # Zero Bash, zero Visual Studio, zero administrator rights required.
@@ -39,8 +39,8 @@ param(
 
     # Pinned toolchain versions and SHA-256 checksums.
     # Must stay in sync with .github/workflows/release.yml and .github/toolchain.env.
-    $BloodVersion = '0.0.29'
-    $BloodWindowsSha256 = 'd171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb'
+    $BloodVersion = '0.0.30'
+    $BloodWindowsSha256 = 'cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec'
     $LlvmMingwVersion = '20261215'
     $LlvmMingwWindowsSha256 = '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'
 
@@ -358,7 +358,7 @@ param(
             throw "Unexpected archive layout in ${gdbloodAsset}: gdblood-clang.exe not found"
         }
 
-        # ---- 2. Download, verify, and unpack pinned Blood 0.0.29 ----
+        # ---- 2. Download, verify, and unpack pinned Blood 0.0.30 ----
         $bloodDir = Join-Path $ToolsDir 'blood'
         $bloodMarkerPath = Join-Path $bloodDir '.gdblood-installed'
         $bloodMarkerValue = "blood-$BloodVersion-$BloodWindowsSha256"

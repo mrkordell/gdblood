@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-step macOS (arm64) and Linux (x86_64) installer for the gdblood toolchain.
-# Downloads and SHA-256-verifies the gdblood release archive and pinned Blood 0.0.29
+# Downloads and SHA-256-verifies the gdblood release archive and pinned Blood 0.0.30
 # into ~/.local/share/gdblood/tools, symlinks ~/.local/bin/gdblood and ~/.local/bin/blood,
 # checks the platform C toolchain, and runs a --version smoke test.
 #
@@ -14,9 +14,9 @@ set -eu
 
 # Pinned toolchain versions and SHA-256 checksums.
 # Must stay in sync with .github/toolchain.env and .github/workflows/release.yml.
-BLOOD_VERSION="0.0.29"
-BLOOD_LINUX_SHA256="9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083"
-BLOOD_MACOS_SHA256="f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86"
+BLOOD_VERSION="0.0.30"
+BLOOD_LINUX_SHA256="634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab"
+BLOOD_MACOS_SHA256="302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed"
 BLOOD_MACOS_INSTALLER_SHA256="aa370ee4ec5204e7c76273840e27af55ca55a72f8171f29de323aae0ad6a2a6e"
 
 DEFAULT_RELEASE_BASE_URL="https://github.com/mrkordell/gdblood/releases"
@@ -40,7 +40,7 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [OPTIONS]
 
-Install the gdblood CLI and pinned Blood 0.0.29 toolchain on macOS (arm64) or Linux (x86_64).
+Install the gdblood CLI and pinned Blood 0.0.30 toolchain on macOS (arm64) or Linux (x86_64).
 
 Options:
   --version VERSION           gdblood release tag to install (default: latest, e.g. v0.2.0)
@@ -376,7 +376,7 @@ if [ ! -f "$GDBLOOD_SRC/gdblood" ]; then
 fi
 chmod +x "$GDBLOOD_SRC/gdblood"
 
-# ---- 2. Download, verify, and unpack pinned Blood 0.0.29 ----
+# ---- 2. Download, verify, and unpack pinned Blood 0.0.30 ----
 
 BLOOD_DIR="$TOOLS_DIR/blood"
 BLOOD_MARKER="$BLOOD_DIR/.gdblood-installed"

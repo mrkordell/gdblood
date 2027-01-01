@@ -63,12 +63,12 @@ func _initialize() -> void:
 		_expect(res["code"] == expected_code, "check_library %s: got code %d (%s), expected %d" % [name, res["code"], res["reason"], expected_code])
 
 	# 3. `read_wanted_blood` reads `library_source.blood` dynamically.
-	_expect(source_hash_script.read_wanted_blood(gdblood_root) == str(cases.get("wanted_blood", "0.0.29")), "read_wanted_blood matches Blood source")
+	_expect(source_hash_script.read_wanted_blood(gdblood_root) == str(cases.get("wanted_blood", "0.0.30")), "read_wanted_blood matches Blood source")
 
 	# 4. `BuildPanel.install_guide` covers Windows, macOS, and Linux with our one-step GDBlood installers pinned to the release tag.
 	var expected_tag: String = build_panel_script.DEFAULT_RELEASE_TAG
 	for os_name: String in ["windows", "macos", "linux"]:
-		var guide: Dictionary = build_panel_script.install_guide(os_name, "0.0.29")
+		var guide: Dictionary = build_panel_script.install_guide(os_name, "0.0.30")
 		var steps := str(guide.get("steps", ""))
 		var cmd := str(guide.get("command", "")).strip_edges()
 		_expect(steps.contains("https://github.com/mrkordell/gdblood/releases/latest"), "install_guide(%s) includes releases URL" % os_name)

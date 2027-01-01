@@ -368,7 +368,13 @@ priv fn check_c_compiler() -> DoctorCheck needs { std.sys.Env, std.sys.Fs, std.s
             status: "fail"
             detail: "`$cc --version` failed"
             path: with_slashes(cc)
-            fix: if system == "macos" { "xcode-select --install" } else { "Install Clang 16+ or fix BLOOD_CC" }
+            fix: if system == "macos" {
+                "xcode-select --install (Apple Clang 17+ required on arm64)"
+            } else if host_target() == "linux-arm64" {
+                "Install Clang 18+ or fix BLOOD_CC"
+            } else {
+                "Install Clang 16+ or fix BLOOD_CC"
+            }
         }
     }
     let lld_note = if system == "linux" {
