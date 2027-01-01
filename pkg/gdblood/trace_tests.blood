@@ -1,0 +1,53 @@
+namespace gdblood
+
+priv fn pure_rule_with_trace(tick: i64, actor: i64) -> str needs { gdblood_state.Trace } {
+    gdblood_state.Trace.record_with() {
+        gdblood_state.DecisionTrace {
+            tick
+            actor
+            tag: "ai"
+            seen: "hp=80"
+            options: [
+                gdblood_state.TraceOption { name: "attack", score: 7.5, note: "in range" }
+                gdblood_state.TraceOption { name: "wait", score: 2.0 }
+            ]
+            choice: "attack"
+            reason: "highest score"
+        }
+    }
+    "attack"
+}
+
+priv fn godot_trace_bridge_compile_check(tick: i64, actor: i64) -> str needs { Godot } {
+    provide { GodotTrace } {
+        pure_rule_with_trace(tick, actor)
+    }
+}
+
+test "format_decision_detail renders tick, seen, options, and reason" {
+    let full = gdblood_state.DecisionTrace {
+        tick: 12
+        actor: 7
+        tag: "ai"
+        seen: "hp=80"
+        options: [
+            gdblood_state.TraceOption { name: "attack", score: 7.5, note: "in range" }
+            gdblood_state.TraceOption { name: "wait", score: 2.0 }
+        ]
+        choice: "attack"
+        reason: "highest score"
+    }
+    assert format_decision_detail(full) == "tick=12; seen=hp=80; options=[attack=7.5 (in range), wait=2.0]; reason=highest score"
+
+    let minimal = gdblood_state.DecisionTrace { tag: "ai", choice: "idle" }
+    assert format_decision_detail(minimal) == ""
+}
+
+test "pure rule using gdblood_state.Trace works with Trace.Buffer and compiles with GodotTrace" {
+    provide { gdblood_state.Trace.Buffer } {
+        assert pure_rule_with_trace(5, 42) == "attack"
+        let got = gdblood_state.TraceBuffer.by_tag("ai")
+        assert got.len() == 1
+        assert got[0].tick == 5 && got[0].actor == 42 && got[0].choice == "attack"
+    }
+}

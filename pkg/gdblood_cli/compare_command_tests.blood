@@ -1,0 +1,121 @@
+namespace gdblood_cli
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let mag = if d < 0.0 { -d } else { d }
+    mag <= tol
+}
+
+test "GameOptions parses --stats and --top for game compare" {
+    let opts = GameOptions.read(["compare", "sim", "seeds.jsonl", "--stats", "--top", "3", "--jobs", "4", "--json"])?
+    assert opts.verb == "compare"
+    assert opts.command == "sim"
+    assert opts.has_stats
+    assert opts.top == .Some(3)
+    assert opts.jobs == 4
+    assert opts.is_json
+
+    let default_top = GameOptions.read(["compare", "sim", "--stats"])?
+    assert default_top.has_stats && default_top.top is .None
+
+    let bad = try GameOptions.read(["compare", "sim", "--top", "abc"])
+    assert bad.is_err()
+}
+
+test "collect_numeric_pairs traverses nested objects, respects --only and --skip, and skips non-numbers" {
+    let old = CaseResult.from_text(
+        "old.json",
+        "{\"score\":100,\"label\":\"ok\",\"nested\":{\"fps\":58.5,\"frames\":10},\"small\":[1,2]}",
+        [],
+    )?
+    let new = CaseResult.from_text(
+        "new.json",
+        "{\"score\":112,\"label\":\"better\",\"nested\":{\"fps\":61.0,\"frames\":10},\"small\":[3,4]}",
+        [],
+    )?
+    let all = collect_numeric_pairs(old, new, [], [])
+    assert all.len() == 5
+    assert all[0] == ("score", 100.0, 112.0)
+    assert all[1] == ("nested.fps", 58.5, 61.0)
+    assert all[2] == ("nested.frames", 10.0, 10.0)
+    assert all[3] == ("small[0]", 1.0, 3.0)
+    assert all[4] == ("small[1]", 2.0, 4.0)
+
+    let only_nested = collect_numeric_pairs(old, new, ["nested"], ["nested.frames"])
+    assert only_nested.len() == 1
+    assert only_nested[0] == ("nested.fps", 58.5, 61.0)
+}
+
+test "compute_metric_stats computes mean, median, std, delta_in_sds, and top-K movers" {
+    // 4 seeds:
+    // score: old = [10, 20, 30, 40] (mean=25, median=25, sample_std=sqrt(500/3) ≈ 12.909944)
+    //        new = [15, 22, 42, 41] (mean=30, median=31.5, delta_mean=+5, delta_in_sds ≈ +0.387298)
+    //        deltas = [+5, +2, +12, +1] -> top 2 movers: seed_3 (+12), seed_1 (+5)
+    // flat:  old = [5, 5, 5, 5], new = [5, 5, 5, 5] -> delta_in_sds = 0.0, 0 movers
+    let samples: Vec<(str, Vec<(str, f64, f64)>)> = [
+        ("seed_1", [("score", 10.0, 15.0), ("flat", 5.0, 5.0)])
+        ("seed_2", [("score", 20.0, 22.0), ("flat", 5.0, 5.0)])
+        ("seed_3", [("score", 30.0, 42.0), ("flat", 5.0, 5.0)])
+        ("seed_4", [("score", 40.0, 41.0), ("flat", 5.0, 5.0)])
+    ]
+    let stats = compute_metric_stats(samples, 2)
+    assert stats.len() == 2
+
+    // Sorted by largest |delta_in_sds| first: score before flat.
+    let score = stats[0]
+    assert score.metric == "score"
+    assert score.n == 4
+    assert approx_eq(score.old_mean, 25.0, 1e-9)
+    assert approx_eq(score.new_mean, 30.0, 1e-9)
+    assert approx_eq(score.delta_mean, 5.0, 1e-9)
+    assert approx_eq(score.old_median, 25.0, 1e-9)
+    assert approx_eq(score.new_median, 31.5, 1e-9)
+    assert approx_eq(score.old_std, 12.909944487358056, 1e-6)
+    assert approx_eq(score.delta_in_sds, 5.0 / 12.909944487358056, 1e-6)
+    assert score.top_movers.len() == 2
+    assert score.top_movers[0].case_label == "seed_3" && approx_eq(score.top_movers[0].delta, 12.0, 1e-9)
+    assert score.top_movers[1].case_label == "seed_1" && approx_eq(score.top_movers[1].delta, 5.0, 1e-9)
+
+    let flat = stats[1]
+    assert flat.metric == "flat"
+    assert flat.n == 4
+    assert approx_eq(flat.old_std, 0.0, 1e-9)
+    assert approx_eq(flat.delta_in_sds, 0.0, 1e-9)
+    assert flat.top_movers.is_empty()
+
+    // Odd-length median check (3 cases) and zero-std non-zero delta check.
+    let odd: Vec<(str, Vec<(str, f64, f64)>)> = [
+        ("a", [("x", 10.0, 12.0)])
+        ("b", [("x", 10.0, 12.0)])
+        ("c", [("x", 10.0, 12.0)])
+    ]
+    let odd_stats = compute_metric_stats(odd, 5)
+    assert odd_stats.len() == 1
+    assert odd_stats[0].n == 3
+    assert approx_eq(odd_stats[0].old_median, 10.0, 1e-9)
+    assert approx_eq(odd_stats[0].new_median, 12.0, 1e-9)
+    assert odd_stats[0].delta_in_sds > 1e6 && odd_stats[0].delta_in_sds.is_finite()
+}
+
+test "stats_text_answer and json_answer format aligned tables and valid JSON" {
+    let samples: Vec<(str, Vec<(str, f64, f64)>)> = [
+        ("seed_1", [("score", 10.0, 15.0)])
+        ("seed_2", [("score", 20.0, 25.0)])
+        ("seed_3", [("score", 30.0, 35.0)])
+    ]
+    let stats = compute_metric_stats(samples, 2)
+    let table = stats_text_answer(stats, 2)
+    assert table.contains("stats (1 metric):")
+    assert table.contains("delta_sd")
+    assert table.contains("score")
+    assert table.contains("+5.00")
+    assert table.contains("top movers (up to 2 per metric):")
+    assert table.contains("seed_1 10 -> 15 (+5)")
+
+    // Verify JSON round-trip of MetricStats array.
+    let encoded = std.json.encode<Vec<MetricStats>>(stats)
+    let decoded = std.json.decode<Vec<MetricStats>>(encoded)?
+    assert decoded.len() == 1
+    assert decoded[0].metric == "score" && decoded[0].n == 3
+    assert decoded[0].top_movers.len() == 2
+}

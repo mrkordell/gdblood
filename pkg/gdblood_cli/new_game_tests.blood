@@ -1,0 +1,59 @@
+namespace gdblood_cli
+
+test "new_game installs starter smoke.play and project agent skill refreshed by upgrade" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-new-game-test-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        // Build a minimal fake gdblood checkout with starter/, pkg/, skills/gdblood/, and workspace.blood.
+        let fake_gd = std.path.join(root, "fake_gdblood")
+        for dir in [
+            "pkg/gdblood", "pkg/gdblood_sys", "pkg/gdblood_state"
+            "starter/my_game", "starter/godot", "starter/tests"
+            "starter_existing", "skills/gdblood/references"
+        ] {
+            std.sys.Fs.make_dir_all(std.path.join(fake_gd, dir))?
+        }
+        for (rel, body) in [
+            ("workspace.blood", "Workspace { members: [\"pkg/gdblood\"] }\n")
+            ("LICENSE", "MIT\n")
+            ("NOTICE", "NOTICE\n")
+            ("THIRD_PARTY_LICENSES.md", "# Third party\n")
+            ("starter/workspace.blood", "Workspace { members: [\".gdblood/engine/gdblood_sys\", \".gdblood/engine/gdblood_state\", \".gdblood/engine/gdblood\", \"my_game\"] }\n")
+            ("starter/my_game/main.blood", "namespace my_game\n")
+            ("starter/godot/my_game.gdextension", "[configuration]\ncompatibility_minimum = \"4.7\"\n")
+            ("starter/tests/smoke.play", "start res://main.tscn --seed 1\npress \"Click me\"\naudit --fail-on error\nshot .gdblood/smoke.png\n")
+            ("skills/gdblood/SKILL.md", "# gdblood skill v1\n")
+            ("skills/gdblood/references/workflow.md", "workflow v1\n")
+        ] {
+            std.sys.Fs.write_atomic(std.path.join(fake_gd, rel), std.bytes.of_str(body).view_of())?
+        }
+
+        let target = std.path.join(root, "star-hopper")
+        new_game(fake_gd, target)?
+
+        // Starter smoke test + package rename.
+        assert exists(std.path.join(target, "star_hopper/main.blood"))
+        assert exists(std.path.join(target, "tests/smoke.play"))
+        assert std.sys.Fs.read_text(std.path.join(target, "tests/smoke.play"))?.contains("audit --fail-on error")
+
+        // Project skill bundle is installed automatically by `gdblood new`.
+        let skill_md = std.path.join(target, ".agents/skills/gdblood/SKILL.md")
+        assert exists(skill_md)
+        assert std.sys.Fs.read_text(skill_md)? == "# gdblood skill v1\n"
+        assert exists(std.path.join(target, ".agents/skills/gdblood/references/workflow.md"))
+
+        // Initially up to date; once upstream skill changes, `plan_skill_refresh` (used by `gdblood upgrade`) detects it.
+        assert plan_skill_refresh(fake_gd, target)? is .UpToDate
+        std.sys.Fs.write_atomic(std.path.join(fake_gd, "skills/gdblood/SKILL.md"), std.bytes.of_str("# gdblood skill v2\n").view_of())?
+        match plan_skill_refresh(fake_gd, target)? {
+            .Refresh { refresh } => {
+                assert refresh.changed_files == ["SKILL.md"]
+                let _ = install_skill_bundle(refresh.source, refresh.target)?
+                assert std.sys.Fs.read_text(skill_md)? == "# gdblood skill v2\n"
+            }
+            _ => assert false
+        }
+    }
+}
