@@ -182,22 +182,58 @@ pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
   - If two fields shared the same `Frozen<T>` handle before reload, each receives its own copy afterwards.
   - If `T` contains an unsaved type (or a background job that did not stop still holds a reference during reload), the field starts from `Frozen.none()` and gdblood logs a reload note naming the inner field.
 
-## 10. Debug-only trace ring buffer (`gdblood.trace` / `gdblood.trace_decision`)
+## 10. Pure-Blood decision tracing (`gdblood_state.Trace`) & Godot trace ring buffer
 
-Record structured runtime events and AI/gameplay decisions in gdblood's fixed-capacity, zero-allocation ring buffer. Both calls compile to zero-cost no-ops in release builds (`-O2`):
+For pure rules and AI (zero Godot dependency), ask for `needs { gdblood_state.Trace }` and build records lazily inside `gdblood_state.Trace.record_with() { ... }`. It defaults to `gdblood_state.Trace.Off`, which `@inline(always)` eliminates completely at `-O2` (zero runtime overhead and zero heap allocations when off):
 
 ```blood
-pub fn Guard.choose_action(me: Guard, actor_id: i64, dist: f64) needs { gdblood.Godot } {
-    gdblood.trace("ai", actor_id, "evaluating target distance=$dist")
-    if dist < 4.0 {
-        gdblood.trace_decision("ai", actor_id, "attack", "in melee range")
-    } else {
-        gdblood.trace_decision("ai", actor_id, "chase", "closing gap")
+pub fn choose_action(tick: i64, actor: i64, dist: f64) -> str needs { gdblood_state.Trace } {
+    let choice = if dist < 4.0 { "attack" } else { "chase" }
+    gdblood_state.Trace.record_with() {
+        gdblood_state.DecisionTrace {
+            tick
+            actor
+            tag: "ai"
+            seen: "dist=$dist"
+            options: [
+                gdblood_state.TraceOption { name: "attack", score: 10.0 - dist, note: "melee" }
+                gdblood_state.TraceOption { name: "chase", score: 5.0, note: "close gap" }
+            ]
+            choice: choice.clone()
+            reason: if dist < 4.0 { "in melee range" } else { "closing gap" }
+        }
     }
+    choice
+}
+
+// Unit tests & `gdblood game run`: capture and query without Godot
+test "decision trace captures scored options" {
+    provide { gdblood_state.Trace.Buffer } {
+        assert choose_action(1, 7, 3.0) == "attack"
+        let ai = gdblood_state.TraceBuffer.by_tag("ai")
+        assert ai.len() == 1 && ai[0].actor == 7 && ai[0].choice == "attack"
+    }
+}
+
+// Godot node callback: forward into `gdblood play trace` (keep `provide` outside `me.edit { ... }`)
+pub fn Guard.decide(me: Guard, tick: i64, actor_id: i64, dist: f64) needs { gdblood.Godot } {
+    let choice = provide { gdblood.GodotTrace } { choose_action(tick, actor_id, dist) }
+    me.set_stance(choice)
 }
 ```
 
-Query or clear events live from a running session with `gdblood play "trace --tag ai --actor 1"` / `gdblood play "trace --clear"` (or read in-process via `gdblood.trace_count()`, `gdblood.trace_json()`, and `gdblood.trace_clear()`).
+In a game package (not just a rules package), add `Dep { name: "gdblood_state" }` to `package.blood`. In pure `State._process` ticks, keep ticks effect-free with `provide { gdblood_state.Trace.Off }`.
+
+For quick Godot-side node events that already have `needs { gdblood.Godot }`, you can also write directly to the same debug-only ring buffer (`gdblood.trace` / `gdblood.trace_decision` compile to no-ops in release builds):
+
+```blood
+pub fn Guard.note_target(me: Guard, actor_id: i64, dist: f64) needs { gdblood.Godot } {
+    gdblood.trace("ai", actor_id, "evaluating target distance=$dist")
+    gdblood.trace_decision("ai", actor_id, if dist < 4.0 { "attack" } else { "chase" }, "dist=$dist")
+}
+```
+
+Query or clear events live from a running session with `gdblood play "trace --tag ai --actor 7"` / `gdblood play "trace --clear"` (or read in-process via `gdblood.trace_count()`, `gdblood.trace_json()`, and `gdblood.trace_clear()`).
 
 ## 11. Downcasting `InputEvent` in `_input` / `_gui_input`
 

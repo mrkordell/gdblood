@@ -19,7 +19,8 @@ new projects). Just like Godot .NET or Rust `gdext` projects, each developer ins
 lets Godot's editor plugin build natively on Play. If `gdblood`, Blood, or the platform C compiler is missing or out of
 date when opening a project or pressing Play, Godot opens the **Set up GDBlood** dialog with a live checklist,
 one-click **Install Now**, and **Check Again & Build** (detecting the fresh install immediately without restarting
-Godot).
+Godot). While the GUI editor probes the toolchain and compiles the initial extension on Windows, macOS, or Linux, a
+first-launch progress banner in the editor toolbar displays the active step, elapsed time, log tail, and a Cancel button.
 
 The installers fetch and SHA-256-verify the latest release archive from GitHub Releases together with the pinned Blood
 `0.0.30` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a
@@ -130,8 +131,11 @@ that looks finished.
   the one they were made from, the game is exported. In a fresh clone
   without Blood also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
   `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
-- **A library without that file** stops the export, because it may be old. If it is a build of this game,
-  move it to another place and build again.
+- **A library without `.made-from`:** exports without Blood installed still require `.made-from` to prove the binary
+  matches the current source hash. For local rebuilds and Play (for example after pulling a prebuilt `gdblood` library via
+  `git pull` without its `.made-from`), every `gdblood`-compiled library embeds a `GDBLOOD_OWNED_LIBRARY_V1` ownership
+  marker so `gdblood` recognizes and replaces `gdblood`-built binaries cleanly instead of stopping on a `.made-from`
+  mismatch, while still refusing to overwrite unknown third-party libraries.
 - **A library for players' machines**, built with `--exports` and `BLOOD_CC` as [below](#glibc), is exported as long as
   the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
   variables. To go back to a plain one, delete it and its `.made-from`.
@@ -244,8 +248,9 @@ jobs:
 ```
 
 For fast Linux-hosted cross-compile checks (without waiting for Windows or macOS runners), set `GDBLOOD_LLVM_MINGW`
-and `GDBLOOD_ZIG` and run `gdblood check --quick --targets linux,macos,windows` (cross artifacts stay isolated in
-`.gdblood/cross/<target>/`, and missing SDKs fail honestly with exit code `2`).
+and `GDBLOOD_ZIG` and run `gdblood check --quick --targets linux,macos,windows` (or `gdblood check --targets all` to
+check every target configured in `.gdextension`; cross artifacts stay isolated in `.gdblood/cross/<target>/`, and
+missing SDKs fail honestly with exit code `2`).
 
 ## Linux
 
@@ -432,7 +437,7 @@ line in `SHA256SUMS.txt`.
 
 `gdblood` pins a single Blood release across CI, release builds, the editor plugin, and both one-step installers, with
 `.github/toolchain.env` and `.github/workflows/release.yml` as the canonical sources. `gdblood` manifests use Blood
-`0.0.29` target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks while continuing to accept legacy
+`0.0.29`+ (pinned `0.0.30`) target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks while continuing to accept legacy
 `Ffi { common/linux/macos/windows: Link { ... } }` blocks without clobbering user `ffi:` blocks during `check`,
 `generate`, `build`, or `upgrade`, and repository invariants check every package's `@export` and `extern service` C
 symbols against its `package.blood` `ffi.symbols` allowlist (including `test_deps`).

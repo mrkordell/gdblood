@@ -118,7 +118,7 @@ aborts if any mismatch is found.
   belongs to its parent once it is added to one.
 - **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
   or with a freed object logs an error and returns zero or `.None`.
-- **Defaults** become Blood defaults and are positional: Blood `0.0.27` has no
+- **Defaults** become Blood defaults and are positional: Blood `0.0.30` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
   `TextEdit.copy` is `TextEdit.copy_`.
@@ -188,7 +188,7 @@ not compile. `enum_emitter.blood` writes them.
   | `gdblood.Flags.of([.EXPAND, .FILL])` | a set for a field, an argument of your own or a result |
 
   A list has each bit once: `EXPAND_FILL` is in it as `EXPAND` and `FILL`. Bits without a name are together in one `Other`.
-  A method cannot take a set as it is, because Blood 0.0.27 turns only its own lists into a `[Control.SizeFlags]`.
+  A method cannot take a set as it is, because Blood `0.0.30` turns only its own lists into a `[Control.SizeFlags]`.
 - **Where Godot itself says `int`**, so does Blood, and `.to_i64()` gives the number. The exceptions are `typeof`,
   `type_string`, `type_convert` and `error_string`, whose number is always a `Variant.Type` or an `Error`.
 - **To Godot they are numbers**, in signals, exported fields, arguments and `Variant`s. The Inspector offers the names, and

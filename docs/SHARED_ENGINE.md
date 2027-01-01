@@ -43,8 +43,10 @@ deps: [
 ```
 
 A package without `gdblood`, such as `board`, cannot call Godot, nor list a package of the workspace that has it. If one of
-its types is in the state of a class, it lists `Dep { name: "gdblood_state" }`, which only saves types when the editor
-reloads your code. Without it `gdblood` warns, and fields with those types start fresh after a reload.
+its types is in the state of a class — or if it uses pure-Blood utilities such as `gdblood_state.Trace` (zero-cost
+decision tracing), `gdblood_state.RandomNumberGenerator`, or `gdblood_state.hash_of` — it lists
+`Dep { name: "gdblood_state" }`, which carries zero Godot dependency. Without it `gdblood` warns when a class state
+holds its types, and fields with those types start fresh after a reload.
 
 `gdblood build chess` builds one game, with the classes of `board_view` in its library. What is compiled for one game is
 there for the other.
@@ -68,7 +70,9 @@ blood pkg lock        # writes package.lock, which belongs in Git
 gdblood build
 ```
 
-In a fresh clone, `blood pkg fetch` takes the place of `blood pkg lock`.
+In a fresh clone or git worktree, `gdblood check`, `test`, `build`, `play`, and `game` automatically bootstrap
+`.gdblood/engine` on demand. When adding or fetching a Git dependency directly with Blood, run `gdblood generate` first
+so `.gdblood/engine` exists for `blood pkg fetch` (which takes the place of `blood pkg lock` in a fresh clone).
 
 A package that uses `gdblood` cannot come this way. Blood looks for the `gdblood` it needs in the engine's repository and
 not in your workspace, and the `gdblood` command writes its lists only for packages of your workspace.

@@ -25,43 +25,59 @@ Both installers are idempotent and safe to re-run to upgrade. To pin a release o
 
 ## Start with an AI agent
 
-Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh session to install `gdblood` +
-Blood `0.0.30`, create a project with `.agents/skills/gdblood/` and a passing `tests/smoke.play`, verify `check` +
-`play`, and hand you a ready-to-play Godot project:
+Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh session on macOS, Linux, or Windows
+to install `gdblood` + Blood `0.0.30`, scaffold a project with `.agents/skills/gdblood/` and a passing `tests/smoke.play`,
+verify `check` + `play`, and hand you a ready-to-play Godot project:
 
 ```text
-Set up a new Godot 4 + Blood game with gdblood in ./my-game:
-1. Install gdblood and Blood 0.0.30 if missing:
-   - macOS / Linux: curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
-   - Windows (PowerShell): irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
-2. Verify the environment with `gdblood doctor`.
-3. Clone https://github.com/mrkordell/gdblood.git (or use an existing checkout) and run `gdblood new my-game`.
+Set up a new Godot 4 + Blood game with gdblood v0.7.0 in ./my-game:
+1. Install gdblood v0.7.0 and Blood 0.0.30 if missing:
+   - macOS / Linux: curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.sh | sh -s -- --version v0.7.0
+   - Windows (PowerShell): $env:GDBLOOD_VERSION='v0.7.0'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.ps1 | iex
+2. Check the toolchain with `gdblood doctor`.
+3. Shallow-clone gdblood v0.7.0 (standalone installers ship the CLI, plugin, and skills, not `pkg/gdblood/` or `starter/`) and scaffold `./my-game`:
+   - macOS / Linux:
+       git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src
+       gdblood --gdblood /tmp/gdblood-src new ./my-game
+       rm -rf /tmp/gdblood-src
+     (Running `/tmp/gdblood-src/gdblood new ./my-game` directly from the clone also works on macOS/Linux; `new` vendors `gdblood/` inside `./my-game/`, so the temporary clone can be removed afterward.)
+   - Windows (PowerShell):
+       git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git "$env:TEMP\gdblood-src"
+       gdblood --gdblood "$env:TEMP\gdblood-src" new ./my-game
+       Remove-Item -Recurse -Force "$env:TEMP\gdblood-src"
 4. Read `my-game/AGENTS.md` and `my-game/.agents/skills/gdblood/SKILL.md`.
-5. Run `gdblood/gdblood check` and `gdblood/gdblood play run tests/smoke.play` inside `my-game` and verify both pass.
-6. Confirm the project is ready to open in Godot (`my-game/godot/project.godot`) and ask what game we should build next.
+5. Run `cd my-game && gdblood check` and `gdblood play run tests/smoke.play` (the installed `gdblood` CLI auto-discovers the vendored `gdblood/` directory) and verify both pass.
+6. Confirm `my-game/godot/project.godot` is ready to open in Godot and ask what game we should build next.
 ```
 
 ### Create your first game
 
+Standalone release archives ship `gdblood`, `addons/gdblood/`, and `skills/`, not the `pkg/gdblood/` runtime or `starter/`
+template. Clone `v0.7.0` once to scaffold your project, then remove the clone if you like — `new` vendors `gdblood/`
+inside `my-game/`:
+
 ```sh
-git clone https://github.com/mrkordell/gdblood.git
-gdblood --gdblood gdblood new my-game
+git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src
+gdblood --gdblood /tmp/gdblood-src new ./my-game
+rm -rf /tmp/gdblood-src
 ```
 
-(On macOS and Linux you can also run `gdblood/gdblood new my-game` directly.)
+(On macOS and Linux you can also run `/tmp/gdblood-src/gdblood new ./my-game` directly from the clone.)
 
 Every new project ships with `.agents/skills/gdblood/` pre-installed (kept fresh by `gdblood upgrade`) and a passing
-`tests/smoke.play` (`gdblood/gdblood play run tests/smoke.play`). Open `my-game/godot/project.godot` in Godot and press
-Play: a window opens with a button that counts its clicks.
+`tests/smoke.play` (`cd my-game && gdblood play run tests/smoke.play`). Open `my-game/godot/project.godot` in Godot and
+press Play: a window opens with a button that counts its clicks.
 
 ## Pressing Play
 
 You never build by hand. Godot does it when you press Play, and starts the game with your new code.
 
 - **The first time you open a game,** it builds before the scenes open. That takes seconds for a small game, and can take
-  minutes for a large one. The window shows what is going on. The same happens when you open it after `git pull`.
+  minutes for a large one. A first-launch progress banner in the editor (and the **Blood** panel) shows **Step 1/2**
+  (toolchain probe) and **Step 2/2** (first compile), live elapsed time, a rolling build log tail, and a clickable
+  **Cancel** button. The same happens when you open it after `git pull`.
 - **After a change,** returning to Godot starts a build in the background, and Play finishes or starts one if needed. One changed line in a small game took a second. Without a change, it takes a tenth of a second.
-- **Esc stops a build.** Then nothing starts. The editor waits for the build, so you cannot work in it meanwhile.
+- **Esc or the banner's Cancel button stops a build.** Then nothing starts. The editor waits for the build, so you cannot work in it meanwhile.
 - **If the code has a mistake,** nothing starts. The panel **Blood** below shows the first mistake with the code around it. Click its
   place to open the file: in the editor that you named in Godot's settings (Text Editor > External), or in VS Code
   or one like it if it is on your PATH, or else in a small window of Godot.
@@ -104,10 +120,11 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood build` | Build only. Play in the editor does it too, and an export makes [a library of its own](PLATFORMS.md#exporting) |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
-| `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, and a short run](#is-it-good) |
+| `gdblood/gdblood check [--targets linux,macos,windows\|all]` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, cross-targets, and a short run](#is-it-good) |
 | `gdblood doctor [--json]` | Check Blood version, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
-| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): parallel `.play` runs (`--jobs`, `--perf`, `expect max_frame_ms`), `start --close`, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas, `zoom`, visual `record --shots`/`replay`, `say`, Human Pins, and `state`/`diff`/`trace` |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): parallel `.play` runs (`--jobs`, `--perf`, `--sheet`, `expect max_frame_ms`), `play diff-shots BASE..HEAD FILE.play`, `start --close`, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, `camera2d`, `overlay`, 1-line `audit` (`--ui`, `--geometry`, `--clearance`), `@N` handles, Turn Deltas, `zoom`, visual `record --shots`/`replay`, `say`, Human Pins, and `state`/`diff`/`trace` |
+| `gdblood/gdblood game` | [Run, diff, and profile pure `/// @command` rules](#game-commands) without Godot: `run`, `compare [--stats]`, and `profile` (`--max-us`, `--max-allocs`, `--max-bytes`) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
@@ -278,7 +295,7 @@ pub const PRICES: Vec<Price> = [Price.new(1, 5), Price.new(2, 9)]
 | 10,000 | 1 s | 2 s | 8 s |
 | 30,000 | 3 s | 9 s and 1.1 GB of memory | more than a minute |
 
-That is `blood test` after an edit in a package with nothing else, on Blood 0.0.27. `gdblood check` warns of a function with 20,000 numbers and
+Those timings are from `blood test` after an edit in a package with nothing else. `gdblood check` warns of a function with 20,000 numbers and
 texts in calls.
 
 If Godot runs anyway, let it give the triangles once at the start, and hand them to the rule as a list: `mesh.get_faces()` has three `Vector3`
@@ -532,8 +549,10 @@ Without the editor,
 gdblood/gdblood setup
 ```
 
-builds the library and lets Godot import the project. `gdblood/gdblood run` does the same before it
-starts the game, so this alone is enough to try somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
+builds the library and lets Godot import the project. You do not even need to run `setup` or `generate` first in a fresh
+clone or worktree: `check`, `test`, `build`, `play`, and `game` automatically bootstrap `.gdblood/engine` on demand
+before invoking Blood. `gdblood/gdblood run` also imports before starting the game, so this alone is enough to try
+somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
 `run`, `watch`, `check` and `play` import again when a file or a class of a script is missing, as after a change of the branch.
 
 - **Blood:** if the `blood` on your PATH is older than the one gdblood needs, gdblood takes the right one, if any copy of gdblood has
@@ -545,8 +564,13 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
 - **Several people or agents** each need a folder of their own, a clone or a worktree: in one folder, everybody's build has the
   others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
-  one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
-  command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
+  one folder take turns through a unified, re-entrant `.gdblood/turn` lock (so nested `gdblood` invocations in the same process tree
+  never deadlock). The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
+  command that was killed holds up nobody. A plain `blood check` or `blood test` does not acquire `.gdblood/turn`; if concurrent
+  Blood `0.0.30` K2 store writes collide anyway, `gdblood` automatically retries with jittered backoff and exits with code `2` and a
+  clear store-contention diagnosis if contention persists.
+- **Library ownership safety:** every gdblood-built `.so`/`.dylib`/`.dll` embeds a `GDBLOOD_OWNED_LIBRARY_V1` marker, so `gdblood`
+  never refuses to replace a prebuilt gdblood binary pulled via `git pull` while still refusing to overwrite an unknown foreign library.
 - **What is shared:** a library of source that is committed, once it is built, is copied for every other clone and worktree on this
   computer with the same source and Blood. So is gdblood's own command. After your first change Blood goes through the whole game once in
   a new folder, but a debug build compiles only what differs from what another folder has compiled. Keep a worktree and change its
@@ -768,7 +792,12 @@ the first step that finds something.
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
 as its `message`; `fix` only adds what is about gdblood. The exit code is 0 for good, 1 for not good and 2
-if it could not check.
+if it could not check (for example, a missing cross-compile SDK or persistent Blood `0.0.30` K2 store contention after
+automatic retry).
+
+To verify cross-platform compilation from Linux, pass `--targets linux,macos,windows` (or `--targets all`). Each target
+builds in isolation under `.gdblood/cross/<target>/` without disturbing your local `godot/bin/` library, and `check`
+exits with code `2` naming the missing SDK if a requested target's toolchain is not installed.
 
 The run never opens a window, and makes a debug build. If your `.gdextension` names one file for `linux.debug` and
 `linux.release`, it makes a release build, whose fields nobody can read.
@@ -790,9 +819,18 @@ would, or reports structured `blocked` / `ambiguous` diagnostics (with the occlu
 mutating action automatically returns what `changed` during it plus a per-turn delta (`visible_modals`, Blood `Node.field` state changes prioritized scalars-first within a 25 ms / 4 KB budget, new errors, and debug traces). Pass `--quiet` to omit turn deltas, `--ui-only` (global, per-command, sticky `start --ui-only`, or `GDBLOOD_PLAY_UI_ONLY=1`) to skip Blood state reads while keeping UI/modals/errors/traces, or list glob patterns in `.gdblood-play-ignore` (repo root) / `.gdblood/play-ignore` (local) to skip noisy fields before FFI reads. Use `start --close ...` for isolated one-shot runs that always stop Godot on pass, failure, or signal. What also changes without input, such as a
 clock, is listed apart, under `meanwhile` (and smart settle skips known ambient movers). `look` and `tree` accept `--interactive`, `--filter TEXT`, and `--max-depth N`. `hover` says a tooltip. `again` goes on after a command that failed.
 
-In 3D scenes, `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (reporting `no_camera`, `behind_camera`, `off_screen`, or `blocked` with `camera look-at` hints), and `camera` inspects or aims the camera (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`).
+In 3D scenes, `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (reporting `no_camera`, `behind_camera`, `off_screen`, or `blocked` with `camera look-at` hints), and `camera` inspects or aims the camera (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`). In 2D scenes, `camera2d [inspect | set x,y [zoom z]]` inspects or positions the active `Camera2D` (reporting if game code overrides it on the next frame).
 
-For visual inspection and human-agent collaboration, `play` also includes unified `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error|warning]` (alongside `ui-audit` and `scene-audit`), `filmstrip`, `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`). CLI commands share the exact same parser as `.play` scripts.
+For visual inspection, structural audits, and human-agent collaboration, `play` also includes:
+
+- **Unified `audit [NODE] [--ui] [--scene] [--geometry] [--clearance] [--errors] [--max-nodes N] [--ignore KIND] [--fail-on error|warning]`** (alongside `ui-audit` and `scene-audit`):
+  - `--ui` catches clipped, overflowing, or overlapping UI (including `LineEdit` text overflow, `clip_text` checks, and custom `_draw()` text boxes reported via `gdblood_text_boxes` node metadata).
+  - `--geometry` runs a 12k-mesh spatial-hash pass detecting `duplicate_mesh`, `z_fighting`, `mirrored_scale`, and `alpha_opaque_clash`.
+  - `--clearance` sweeps a `CapsuleShape3D` along `Path3D` nodes in group `gdblood_clearance_path` (or paths declared via `gdblood_clearance_paths` node metadata) to flag blocked walkways and doorways.
+  - Both `--geometry` and `--clearance` run headlessly automatically — no display or `Xvfb` required.
+- **Zero-code debug overlays:** `overlay <wireframe,overdraw,collisions,bounds,ui-boxes,clearance|custom|off>` toggles built-in 2D/3D visual overlays or custom game overlays implemented as `gdblood_overlay(name, enabled)` on any node in group `gdblood_overlay_provider` (or the scene root), without showing up in `look`, `changed`, or `audit`.
+- **Named shots, contact sheets, and cross-ref visual diffs:** capture named screenshots with `shot <name>` (e.g. `shot overview`), compose every named shot in a `.play` script into one labeled contact sheet with `gdblood/gdblood play run --sheet OUT.png FILE.play`, or compare screenshots across git revisions with `gdblood/gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--headless] [--json]` (builds `BASE` in an isolated worktree, runs `FILE.play` on both refs, and writes a Before/After/Diff sheet sorted by visual delta).
+- **Visual rigs, callouts, and Human Pins:** `filmstrip`, standalone `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`). CLI commands share the exact same parser as `.play` scripts.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -1119,7 +1157,7 @@ Blood takes the last line of a function for what it returns. So a call that answ
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
 is not equal to itself. Rather than a struct of your own with numbers in it, take one of these or a tuple as the key, such as
-`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.27 can make a large `Map` half as fast.
+`(tile, floor)`: with negative numbers, a derived `@derive(Hash)` on a custom struct can make a large `Map` significantly slower.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
@@ -1699,10 +1737,10 @@ goes when the last of them has ended. A live reload keeps `Frozen<T>` fields whe
 shared one handle get separate copies afterwards); if `T` contains an unsaved type or an unstopped job still holds a
 reference, the field resets to `Frozen.none()` and logs a reload note naming why.
 
-**Do not give jobs many short texts or small lists as input, over and over.** Lend them, or let the job make them. With Blood
-0.0.28, about an eighth of the small pieces that the main thread made and a job drops stays taken until the game ends: 160 KiB each time for
-20,000 short texts. Long lists of numbers do not have this fault, nor does a job's result.
-The fault is [known](https://github.com/anomalyco/blood/issues/2670).
+**Do not give jobs many short texts or small lists as input, over and over.** Lend them, or let the job make them. In Blood's
+allocator, about an eighth of the small pieces that the main thread allocates and a background job drops can remain retained
+until the game ends (observed as ~160 KiB each time for 20,000 short texts; see [issue #2670](https://github.com/anomalyco/blood/issues/2670)).
+Long lists of numbers do not have this fault, nor does a job's result.
 
 ### A large state with undo
 

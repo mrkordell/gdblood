@@ -53,7 +53,7 @@ Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.27`:
+In Blood `0.0.30`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -84,7 +84,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.27` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.30` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -118,28 +118,56 @@ them to the C stack before calling Godot.
 ### Instance state without `std.Unsafe`
 
 Blood forbids mutable globals and restricts `std.Unsafe` to `std`/compiler
-realms. A class is an ordinary struct whose state is reached through a `std.hot` box:
+realms. A class is an ordinary struct whose state lives in either a **per-cell
+C11 seqlock plain-state slab** (`<= 16 u64` words / `128 B`) or a **`std.hot`
+box** (for larger or non-plain states), with zero `std.Unsafe` anywhere in
+`pkg/gdblood/`:
 
-- Blood allows 65,535 boxes in a library, and only one thread at a time can have a box open. So an object has a box
-  to itself until a library has 32,768 of them. After that, new boxes are for a block of 8 objects of a class, and
-  later for up to 4,096, which leaves room for several times the 16.8 million objects Godot can have. Nothing is ever
-  moved. C chooses the cell (`gdblood_take_cell`), as it knows which are free, and gives objects that are made one after
-  the other cells in different boxes, because those are often worked on at the same time.
-- An empty block is freed, except one for each class.
-- On create, C constructs the engine object and asks Blood to fill its cell. If Blood refuses, C destroys the
-  object again.
-- A method receives the object, a `ClickCounter`. It holds an `ObjectPlace`: the handle of the box, the cell, and the object's id. The handle carries a
-  generation and type, so a stale or foreign one is rejected. The cell knows the id of its object, so the
-  place of a freed object does not fit the next one in that cell.
-- The cell holds either a `Shared` of the struct or, for small plain states, the struct itself. A state whose fields
-  are only numbers, handles, and plain structs, enums, tuples or fixed arrays of those (with no objects beyond `node`,
-  no `Run` and no `Frozen`) and whose size is at most 128 bytes is kept in `plain`, a one-element `Vec` in the cell
-  (`keeps_plain`). Copying such a state neither allocates nor traps, so `read`, `edit`, `edit_in_place` and field
-  methods copy it directly while the box is open with no heap allocation or reference count. Every other state lives in
-  a `Shared`: `read` takes a second reference to it and `edit` works on a copy that replaces it at the end. A trap with
-  the box open would leave it closed for good, with every object in it, and other threads wait for it. So nothing
-  allocates, drops, runs an author's code or makes a non-plain copy while a box is open: it is only open to move a
-  state in or out, copy a small plain state, count a reference, or look at a number.
+- **Per-cell C11 seqlock plain-state slab (`<= 128 B`).** A state whose fields
+  are only numbers, handles, and plain value math types (no heap allocations, no
+  objects beyond `node`, no `Run`, and no `Frozen`) that packs into at most
+  `16 u64` words (`128 B`) via `@inline(always)` `PlainPack`
+  (`pkg/gdblood/plain_pack.blood`) is stored inline inside a never-unmapped
+  per-cell C11 slab in `pkg/gdblood_sys/gdextension_dispatch.c`
+  (`gdblood_plain_cell`, tagged by `GDBLOOD_PLAIN_HANDLE_BIT`). This bypasses
+  `std.hot`'s keyed-handle lookup on every tick, read, and edit while keeping
+  full trap isolation, thread safety, and live-reload serialization:
+  - Readers copy words through a lock-free C11 seqlock (`seq` even/odd checks)
+    with zero heap allocation and no lock acquisition.
+  - Writers and short C transitions serialize with CAS on `editor` (holding the
+    editing thread's id during an open `edit`, or `GDBLOOD_PLAIN_LOCK_BIT`
+    during short atomic C operations).
+  - For plain-state `State._process` / `State._physics_process` callbacks,
+    `gdblood_dispatch_tick` pre-loads the cell's packed words in C before calling
+    Blood and commits the updated words back on return.
+- **Fallback to `std.hot` boxes (larger or non-plain states).** Every state that
+  exceeds `16 u64` words or holds heap-owning fields (such as `str`, `Vec`,
+  `Map`, `Run`, or `Frozen`) lives in a `std.hot` box:
+  - Blood allows 65,535 boxes in a library, and only one thread at a time can
+    have a box open. So an object has a box to itself until a library has 32,768
+    of them. After that, new boxes are for a block of 8 objects of a class, and
+    later for up to 4,096, which leaves room for several times the 16.8 million
+    objects Godot can have. Nothing is ever moved. C chooses the cell
+    (`gdblood_take_cell`), as it knows which are free, and gives objects that
+    are made one after the other cells in different boxes, because those are
+    often worked on at the same time.
+  - An empty block is freed, except one for each class.
+  - A `std.hot` cell holds either a `Shared` of the struct or, for small
+    non-packed plain states (`keeps_plain`), a one-element `Vec` in the cell so
+    copying neither allocates nor traps. Every other state lives in a `Shared`:
+    `read` takes a second reference to it and `edit` works on a copy that
+    replaces it at the end. A trap with the box open would leave it closed for
+    good, with every object in it, and other threads wait for it. So nothing
+    allocates, drops, runs an author's code or makes a non-plain copy while a
+    box is open: it is only open to move a state in or out, copy a plain state,
+    count a reference, or look at a number.
+- On create, C constructs the engine object and asks Blood to fill its cell. If
+  Blood refuses, C destroys the object again.
+- A method receives the object, a `ClickCounter`. It holds an `ObjectPlace`: the
+  handle of the slab or box, the cell, and the object's id. The handle carries a
+  generation/tag and type, so a stale or foreign one is rejected. The cell knows
+  the id of its object, so the place of a freed object does not fit the next one
+  in that cell.
 - Each class's `std.hot.BoxKey` is stored as a generated constant (`ClassState.box_key()`), because computing the key
   at run time takes longer than the rest of a small `edit`.
 - The cell also names the thread that is editing. That tells a call back into an open `edit` (an error)
@@ -150,7 +178,7 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   stays long. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
   of a second. That is the time the thread ran, so a busy machine does not count against an author. As that
   clock is slow to read, it is used only for 100 ms after a copy that looked long, on any thread.
-- Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood 0.0.27 lends a place to a
+- Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood `0.0.30` lends a place to a
   plain `let`, but copies it when an `if`, a `match`, `??`, a `catch` or a `loop` hands it on. Where a value of its own is needed, Blood
   refuses a borrowed one, unless another branch makes a new value; then the command looks at what the code does with it. So such a copy is
   waste, and a warning needs no size and no count. Measuring them in the tests was the other choice. Blood's record of allocations keeps six
@@ -191,27 +219,20 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 ### Functions that take a closure
 
 `me.edit() { .. }` is written into the caller: `edit` and `edit_in_place` are `@inline(always)` and call the closure
-themselves, between `begin_edit` and `end_edit`. That was for the author's builds. After a small change Blood usually keeps its plan of
-what the library needs. But up to Blood 0.0.26 a closure counted as new when it, or something before it in the same function, changed, and
-so did every function made for it. Then Blood read the whole program again. With 300 classes, one changed line in an `edit` took
-3.6 GB, and 1.6 GB with this.
+themselves, between `begin_edit` and `end_edit`. Historically, through Blood `0.0.26`, a closure counted as new when it
+or something before it in the same function changed, forcing a full program re-read (`3.6 GB` vs `1.6 GB` with inlining
+on 300 classes; `2.4 GB` vs `0.7 GB` in `big_game_test.sh` once Blood `0.0.27`+ began preserving its build plan).
 
-Blood 0.0.27 keeps its plan then. In the small game of `big_game_test.sh`, one changed line in an `edit` that is not inlined took 2.4 GB with
-0.0.26 and takes 0.7 GB now, no more than with the inlining. Only a call of a new function still makes it read everything. So what
-follows is no longer needed for the builds, and could go once somebody has measured what it does for the speed of a game.
-
-So a function of gdblood that takes a closure from the author is `@inline(always)`, calls the closure directly, and leaves
-the rest to functions that do not get it. Handing the closure on brings the cost back, even to another inlined
-function. That is why `read` and `Frozen.read` still have it: only `Shared.with` can look into a `Shared`, and it wants a
-closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
-that runs may read the same object.
-
-In Blood 0.0.28, keeping `@inline(always)` on `edit` and `edit_in_place` still lets closures move owned outer values into
-state (`me.edit() { mut s => s.packed.push(move surface) }`), which a non-inlined closure refuses with `moved_read_param`.
-Because `std.sync.Shared.with` is not `@inline` in Blood 0.0.28, `block_expand` cannot expand `Frozen.read` inside an
-expanded `edit`/`edit_in_place` when its closure captures `mut s`. `Frozen.read_with(mut s) { v, mut s => .. }` passes
-`mut s` explicitly through `Shared.with` so authors can read any number of `Frozen` values inside `edit` or
-`edit_in_place` without moving the `read` outside or giving up outer `move` captures.
+Even though incremental builds no longer require it for memory, keeping `@inline(always)` on `edit` and `edit_in_place`
+in Blood `0.0.30` still lets closures move owned outer values into state
+(`me.edit() { mut s => s.packed.push(move surface) }`), which a non-inlined closure refuses with `moved_read_param`.
+Likewise, `read` and `Frozen.read` call the closure directly because handing a closure on through another helper brings
+rebuild overhead back, and `read` cannot take the state out as `edit_in_place` does because an engine call inside `read`
+may re-enter and read the same object. Because `std.sync.Shared.with` is not `@inline` in Blood `0.0.30`, `block_expand`
+cannot expand `Frozen.read` inside an expanded `edit`/`edit_in_place` when its closure captures `mut s`.
+`Frozen.read_with(mut s) { v, mut s => .. }` passes `mut s` explicitly through `Shared.with` so authors can read any
+number of `Frozen` values inside `edit` or `edit_in_place` without moving the `read` outside or giving up outer `move`
+captures.
 
 `check` is another matter: it compiles nothing, so it can afford an `edit` that is a function of its own. It keeps a second copy of the
 game's Blood files in `.gdblood/edit_check`, in which `edit` is not inlined and asks for `std.tasks.Tasks`. Blood takes a closure for such
@@ -368,22 +389,36 @@ one trait.
   every game would carry them.
 - **gdblood deletes and replaces only what it can show that it made**, because names and folders prove nothing: an export
   once deleted the author's project, since Godot takes an empty path for `res://`. Everything else it refuses, with the
-  path and what to do. `own_files.sh`, `own_files.blood` and the export plugin each do this in one place:
+  path and what to do. `scripts/own_files.sh`, `pkg/gdblood_cli/own_files.blood`, and the export plugin (`source_hash.gd`)
+  each enforce this in one place:
   - A text file has the mark `Written by gdblood.` in its first line.
-  - A library has notes beside it, `.made-from`, with its hash. They name the next one before it is written, so that a
-    build which is stopped in between does not lose the proof.
+  - A library has notes beside it, `.made-from`, with its SHA-256 hash. They name the next one before it is written, so
+    that a build stopped in between does not lose the proof.
+  - **Embedded `GDBLOOD_OWNED_LIBRARY_V1` ownership marker:** every `gdblood`-compiled extension library also bakes a
+    `__attribute__((used))` read-only sentinel (`gdblood_owned_library_marker`) into `pkg/gdblood_sys/gdextension_dispatch.c`,
+    kept alive across `-fdata-sections -Wl,--gc-sections`, `-Wl,-dead_strip`, LTO, and `strip` via an exported accessor
+    (`gdblood_owned_marker()`) and a `volatile` anchor referenced from `gdblood_sys_library_init`. When `.made-from` is
+    missing or mismatched (for example after pulling a prebuilt `gdblood` library via `git pull`), all three layers
+    (Blood, shell, and GDScript) fall back to a streaming 256 KB chunk scan with a 32-byte overlap (never loading large
+    debug libraries whole into memory) to recognize `gdblood`-built libraries cleanly while still refusing unknown
+    third-party libraries.
   - A folder whose files gdblood deletes has the list `.made-by-gdblood`. Only the files in it go, and the folder only if
     it is empty then. The list is written before the files.
   - The copy of the game in which `rename` tries the new name has that list too, but goes as a whole, because Blood
     writes there as well.
   - No part of the path below the workspace may be a link.
   - What Godot converted for exports cannot have our list. There the place is the proof, and the names Godot gives.
-- **Play waits for the build.** Godot asks a plugin's `_build()` before it plays any scene, and takes the answer at once. If the
-  plugin said no and played later, Godot would print an error for each build. And no plugin can learn which scene, arguments or device
-  somebody wanted. So `_build()` keeps Godot waiting, and `running_build.gd` draws a notice and reads the window's events
-  meanwhile. Only Esc and closing the window count. Returning focus to the editor also starts a background build ahead of Play;
-  gdblood serializes builds so Play waits for it and finds the library ready. The build ends with the editor, by `setpriv` on Linux. Elsewhere
-  `gdblood` gets the editor's number with `--while`, and what it starts on Windows ends with it.
+- **Play waits for the build (with a first-launch progress banner).** Godot asks a plugin's `_build()` before it plays
+  any scene, and takes the answer at once. If the plugin said no and played later, Godot would print an error for each
+  build, and no plugin can learn which scene, arguments, or device somebody wanted. So `_build()` keeps Godot waiting,
+  and `running_build.gd` draws a notice, streams progress via its `on_progress` callback, and reads window events
+  meanwhile (only Esc, Cancel, and closing the window count). In the GUI editor, `FirstLaunchBanner` in
+  `export_plugin.gd` (strictly guarded by non-headless + `_has_editor_node()` and defensive against `@tool` hot-reload
+  field resets) displays live step status (`Step 1/2: Checking GDBlood & Blood toolchain…`, `Step 2/2: Compiling Blood
+  extension…`), elapsed time, log tail, and a Cancel button in the toolbar during initial toolchain probing and first
+  compile. Returning focus to the editor also starts a background build ahead of Play; gdblood serializes builds so Play
+  waits for it and finds the library ready. The build ends with the editor, by `setpriv` on Linux; elsewhere `gdblood`
+  gets the editor's PID with `--while`, and what it starts on Windows ends with it.
 - **The library is made before the scenes open.** Godot starts its plugins between looking through the project and opening scenes.
   A library that is loaded there gives scenes their real classes. Autoloads were read before that, so the
   plugin has them read again, closes the red script-load popups for repaired scripts, and clears Godot's errors about the missing classes from Output. An outdated library is
@@ -441,7 +476,7 @@ one trait.
   Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
   correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
   they name, a check after an edit takes 1.4 instead of 0.8 seconds of CPU time, and 480 instead of 350 MB.
-- **A new class can cost a whole check, once.** Blood 0.0.27 checks everything again when too much is new at the same time: more
+- **A new class can cost a whole check, once.** Blood `0.0.30` checks everything again when too much is new at the same time: more
   than 512 constants or generic functions, about 410 methods, or about 148 small enums with what they derive. In a game of 60
   classes that takes about 30 seconds of CPU time for the check and 35 for the build. Without the unused copies a first
   `RayCast2D` costs 1.4 and 3.4 seconds, like any other change. Some classes bring many others. Twelve of those are there from
@@ -449,8 +484,21 @@ one trait.
   a test weighs that. They cost a small game about 0.1 seconds in each check. `TextEdit` is too large by itself. A new inherited
   name brings one definition for each class that inherits it. With 259 engine classes, one name at a time is cheap and five
   at once cost a whole check.
-- **One command at a time writes these files**, under a lock on `.gdblood/generate.lock`, and each file appears whole. New
-  classes come before the list of absent ones, so Blood finds a class in one of the two at any moment.
+- **One command at a time writes these files (`.gdblood/turn`), with auto-bootstrap and K2 contention recovery:**
+  - All CLI commands that generate files or invoke Blood serialize per workspace through a unified re-entrant OS file
+    lock on `.gdblood/turn` (`pkg/gdblood_cli/one_at_a_time.blood::in_turn`), with `.gdblood/turn-holder` recording the
+    holder's PID, monotonic start timestamp, and command so waiting commands report who holds the turn and nested helpers
+    in the same process never self-deadlock. Each generated file appears atomically, and new classes are written before
+    the list of absent ones so Blood always finds a class in one of the two.
+  - Inside fresh clones and git worktrees where `.gdblood/engine` does not exist yet, `check`, `test`, `build`, `play`,
+    and `game` auto-bootstrap `.gdblood/engine` on demand under `in_turn`
+    (`pkg/gdblood_cli/engine_packages.blood::auto_bootstrap_engine_if_needed` / `ensure_engine_bootstrapped`), skipping
+    non-Blood Godot projects and pure `--rules` workspaces silently.
+  - When Blood `0.0.30`'s K2 store reports transient contention (superseded owner/selection/test run, `K2 form
+    unavailable`, or zero tests executed despite test functions existing), `extension_library.blood`,
+    `check_command.blood`, and `main.blood` automatically retry with short jittered backoff (`sleep_k2_backoff`). If
+    contention persists after retries, `gdblood` exits with code `2` and a clear diagnosis (`K2_CONTENTION_DIAGNOSIS`)
+    naming the store contention instead of a false pass or opaque compiler error.
 - **What that costs.** Blood by itself does not know a class that is named for the first time. The command always
   writes the packages before it calls Blood, so only a plain `blood check` or an editor can see that, until the next
   `generate` or build. Blood's error then says `did you mean gdblood.run_gdblood_generate.Timer`, because the
@@ -504,11 +552,11 @@ would name no line of the author's. The stack has it.
   name. It puts a symbol into the library when Blood does ask for LTO; `gdblood build` looks for that before it takes the symbols away, and
   says so if it is missing. An `ld.lld` older than Clang cannot read what Clang writes, and the build would fail, so
   then `gdblood` sets `BLOOD_LTO=off`. Blood still links with that `ld.lld`, which was tried with a stand-in only.
-- **Blood 0.0.27 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
+- **Blood `0.0.30` calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
 - **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same
   script. A release build does not, so the function is missing in the backtrace.
-- **A second folder with the same code** would compile all of it again, because Blood 0.0.27 writes the workspace's path into the debug
+- **A second folder with the same code** would compile all of it again, because Blood `0.0.30` writes the workspace's path into the debug
   information of every file, and so into the key of its own store. The script takes the path out for a debug build and keeps the
   objects under a hash of the code, the options, Clang's version and path, and itself. A build for a debugger keeps the path,
   and a release build with link-time optimization is another case. When Blood no longer names the path, this store can go.
@@ -519,7 +567,7 @@ would name no line of the author's. The stack has it.
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
 - **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
-  in Blood 0.0.27. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
+  in Blood `0.0.30`. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
   looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
   `thread_traps.c` keeps them. On Windows and macOS it stands in front of the jump itself, and keeps the message without a stack.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
@@ -595,7 +643,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.27: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood `0.0.30`: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. The code for that is written by the derive
   `gdblood.StateCode` (`state_parts.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
@@ -703,9 +751,9 @@ Types with parameters, such as `Option<Player>`, are still written out in place.
 `priv` struct of another namespace, which generated code cannot name. A type that leads back to itself is saved as deep as
 Godot lets a value be nested, and the log says that a reload loses what is deeper.
 
-**The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
-could keep it in a constant. Older versions of Blood then loaded every package again after any edit to a file with a
-class. Blood 0.0.25 and later do not, so this is worth trying.
+**The box key is a generated constant.** For non-plain states stored in `std.hot`, each class's `std.hot.BoxKey` is
+emitted as a generated constant (`ClassState.box_key()`), avoiding a per-call runtime hash. Small plain states
+(`<= 16 u64` words) bypass `std.hot` altogether via the per-cell C11 seqlock slab described above.
 
 ### Caching and interning
 
@@ -805,3 +853,48 @@ a small portable C11 GDExtension host (`pkg/gdblood_sys/blood_host.c` +
   non-ASCII path support) with atomic write-and-rename saves. `export_plugin.gd` strips
   `.blood` files to metadata-only headers on export and skips `gdblood_generated/`,
   `.gdblood/`, and `package.blood`, while registering `BloodColours` in the script editor.
+
+### Pure-Blood decision tracing (`gdblood_state.Trace`)
+
+Structured AI and simulation tracing lives in `pkg/gdblood_state/trace.blood` with zero
+Godot dependency so pure rules packages can emit `DecisionTrace` records without pulling
+in `gdblood`:
+
+- **Zero-cost default (`Trace.Off`):** `pub service Trace default Trace.Off` provides
+  `@inline(always)` no-ops (`is_on() -> false`, `push` empty). Guarded call sites using
+  `Trace.record_with() { ... }` or `Trace.if_on() { ... }` are completely dead-code-eliminated
+  by Blood `0.0.30` + Clang `-O2`, avoiding all `Vec<TraceOption>` and string allocations
+  when tracing is off.
+- **In-memory capture (`Trace.Buffer`):** `provide { gdblood_state.Trace.Buffer }` wires
+  both `Trace` and the `TraceBuffer` query service (`by_tag`, `by_actor`, `at_tick`,
+  `filter`, `to_json`) for `blood test` and `gdblood game run`.
+- **Stateless Godot bridge (`gdblood.GodotTrace`):** `pkg/gdblood/trace.blood` provides
+  a stateless `GodotTrace` layer over `gdblood_sys.GdExtensionDispatch`. Its `is_on()`
+  checks `gdblood_sys_trace_enabled()` (compiled to constant `0` in release builds and `1`
+  in debug builds) and forwards active decisions into `gdextension_dispatch.c`'s
+  fixed-capacity debug trace ring buffer, queryable live via `gdblood play trace`.
+
+### Play harness internals (`audit`, `overlay`, `diff-shots`)
+
+The `gdblood play` verification harness runs purely in Blood CLI + Godot GDScript/Image
+APIs with zero external tools (no ImageMagick, ffmpeg, or Bash):
+
+- **Spatial-hash 3D audit & clearance sweeps (`pkg/gdblood_cli/godot_tools/play_audit.gd`):**
+  UI and 3D scene audits cap node traversal (`DEFAULT_MAX_NODES`, `MAX_INTERACTIVE_CONTROLS`,
+  `MAX_MULTIMESH_AUDIT`) and index 3D geometry in a 2.0 m spatial-hash grid
+  (`SPATIAL_HASH_CELL`, capped per-bucket and large-pair budgets) to detect z-fighting,
+  coincident/duplicate meshes, and overlaps in bounded time. `audit --clearance` runs
+  3D physics capsule sweeps (default radius `0.35 m`, height `2.0 m`) against the active
+  physics space to surface head/body clearance obstructions.
+- **Zero-code visual overlays (`pkg/gdblood_cli/godot_tools/play_overlays.gd`):**
+  Built-in overlays (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`,
+  `clearance`) and opt-in custom scene providers render into nodes rooted under
+  `_GdBloodPlayOverlay` so `look`, `changed`, `tree`, `handles`, `turn`, and `audit`
+  ignore them automatically while `shot` captures them when enabled.
+- **Detached-worktree visual diffs (`pkg/gdblood_cli/play_diff_shots.blood`):**
+  `gdblood play diff-shots BASE..HEAD FILE.play` validates the script, sweeps any stale
+  dead-PID `.gdblood/diff-shots-*` worktrees, creates detached temporary git worktrees
+  for `BASE` (and non-`HEAD` targets), strips `HEAD`-specific `BLOOD` / `GDBLOOD_FOLDER`
+  / `GIT_*` env vars so `BASE` resolves its own vendored `gdblood/` and `wanted_blood`,
+  runs `FILE.play` on both refs, and composes a labeled Before/After/Diff contact sheet
+  PNG via headless Godot's `Image` API.

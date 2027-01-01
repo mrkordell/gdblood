@@ -10,7 +10,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 
 - **A rule has no engine**, and no `needs`. Other objects need the engine too, so `s.other.set_score(9)` is refused as well. Do both
   in `changed`, or in a function with `me`. Blood's own error advises `needs`; the line gdblood prints above it says what to do. A
-  rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`.
+  rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`. Helper functions in pure packages can still ask for
+  `needs { gdblood_state.Trace }` or `needs { std.Log }` — both carry zero-cost defaults (`gdblood_state.Trace.Off` and
+  `std.Log.Null`), so pure rules can call them with no `needs` of their own.
 - **A mistake in a rule changes nothing**: the object keeps the state from before it.
 - **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
   `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
@@ -86,7 +88,9 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
   cannot see this. So Godot's log gets an error each time, which names the class, method and line.
   Every `gdblood` command also warns of the plainest cases before the game runs. The engine call still runs, but a call
-  back into the object fails. Engine calls inside `read` are fine: it keeps the values it began with.
+  back into the object fails. Likewise, `provide { gdblood.GodotTrace }` (like `provide { gdblood.GodotLog }`) routes into
+  Godot's sink, so place it outside `me.edit() { ... }` (`check` rejects providing either inside `edit`). Engine calls inside
+  `read` are fine: it keeps the values it began with.
 - **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and
   reaches itself". Change several fields in one `edit`, or use a loop.
 - **Every field needs a default value**, because Godot creates objects without arguments. Only a field with
@@ -161,7 +165,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   without a word. In that function itself the call would never end. gdblood refuses such a pair, and also a trait for the
   object whose method has the name of one that gdblood writes, such as `level` for the field `level`.
 - **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
-  my_game.Barrel.State`. Otherwise Blood 0.0.27 says that the second `impl` is a duplicate definition.
+  my_game.Barrel.State`. Otherwise Blood `0.0.30` says that the second `impl` is a duplicate definition.
 - **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
 
 ## Exported fields
@@ -234,7 +238,7 @@ type. It calls this a trap.
   file again.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
-- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.27 has fibers, but in a built library
+- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood `0.0.30` has fibers, but in a built library
   one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
 
 ## When Godot's import crashes
