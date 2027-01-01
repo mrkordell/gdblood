@@ -18,7 +18,7 @@ state both plainly without hiding trade-offs.
 | **Real scripts vs GDExtension classes** | Real `Script`, attachable to any node, full `extends` inheritance and `@tool` | Real `CSharpScript`, attachable to any node, full C# inheritance and `[Tool]` | GDExtension `ClassDB` classes only (`#[derive(GodotClass)]`); no Rust-to-Rust class inheritance (use composition/traits) | **Both:** `@derive(gdblood.Class)` `ClassDB` types **and** attachable `.blood` scripts (`/// @script` / `/// @script global`) via a C11 `ScriptLanguageExtension` host. **Limit:** Blood classes cannot inherit from another Blood class (GDScript can `extends` them; C# cannot) |
 | **Compile-time checked signals & payload enums** | Godot 4 `Signal` properties exist, but argument signatures and `Variant` payloads are checked at runtime; no algebraic payload enums | `[Signal]` delegates check C#-to-C# signatures at compile time; payloads must be `Variant`-compatible (no sum-type payload enums) | Typed `#[signal]` checks signatures at compile time; custom payload enums need manual `GodotConvert`/`ToGodot` impls | `@derive(gdblood.Signal)` + `/// @handler` generate typed constants (`Main.CLICKED`) checked at compile time; `@derive(gdblood.GodotType)` / `@derive(gdblood.OneOf)` payload enums cross signals and `Variant` cleanly |
 | **Resource safety vs lifetimes vs GC** | Ref-counted `RefCounted` + manual `queue_free()` for nodes; runtime `is_instance_valid` checks only | Tracing GC (possible allocation pauses) + `IDisposable` native wrappers; dangling handles throw at runtime | No GC; `Gd<T>` smart pointers + explicit Rust lifetimes + runtime `RefCell` borrow guards (`bind`/`bind_mut` panics on re-entry); manual `queue_free()` | **No GC, no lifetimes.** Linear `Ref<T>` (`release`, `until_return`, `to_variant`) catches leaks/double-frees at compile time; `Keep<T>` stores resources in state; traps isolate to the failing call with `file:line` backtraces. Trade-off: explicit linear handling and no operator overloading (`a.add(b)`) |
-| **Warm 1-line rebuild speed** | Instant in the editor (`0 s`); CLI `--check-only` ~1.2 s | Fast incremental MSBuild (`629 ms` debug / `589 ms` release on bench suite) | Fastest warm debug (`511 ms`), slow thin-LTO release (`30.27 s`) on bench suite | Warm debug `748 ms` (`--opt=1`, trading ~0.2 s link time for 1.7×–11.5× faster debug runtime) and warm release `1.55 s` on bench suite, with shared cross-worktree cache and only referenced Godot classes compiled |
+| **Warm 1-line rebuild speed** | Instant in the editor (`0 s`); CLI `--check-only` ~1.6 s | Fast incremental MSBuild (`858 ms` debug / `707 ms` release on bench suite) | Fast warm debug (`736 ms`), slow thin-LTO release (`27.17 s`) on bench suite | Fastest compiled warm debug (**`629 ms`** with `--opt=1`, 1.2×–11.8× faster debug runtime than Rust) and fast warm release (`1.23 s`) on bench suite, with shared cross-worktree cache and only referenced Godot classes compiled |
 | **Cross-platform zero-VS builds** | Nothing to compile; export templates work from any OS | Cross-platform .NET SDK (no Visual Studio required), plus platform workloads for export | Cargo + Rustup; Windows MSVC targets usually need VS Build Tools (or `xwin`/MinGW); macOS cross-builds need SDK tooling | Native builds need **no Visual Studio or Bash** on Windows (`llvm-mingw`) and **only Apple Command Line Tools** on macOS (no Xcode/Homebrew/Bash), with one-step `install.ps1`/`install.sh` installers, `gdblood update`, and `gdblood build --target` cross-compiles. macOS signing/notarization are not automated yet |
 | **Hot reload** | First-class live reload in editor and running game | Editor assembly reload on rebuild; limited live reload in running game | Experimental GDExtension `reloadable = true` in editor; no live running-game code swap | `gdblood watch` cleanly restarts on save and live-reloads `.tres` resources on Linux. In-place editor reload (`reloadable = true` with state save/restore) is **experimental and off by default** (Linux CI tested, worker-thread reload caveat) |
 | **Platform reach** | Desktop (Linux, Windows, macOS), Android, iOS, Web (WASM), consoles (third-party ports) | Desktop, Android, iOS; Web is experimental/limited; console support varies | Desktop, Android, iOS, experimental Web (WASM) | **Desktop only today:** Linux `x86-64` (primary), Windows `x64`, macOS `arm64`. No Web, mobile, or console targets yet; live `.tres` reload is Linux-only (`gdblood play` runs on Linux, Windows, and macOS) |
@@ -94,7 +94,7 @@ deterministic integer checksum modulo `1,000,000,007` and aborts if GDScript, C#
 
 - **Hardware & OS:** AMD Ryzen 7 7700 (8 cores / 16 threads), Linux `x86_64`
 - **Godot:** `4.7.2.stable.mono.official` (headless, `Engine.max_fps = 0`, headless idle sleep disabled)
-- **Blood (`gdblood`):** `blood 0.0.28` (`#de7e0ab5`, `BLOOD_JOBS=2`)
+- **Blood (`gdblood`):** `blood 0.0.29` (`#60aab0c7`, store vintage `#0a10e4f8`, `BLOOD_JOBS=2`)
 - **Rust (`gdext`):** `rustc 1.99.1` / `cargo 1.99.1`, `godot 0.5.6` (`features = ["api-4-7"]`, release `opt-level = 3`,
   `lto = "thin"`, `codegen-units = 1`, `CARGO_BUILD_JOBS=2`)
 - **C# (.NET):** `.NET 10.0.403`, `Godot.NET.Sdk 4.7.2` (`net10.0`, compiled `-c Release` so Godot runs true Release
@@ -107,38 +107,46 @@ Measured with `python3 benchmarks/run.py --langs gdscript,csharp,rust,blood --su
 
 | Workload | GDScript (typed) | C# (.NET, Release) | Rust (debug) | Rust (release) | Blood (debug) | Blood (release) | Blood (rel) vs GD | Blood (rel) vs C# | Blood (rel) vs Rust (rel) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`pure_sim`** (512 entities × 200 steps, 32×32 grid) | 27.42 ms | 0.56 ms | 6.45 ms | **0.48 ms** | 0.56 ms | 0.51 ms | **53.87×** | **1.11×** | 0.95× |
-| **`process_ticks`** (2,000 nodes × 5 frames = 10k ticks) | 1.22 ms | 11.06 ms | 2.90 ms | **0.22 ms** | 1.75 ms | 0.57 ms | **2.15×** | **19.54×** | 0.38× |
-| **`state_edit_read`** (50k paired edit + read cycles) | 7.89 ms | **0.21 ms** | 24.83 ms | 1.32 ms | 9.54 ms | 2.02 ms | **3.91×** | 0.10× | 0.65× |
-| **`signal_storm`** (10k typed signal emits + handlers) | **1.70 ms** | 4.87 ms | 30.15 ms | 2.52 ms | 6.16 ms | 2.30 ms | 0.74× | **2.11×** | **1.09×** |
-| **`packed_array_upload`** (20 × 10k MultiMesh3D transforms) | 19.73 ms | 0.83 ms | 2.29 ms | **0.43 ms** | 0.91 ms | 0.58 ms | **34.01×** | **1.43×** | 0.74× |
+| **`pure_sim`** (512 entities × 200 steps, 32×32 grid) | 33.66 ms | 0.86 ms | 6.78 ms | **0.48 ms** | 0.57 ms | 0.49 ms | **68.14×** | **1.74×** | 0.97× |
+| **`process_ticks`** (2,000 nodes × 5 frames = 10k ticks) | 1.56 ms | 13.72 ms | 3.08 ms | **0.21 ms** | 2.53 ms | 1.19 ms | **1.31×** | **11.55×** | 0.18× |
+| **`state_edit_read`** (50k paired edit + read cycles) | 13.00 ms | **0.23 ms** | 24.26 ms | 1.30 ms | 16.88 ms | 7.17 ms | **1.81×** | 0.03× | 0.18× |
+| **`signal_storm`** (10k typed signal emits + handlers) | 2.75 ms | 6.48 ms | 30.32 ms | **2.49 ms** | 6.94 ms | 3.00 ms | 0.92× | **2.16×** | 0.83× |
+| **`packed_array_upload`** (20 × 10k MultiMesh3D transforms) | 25.60 ms | 1.21 ms | 2.35 ms | **0.44 ms** | 0.83 ms | 0.55 ms | **46.54×** | **2.19×** | 0.81× |
+
+Compiled extension sizes on Linux `x86_64`: Blood release `0.72 MiB` (`758 KB`) / debug `2.43 MiB` (`2.55 MB`) vs Rust
+`gdext` release `3.41 MiB` (`3.58 MB`) / debug `103.31 MiB` (`108.3 MB`).
 
 **Honest runtime takeaways:**
 
 - **Where Blood (`gdblood`) wins or stays near the top:**
-  - `pure_sim` (`0.51 ms`): within 5% of Rust `-O3 + LTO` (`0.48 ms`), **1.11× faster than C# Release** (`0.56 ms`), and
-    **54× faster than typed GDScript** (`27.42 ms`). Notably, **Blood debug (`0.56 ms`) is 11.5× faster than Rust debug
-    (`6.45 ms`)**, so day-to-day editor runs stay close to release speed.
-  - `signal_storm` (`2.30 ms` release / `6.16 ms` debug): fast zero-allocation signals beat both **Rust `gdext` release
-    (`2.52 ms`, 1.09× faster)** and **C# (`4.87 ms`, 2.11× faster)** — and Blood debug is **4.9× faster than Rust debug**
-    (`30.15 ms`).
-  - `packed_array_upload` (`0.58 ms` release / `0.91 ms` debug): using zero-copy `gdblood.FloatBuffer` +
-    `MultiMesh.set_float_buffer`, Blood is **34.0× faster than GDScript**, **1.43× faster than C#**, and **2.5× faster
-    in debug than Rust debug** (`2.29 ms`).
-  - `process_ticks` (`0.57 ms` release / `1.75 ms` debug): using direct plain-state `State._process(mut s, delta)`
-    dispatch, Blood is **19.5× faster than C# (.NET)** (`11.06 ms`, which pays GodotSharp per-frame managed marshaling
-    across 2,000 nodes), **2.15× faster than GDScript** (`1.22 ms`), and **1.66× faster in debug than Rust debug**
-    (`2.90 ms`).
+  - `pure_sim` (`0.49 ms`, faster than `0.0.28`'s `0.51 ms`): within 3% of Rust `-O3 + LTO` (`0.48 ms`), **1.74× faster
+    than C# Release** (`0.86 ms`), and **68.1× faster than typed GDScript** (`33.66 ms`). Notably, **Blood debug
+    (`0.57 ms`) is 11.8× faster than Rust debug (`6.78 ms`)**, so day-to-day editor runs stay close to release speed.
+  - `packed_array_upload` (`0.55 ms` release / `0.83 ms` debug, faster than `0.0.28`'s `0.58 ms` / `0.91 ms`): using
+    zero-copy `gdblood.FloatBuffer` + `MultiMesh.set_float_buffer`, Blood is **46.5× faster than GDScript**, **2.19×
+    faster than C#**, and **2.82× faster in debug than Rust debug** (`2.35 ms`).
+  - `process_ticks` (`1.19 ms` release / `2.53 ms` debug): using direct plain-state `State._process(mut s, delta)`
+    dispatch, Blood is **11.6× faster than C# (.NET)** (`13.72 ms`, which pays GodotSharp per-frame managed marshaling
+    across 2,000 nodes), **1.31× faster than GDScript** (`1.56 ms`), and **1.22× faster in debug than Rust debug**
+    (`3.08 ms`).
+  - `signal_storm` (`3.00 ms` release / `6.94 ms` debug): beats **C# (`6.48 ms`, 2.16× faster)**, stays close to
+    GDScript (`2.75 ms`) and Rust release (`2.49 ms`), and runs **4.37× faster in debug than Rust debug** (`30.32 ms`).
+  - **Debug-mode performance across the board:** Blood debug (`--opt=1`) beats Rust debug (`-O0`) on **all 5 workloads
+    (1.22×–11.8× faster)**.
 - **Where Rust, C#, and GDScript win (and why):**
-  - **Rust release wins `process_ticks` (`0.22 ms` vs `0.57 ms`) and `packed_array_upload` (`0.43 ms` vs `0.58 ms`):**
-    Rust's `INode::process(&mut self)` avoids gdblood's trap-isolation/version-tracking wrapper around plain-state ticks,
-    and Rust's `PackedFloat32Array::as_mut_slice()` writes directly to the raw slice without Blood's chunked
-    `set_translations3d` helper loop.
-  - **C# (.NET) wins `state_edit_read` (`0.21 ms` vs Rust `1.32 ms` / Blood `2.02 ms`):** C# reads and writes managed
+  - **Rust release leads `pure_sim` (`0.48 ms`), `process_ticks` (`0.21 ms`), `signal_storm` (`2.49 ms`), and
+    `packed_array_upload` (`0.44 ms`):** Rust's `INode::process(&mut self)` avoids gdblood's trap-isolation and
+    `Shared`-box synchronization around plain-state ticks, and `PackedFloat32Array::as_mut_slice()` writes directly to
+    the raw slice without Blood's chunked `set_translations3d` helper loop.
+  - **C# (.NET) wins `state_edit_read` (`0.23 ms` vs Rust `1.30 ms` / Blood `7.17 ms`):** C# reads and writes managed
     `Node` fields directly with no runtime re-entrancy borrow guard, whereas both Blood (`ObjectState` `edit`/`read`) and
     Rust `gdext` (`GdCell` `bind_mut`/`bind`) acquire and release a runtime guard on every access.
-  - **GDScript wins `signal_storm` (`1.70 ms` vs Blood `2.30 ms` / Rust `2.52 ms` / C# `4.87 ms`):** in-VM GDScript
-    signals stay inside the engine without crossing the GDExtension or `.NET` boundary.
+  - **Blood `0.0.29` `ObjectState` guard trade-off:** Compared to Blood `0.0.28`, `0.0.29` made pure compute (`pure_sim`)
+    and bulk buffer uploads (`packed_array_upload`) faster, but Blood `0.0.29`'s updated `Shared` hot-box synchronization
+    (`hot_slot_claim` / `hot_speck_dec`) added ~50–60 ns per `ObjectState` open/close, slowing fine-grained
+    `state_edit_read` (`2.02 ms -> 7.17 ms`), `process_ticks` (`0.57 ms -> 1.19 ms`), and `signal_storm` (`2.30 ms ->
+    3.00 ms`). In real games, batch mutations inside a single `me.edit() { mut s => ... }` block rather than looping
+    tens of thousands of tiny `edit`/`read` guards.
 
 ### Iteration loop timings (`--jobs 2`, lower is better)
 
@@ -151,12 +159,12 @@ Godot-linked package symmetrically; fastest result in each column is bolded):
 
 | Language | Cold Debug | Cold Release | Warm 1-Line Debug | Warm 1-Line Release | Warm Type-Error Feedback |
 |---|---:|---:|---:|---:|---:|
-| **Blood (`gdblood`)** | 6.94 s | 14.98 s | 748 ms | 1.55 s | **154 ms** (`gdblood check --quick`) |
-| **Rust (`gdext`)** | 37.26 s | 91.92 s | **511 ms** | 30.27 s | 264 ms (`cargo check`) |
-| **C# (.NET)** | **1.29 s** | **1.21 s**† | 629 ms | **589 ms** | 541 ms (`dotnet build --no-restore`) |
-| **GDScript** | N/A | N/A | 1.22 s\* | N/A | 1.22 s\* (`godot --check-only`) |
+| **Blood (`gdblood`)** | 9.48 s | 14.70 s | **629 ms** | 1.23 s | **171 ms** (`gdblood check --quick`) |
+| **Rust (`gdext`)** | 38.63 s | 78.15 s | 736 ms | 27.17 s | 334 ms (`cargo check`) |
+| **C# (.NET)** | **1.63 s** | **1.67 s**† | 858 ms | **707 ms** | 692 ms (`dotnet build --no-restore`) |
+| **GDScript** | N/A | N/A | 1.65 s\* | N/A | 1.59 s\* (`godot --check-only`) |
 
-*\*GDScript has no compile step; CLI `godot --headless --check-only` includes cold Godot startup (~1.2 s), whereas
+*\*GDScript has no compile step; CLI `godot --headless --check-only` includes cold Godot startup (~1.6 s), whereas
 inside the Godot editor parse and type feedback is effectively instant.*
 
 *†C# compiles only the small game assembly against pre-compiled NuGet `GodotSharp` binaries and emits IL (no LLVM
@@ -164,18 +172,18 @@ codegen/LTO).*
 
 **Honest iteration takeaways:**
 
-- **Cold native builds (`--jobs 2`, truly empty stores):** Blood (`6.94 s` debug / `14.98 s` release) is **5.37× faster
-  than Rust `gdext`** on cold debug (`37.26 s`) and **6.14× faster** on cold release (`91.92 s`), while C# (.NET) wins
-  cold builds overall (`1.29 s` / `1.21 s`) because `GodotSharp` ships pre-compiled and Roslyn emits IL rather than
+- **Warm 1-line debug rebuild (Godot-linked package):** **Blood `0.0.29` (`629 ms`)** improved 16% from `0.0.28`
+  (`748 ms`) and **now leads every compiled toolchain** — **1.17× faster than Rust `gdext` (`736 ms`)** and **1.36×
+  faster than C# (`858 ms`)**, while still shipping `--opt=1` debug codegen that runs 1.2×–11.8× faster than Rust debug.
+- **Warm 1-line type-error feedback (Godot-linked package):** **Blood `gdblood check --quick` (`171 ms`)** leads all
+  four CLI toolchains — **1.96× faster than Rust `cargo check` (`334 ms`)**, **4.05× faster than C# `dotnet build
+  --no-restore` (`692 ms`)**, and **9.3× faster than headless Godot `--check-only` (`1.59 s`)**.
+- **Warm 1-line release rebuild:** C# (`707 ms`) leads overall (IL emit only), while **Blood (`1.23 s`, 21% faster than
+  `0.0.28`'s `1.55 s`)** is **22.1× faster than Rust `gdext`** (`27.17 s` with thin LTO).
+- **Cold native builds (`--jobs 2`, truly empty stores):** Blood (`9.48 s` debug / `14.70 s` release) is **4.07× faster
+  than Rust `gdext`** on cold debug (`38.63 s`) and **5.32× faster** on cold release (`78.15 s`), while C# (.NET) leads
+  cold builds overall (`1.63 s` / `1.67 s`) because `GodotSharp` ships pre-compiled and Roslyn emits IL rather than
   native LLVM machine code.
-- **Warm 1-line release rebuild:** C# (`589 ms`) leads overall, while Blood (`1.55 s`) is **19.5× faster than Rust
-  `gdext`** (`30.27 s` with thin LTO).
-- **Warm 1-line debug rebuild (Godot-linked package):** Rust (`511 ms`) leads, C# (`629 ms`) is second, and Blood
-  (`748 ms`) is third — Blood's `--opt=1` debug codegen costs ~0.24 s more per warm debug link than Rust's `-O0` debug
-  build, in exchange for 1.7×–11.5× faster debug runtime performance across all 5 workloads.
-- **Warm 1-line type-error feedback (Godot-linked package):** **Blood `gdblood check --quick` (`154 ms`)** leads all
-  four CLI toolchains — **1.71× faster than Rust `cargo check` (`264 ms`)**, **3.51× faster than C# `dotnet build
-  --no-restore` (`541 ms`)**, and **7.9× faster than headless Godot `--check-only` (`1.22 s`)**.
 
 For micro-timings comparing gdblood's `--for-debugger`, `--debug`, and `--release` modes, see
 [Debug and release builds](PLATFORMS.md#debug-and-release-builds).
