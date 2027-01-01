@@ -107,6 +107,18 @@ pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sy
         return 0
     }
     let options = read_rename_options(words)?
+    let verified_blood = require_blood_toolchain(gdblood)?
+    let needs_env_blood = match std.sys.Env.var("BLOOD") {
+        .Some(existing) => existing != verified_blood
+        .None => true
+    }
+    if needs_env_blood {
+        return provide { std.sys.Env.With([("BLOOD", verified_blood)]) } { run_rename_checked(gdblood, here, words, move options)? }
+    }
+    run_rename_checked(gdblood, here, words, move options)?
+}
+
+priv fn run_rename_checked(gdblood: str, here: str, words: Vec<str>, move options: RenameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let is_dry_run = options.is_dry_run
     let names: Vec<str> = [word.clone() for word in words if !word.starts_with("-")]
     if read_unfinished_rename(find_workspace(here)?)? is .Some(unfinished) {

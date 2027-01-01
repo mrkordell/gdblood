@@ -150,9 +150,28 @@ pub fn run_game_command(here: str, gdblood: str, words: Vec<str>) -> u8 needs { 
                 clean_programs(root)?
                 0
             }
-            "run" => run_and_show(root, gdblood, here, options)?
-            "compare" => compare_and_show(root, gdblood, here, options)?
-            "profile" => profile_and_show(root, gdblood, here, options)?
+            "run" | "compare" | "profile" => {
+                let verified_blood = require_blood_toolchain(gdblood)?
+                let needs_env_blood = match std.sys.Env.var("BLOOD") {
+                    .Some(existing) => existing != verified_blood
+                    .None => true
+                }
+                if needs_env_blood {
+                    provide { std.sys.Env.With([("BLOOD", verified_blood)]) } {
+                        match options.verb {
+                            "run" => run_and_show(root, gdblood, here, options)?
+                            "compare" => compare_and_show(root, gdblood, here, options)?
+                            _ => profile_and_show(root, gdblood, here, options)?
+                        }
+                    }
+                } else {
+                    match options.verb {
+                        "run" => run_and_show(root, gdblood, here, options)?
+                        "compare" => compare_and_show(root, gdblood, here, options)?
+                        _ => profile_and_show(root, gdblood, here, options)?
+                    }
+                }
+            }
             _ => fail Stopped { reason: "`gdblood game` does not know `${options.verb}`: write `gdblood game run ${options.verb}` to run a command of that name\n$GAME_USAGE" }
         }
     } catch {

@@ -19,11 +19,24 @@ priv fn first_nonempty_line(path: str) -> str needs { std.sys.Fs } {
     text.split("\n")[0].trim().clone()
 }
 
-/// Version string from a PR #110 release archive's `VERSION` file (beside `gdblood`, `GDBLOOD_TOOLS`,
-/// or the executable), falling back to the compiled-in `GDBLOOD_VERSION`.
+/// Version string from a release archive's `VERSION` file or vendored `pkg/gdblood_cli/version.blood`
+/// (preferring `gdblood`, then `GDBLOOD_TOOLS`, then beside the executable), falling back to `GDBLOOD_VERSION`.
 pub fn gdblood_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if gdblood != "" {
+        let from_file = first_nonempty_line(std.path.join(gdblood, "VERSION"))
+        if from_file != "" {
+            return if from_file.starts_with("v") && from_file.len() > 1 { from_file[1..].clone() } else { from_file }
+        }
+        let ver_src = std.path.join(gdblood, "pkg/gdblood_cli/version.blood")
+        if exists(ver_src) {
+            if (try read_file(ver_src)).ok() is .Some(text) {
+                if text_between(text, "pub const GDBLOOD_VERSION: str = \"", "\"") is .Some(ver) && ver.trim() != "" {
+                    return ver.trim().clone()
+                }
+            }
+        }
+    }
     let roots: Vec<str> = []
-    if gdblood != "" { roots.push(gdblood.clone()) }
     if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
         if tools != "" && !roots.contains(tools) { roots.push(with_slashes(tools)) }
     }
@@ -69,21 +82,16 @@ pub fn gdblood_commit(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.
 }
 
 /// Describes the active Blood toolchain for `--version`, never failing if Blood is absent.
-pub fn detected_blood_version() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn detected_blood_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let wanted = (try wanted_blood(gdblood)).ok() ?? WANTED_BLOOD.clone()
     let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
     let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
-    let program: Option<str> = if std.sys.Env.var("BLOOD") is .Some(named) {
-        std.sys.which(named, .AllowScripts)
-    } else if choose_blood(tools) is .Some(found) {
-        .Some(found)
-    } else {
-        std.sys.which("blood", .AllowScripts)
+    match select_blood(tools, wanted) {
+        .Exact { path } => (try version_among(tools, path)).ok() ?? "not found (requires $wanted)"
+        .Newer { version, .. } => "$version (wants $wanted)"
+        .Older { version, .. } => "$version (wants $wanted)"
+        .Broken { .. } | .Missing => "not found (requires $wanted)"
     }
-    let chosen = program ?? return "not found (requires $WANTED_BLOOD)"
-    let found = (try version_among(tools, chosen)).ok() ?? ""
-    if found == "" { return "not found (requires $WANTED_BLOOD)" }
-    if "$found ".starts_with("blood $WANTED_BLOOD ") { return found }
-    "$found (wants $WANTED_BLOOD)"
 }
 
 /// Formats the multi-line `--version` output.
@@ -94,5 +102,5 @@ pub fn format_version(version: str, commit: str, blood: str, target: str) -> str
 
 /// Full `--version` text for this gdblood installation.
 pub fn show_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    format_version(gdblood_version(gdblood), gdblood_commit(gdblood), detected_blood_version(), host_target())
+    format_version(gdblood_version(gdblood), gdblood_commit(gdblood), detected_blood_version(gdblood), host_target())
 }

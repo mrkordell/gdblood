@@ -30,6 +30,10 @@ test "gdblood_commit reads COMMIT marker and avoids parent repo bleed" {
         assert gdblood_version(vendored) == GDBLOOD_VERSION
         write_file(std.path.join(release, "VERSION"), "v0.2.1-rc1\n")?
         assert gdblood_version(release) == "0.2.1-rc1"
+        // A vendored gdblood/ tree without a top-level VERSION file still reports its own version.blood.
+        std.sys.Fs.make_dir_all(std.path.join(vendored, "pkg/gdblood_cli"))?
+        write_file(std.path.join(vendored, "pkg/gdblood_cli/version.blood"), "pub const GDBLOOD_VERSION: str = \"0.6.3\"\n")?
+        assert gdblood_version(vendored) == "0.6.3"
     } catch { _ => { assert false } }
 }
 
