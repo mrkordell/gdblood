@@ -38,6 +38,7 @@ var dvr: RefCounted
 var pins: RefCounted
 var turn: RefCounted
 var perf: RefCounted
+var overlays: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var recent_errors: Array[Dictionary] = []
@@ -119,6 +120,8 @@ func _initialize() -> void:
 	turn.play = self
 	perf = load(get_script().resource_path.get_base_dir().path_join("play_perf.gd")).new()
 	perf.play = self
+	overlays = load(get_script().resource_path.get_base_dir().path_join("play_overlays.gd")).new()
+	overlays.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -207,6 +210,8 @@ func _finalize() -> void:
 		root.window_input.disconnect(pins.on_window_input)
 	if pins != null:
 		pins._clear_pin_ui()
+	if overlays != null:
+		overlays.cleanup()
 	if dvr != null:
 		dvr._clear_overlay()
 	if peer:
@@ -430,6 +435,10 @@ func run(ask: Dictionary) -> void:
 			await player.click_world(rest, count)
 		"camera":
 			await player.camera(rest)
+		"camera2d":
+			await player.camera2d(rest)
+		"overlay":
+			await overlays.cmd_overlay(rest)
 		"hold":
 			await player.hold(rest)
 		"release":
@@ -498,6 +507,8 @@ func wait_for(condition: String, most: int) -> void:
 # Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
 # while it is drawn, such as `TIME` in a shader.
 func draw() -> void:
+	if overlays != null:
+		overlays.refresh_if_active()
 	var t0 := Time.get_ticks_usec()
 	RenderingServer.force_draw(false, float(frame - drawn) / Engine.physics_ticks_per_second)
 	if perf:

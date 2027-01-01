@@ -6,7 +6,8 @@ namespace gdblood_cli
 pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..] | again | log [LINES] | stop
-           gdblood play [run] [--jobs N] [--perf] [--shot-on-fail DIR] [--max-fps 10] FILE.play ..
+           gdblood play [run] [--jobs N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] FILE.play ..
+           gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--json]
            gdblood play help more
 
     Plays a Godot game with nobody at the screen (frozen between commands).
@@ -14,33 +15,33 @@ pub const PLAY_USAGE: str = """
 
     Core commands
       "look [NODE] [--interactive] [--filter TEXT]"  what is on screen (words, place, [@N] handle)
-      "press TARGET"                                 press a button, menu item, tab, or row
-      "click TARGET|x,y [right|middle] [--index N]"  click by words, @N handle, node, or pixels
+      "press TARGET" / "click TARGET|x,y"            press buttons/tabs/rows or click by words/@N/pixels
       "click-world TARGET" / "hover-world TARGET"    project 3D `x,y,z`, Node3D, @N, or @place
-      "camera [look-at T | set x,y,z | turn y,p]"    inspect or aim active Camera3D
+      "camera ..." / "camera2d [set x,y [zoom z]]"   inspect or aim active Camera3D / Camera2D
+      "overlay <list|off>"                           debug overlays (wireframe, ui-boxes, bounds, collisions, clearance)
       "key KEY" / "type [@N] TEXT"                   press keys (`Space`, `Ctrl+S`) or type text
       "drag FROM TO" / "wheel TARGET dir N"          drag controls/world or scroll (`scroll`)
       "hover TARGET" / "hold TARGET" / "release"     hover for tooltips or keep buttons/keys down
       "step [N]" / "wait EXPR [--frames N]"          advance frames (`frames`) or wait for truth
       "get NODE | $$Node.field" / "set N.prop = V"   inspect nodes, fields, or expressions
-      "shot out.png"                                 capture a PNG screenshot (needs non-headless)
+      "shot <name | out.png>"                        capture a named or file-path PNG (needs non-headless)
       "audit [NODE] [--ui] [--scene] [--errors]"     check UI hygiene, scene sanity, and errors
 
     Sessions & scripts
       start --close ...      isolated one-shot session; always stops Godot on pass, failure, or signal
       start --ui-only ...    sticky UI-only mode (`GDBLOOD_PLAY_UI_ONLY=1`); skips Blood FFI reads
       .gdblood-play-ignore   glob patterns (`spent_us`, `World/Grid.occupancy_bytes`) skipped in deltas
-      gdblood play F.play    run `.play` scripts (parallel by default, `--jobs N`, `--perf`)
-
-    Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`,
-    `filmstrip`, `diff-shot`, `zoom`, `record`/`replay`, `say`, `pin`/`pins`) and `.play` syntax.
+      gdblood play F.play    run `.play` scripts (`--jobs N`, `--perf`, `--sheet OUT.png`)
+    Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`, `filmstrip`, `diff-shot`, `zoom`, `replay`, `say`, `pins`).
     """
 
 pub const PLAY_USAGE_MORE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only]
                               [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
                               [--game GAME] [--save FILE] [COMMAND ..]
-           gdblood play run [--jobs N | -j N] [--perf] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--channel-threshold N] [--headless] [--json]
+           gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N] [--headless] [--json]
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
            gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
            gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
@@ -48,6 +49,17 @@ pub const PLAY_USAGE_MORE: str = """
            gdblood play pins [--clear] [--json]
 
     Advanced & inspection commands
+      "camera2d [inspect | set x,y [zoom z]]"
+                                    inspect or position/zoom the active Camera2D (reports `no_camera2d` when absent)
+      "overlay <list|off>"          toggle built-in visual overlays (`wireframe`, `overdraw`, `collisions`, `bounds`,
+                                    `ui-boxes`, `clearance`, `off`) or custom game hooks (`gdblood_overlay(name, enabled)`
+                                    on group `gdblood_overlay_provider` or scene root); hidden from `look`/`changed`/`audit`
+      "shot <name | out.png>"       capture a named shot (e.g. `shot overview`, composed by `play run --sheet OUT.png`
+                                    and matched by `play diff-shots`) or an explicit PNG path
+      "diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N]"
+                                    runs `FILE.play` on `BASE` (in an isolated temp worktree) and `HEAD`, matches shots
+                                    by name, sorts by largest changed %, and writes a Before/After/Diff contact sheet.
+                                    With `--threshold N` (0..100%), exits 1 if any shot exceeds N% changed pixels or is missing.
       "places [WxH | x1,y1 x2,y2 | hover]"
                                     a map in letters of what lies where, 12 x 8 points (or custom grid/region/hover)
       "tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]"
@@ -96,14 +108,16 @@ pub const PLAY_USAGE_MORE: str = """
       "expect still $$Player.lives == 3"     # true before and after the input
       "expect max_frame_ms < 25"            # CPU frame-time gate (`p95_frame_ms`, `step_max_frame_ms`, ...)
       "audit [--ignore KIND]"               # 1-line check in `.play` (defaults to `--fail-on error`)
+      "camera2d set 100,200 zoom 2"         # stage Camera2D; use `overlay ui-boxes,bounds` + `shot overview`
 
     `gdblood play run shop.play` (or `gdblood play shop.play`) runs scripts in isolated games, parallel by default
     (`min(files, 4)` workers; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pixel clicks require `anywhere`.
-    `--save` copies a save beside the `.play` file. `again` rebuilds, restarts, and replays all session commands.
-    `log [N]` prints Godot's output. Idle games end after 15 minutes; hangs stop after `--patience` seconds (default 10).
+    `--sheet OUT.png` composes all captured `shot` PNGs into one labeled contact sheet. `--save` copies a save beside the `.play` file.
+    `again` rebuilds, restarts, and replays all session commands. `log [N]` prints Godot's output.
+    Idle games end after 15 minutes; hangs stop after `--patience` seconds (default 10).
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "press", "action", "key", "type", "click", "click-world", "camera", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "press", "action", "key", "type", "click", "click-world", "camera", "camera2d", "overlay", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -215,6 +229,14 @@ pub struct Player {
     tie_to_starter: bool = false
     /// Optional isolated user-data directory (`XDG_DATA_HOME` on Linux, `APPDATA` on Windows).
     user_data_dir: str = ""
+    /// Optional directory where named `shot <name>` PNGs are saved (used by `play run` and `diff-shots`).
+    shot_dir: str = ""
+    /// Number of shots taken in this player instance.
+    shot_count: u64 = 0
+    /// Tracks sanitized shot names already captured to avoid overwriting duplicates.
+    seen_shot_names: Map<str, u64> = Map.new()
+    /// Records the most recent successful `shot` for `play run --sheet` and `diff-shots`.
+    last_shot: Option<CapturedShot> = .None
     session: PlaySession
     /// Where it writes. A game of `play run` has a folder of its own, and leaves the one alone that somebody plays.
     place: str
@@ -240,6 +262,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_close = flags.is_close
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
+    left = normalize_single_diff_shots(left)
     left = normalize_single_zoom(left)
     if left.len() >= 2 && left[0] == "help" && left[1] == "more" {
         std.sys.Stdio.write_out("$PLAY_USAGE_MORE\n")?
@@ -261,6 +284,10 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
     let _ = own_folder(workspace.root, PLAYED)?
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
+    if left[0] == "diff-shots" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
+        return run_diff_shots_command(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))?
+    }
     if left[0] == "run" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only }, left.slice(1, left.len()))?
@@ -487,7 +514,7 @@ pub fn is_direct_play_script(left: Vec<str>) -> bool {
             i += 1
             continue
         }
-        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" {
+        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" || word == "--sheet" || word == "--shots-dir" {
             if i + 1 >= left.len() { return false }
             i += 2
             continue
@@ -587,7 +614,7 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
     if words[0].contains(" ") || rest_is_commands { return words.clone() }
     let v = words[0].clone()
-    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "click-world" || v == "hover" || v == "hover-world" || v == "camera" {
+    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "click-world" || v == "hover" || v == "hover-world" || v == "camera" || v == "camera2d" || v == "overlay" || v == "shot" {
         let parts: Vec<str> = [v]
         for i in 1..words.len() { parts.push(quote_dvr_token(words[i])) }
         return [std.text.join(parts, " ")]
@@ -1320,9 +1347,20 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let words: Vec<str> = []
     for word in text.split(" ") { if word != "" { words.push(word.clone()) } }
     let verb = words[0].clone()
+    let shot_label = ""
+    let shot_path = ""
     if verb == "shot" {
-        let name = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { p.file("shot.png") }
-        words = [verb.clone(), path_from(resolved(".")?, name)]
+        let raw_arg = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { "" }
+        p.shot_count += 1
+        let (lbl, resolved_path, needs_mkdir) = resolve_shot_path(raw_arg, p.shot_dir, p.file("shot.png"), p.file("shots"), resolved(".")?, p.shot_count, mut p.seen_shot_names)
+        if needs_mkdir {
+            if (try std.path.parent(resolved_path)).ok() is .Some(parent_dir) {
+                std.sys.Fs.make_dir_all(parent_dir)?
+            }
+        }
+        shot_label = lbl
+        shot_path = resolved_path.clone()
+        words = [verb.clone(), resolved_path]
     } else if verb == "filmstrip" {
         let rest_str = if trimmed_cmd.len() > "filmstrip".len() { trimmed_cmd["filmstrip".len()..].trim() } else { "" }
         let parsed = parse_filmstrip_args(split_quoted(rest_str), resolved(".")?)?
@@ -1366,6 +1404,11 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let answer = p.read_answer(command, received) catch {
         std.json.Bad { .. } => fail Stopped { reason: "the game gave an answer that nobody can read: $received" }
         Stopped { reason } => fail Stopped { reason }
+    }
+    if verb == "shot" && answer.error == "" && shot_path != "" {
+        p.last_shot = .Some(CapturedShot { name: shot_label, path: shot_path, frame: answer.frame ?? 0 })
+    } else if verb == "shot" {
+        p.last_shot = .None
     }
     if reason != "" { if answer.error == "" { answer.text = reason.clone() } else { answer.error = "not yet: $reason. ${answer.error}" } }
     let passed = if verb == "step" || verb == "frames" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }

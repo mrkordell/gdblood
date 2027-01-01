@@ -2264,3 +2264,137 @@ func _verify_camera_staged(cam: Camera3D, ok_msg: String) -> void:
 	var info := _camera_info(cam)
 	play.reply.value = info
 	play.reply.text = "%s (at %s, rot %s deg)" % [ok_msg, _fmt_vec3(actual_pos), _fmt_vec3(cam.global_rotation_degrees)]
+
+
+# ---------------------------------------------------------------------------
+# 2D camera staging (`camera2d inspect` / `camera2d set X,Y [zoom Z]`)
+# ---------------------------------------------------------------------------
+
+func _fmt_vec2(v: Vector2) -> String:
+	return "%s,%s" % [str(snappedf(v.x, 0.01)), str(snappedf(v.y, 0.01))]
+
+
+func _parse_vec2(text: String) -> Variant:
+	var cleaned := text.strip_edges()
+	if cleaned.begins_with("(") and cleaned.ends_with(")"):
+		cleaned = cleaned.substr(1, cleaned.length() - 2)
+	var parts := cleaned.split(",")
+	if parts.size() != 2:
+		return null
+	var p0 := parts[0].strip_edges()
+	var p1 := parts[1].strip_edges()
+	if not (p0.is_valid_float() and p1.is_valid_float()):
+		return null
+	var v := Vector2(float(p0), float(p1))
+	if is_nan(v.x) or is_inf(v.x) or is_nan(v.y) or is_inf(v.y):
+		return null
+	return v
+
+
+func _camera2d_info(cam: Camera2D) -> Dictionary:
+	return {
+		"node": play.short_path(cam),
+		"position": play.plain(cam.global_position),
+		"zoom": play.plain(cam.zoom),
+		"rotation_deg": snappedf(cam.global_rotation_degrees, 0.01),
+		"offset": play.plain(cam.offset),
+		"enabled": cam.enabled,
+	}
+
+
+func camera2d(rest: String) -> void:
+	var cam: Camera2D = play.root.get_camera_2d()
+	if cam == null:
+		_set_world_error("no_camera2d", "no active Camera2D in the scene")
+		return
+	var trimmed := rest.strip_edges()
+	if trimmed.is_empty() or trimmed == "inspect" or trimmed == "info" or trimmed == "get":
+		var info := _camera2d_info(cam)
+		play.reply.value = info
+		play.reply.text = "camera2d %s at (%s) zoom (%s) rot %.1f deg" % [
+			info.node,
+			_fmt_vec2(cam.global_position),
+			_fmt_vec2(cam.zoom),
+			cam.global_rotation_degrees,
+		]
+		return
+	if trimmed.begins_with("set "):
+		var args := trimmed.substr("set ".length()).strip_edges()
+		var pos_str := args
+		var zoom_str := ""
+		var z_idx := args.find(" zoom ")
+		if z_idx >= 0:
+			pos_str = args.left(z_idx).strip_edges()
+			zoom_str = args.substr(z_idx + " zoom ".length()).strip_edges()
+		var parsed_pos: Variant = _parse_vec2(pos_str)
+		if not (parsed_pos is Vector2):
+			play.reply.error = "write it as: camera2d set x,y [zoom z]"
+			return
+		var pos: Vector2 = parsed_pos
+		var has_zoom := false
+		var zoom_vec := cam.zoom
+		if not zoom_str.is_empty():
+			has_zoom = true
+			if zoom_str.contains(","):
+				var parsed_z: Variant = _parse_vec2(zoom_str)
+				if not (parsed_z is Vector2) or parsed_z.x <= 0.0 or parsed_z.y <= 0.0:
+					play.reply.error = "camera2d zoom must be positive (e.g. zoom 2 or zoom 2,2)"
+					return
+				zoom_vec = parsed_z
+			else:
+				if not zoom_str.is_valid_float():
+					play.reply.error = "camera2d zoom must be a positive number (e.g. zoom 2)"
+					return
+				var zf := float(zoom_str)
+				if is_nan(zf) or is_inf(zf) or zf <= 0.0:
+					play.reply.error = "camera2d zoom must be a positive finite number"
+					return
+				zoom_vec = Vector2(zf, zf)
+		cam.global_position = pos
+		if has_zoom:
+			cam.zoom = zoom_vec
+		if cam.position_smoothing_enabled:
+			cam.reset_smoothing()
+		var msg := "moved camera2d %s to (%s)%s" % [
+			play.short_path(cam),
+			_fmt_vec2(pos),
+			" zoom (%s)" % _fmt_vec2(zoom_vec) if has_zoom else "",
+		]
+		await _verify_camera2d_staged(cam, pos, zoom_vec, has_zoom, msg)
+		return
+	play.reply.error = "write it as: camera2d [inspect] or camera2d set x,y [zoom z]"
+
+
+func _verify_camera2d_staged(cam: Camera2D, wanted_pos: Vector2, wanted_zoom: Vector2, check_zoom: bool, ok_msg: String) -> void:
+	await play.frames(1)
+	if not is_instance_valid(cam) or not cam.is_inside_tree():
+		_set_world_error("camera2d_overridden", "camera2d_overridden: Camera2D was freed or removed on the next frame")
+		return
+	var active := play.root.get_camera_2d()
+	if active != cam:
+		var ctrl := _camera_controller_name(active if active else cam)
+		_set_world_error(
+			"camera2d_overridden",
+			"camera2d_overridden: active Camera2D switched to %s on the next frame (controlled by %s)" % [play.short_path(active) if active else "none", ctrl],
+			{"camera": play.short_path(cam), "active_camera": play.short_path(active) if active else "", "controller": ctrl},
+		)
+		return
+	var pos_drift := cam.global_position.distance_to(wanted_pos)
+	var zoom_drift := cam.zoom.distance_to(wanted_zoom) if check_zoom else 0.0
+	if pos_drift > 0.5 or zoom_drift > 0.01:
+		var ctrl := _camera_controller_name(cam)
+		_set_world_error(
+			"camera2d_overridden",
+			"camera2d_overridden: %s moved/zoomed Camera2D back on the next frame (requested pos=%s, got pos=%s). Move the game's camera controller instead" % [ctrl, _fmt_vec2(wanted_pos), _fmt_vec2(cam.global_position)],
+			{
+				"camera": play.short_path(cam),
+				"controller": ctrl,
+				"requested_position": play.plain(wanted_pos),
+				"actual_position": play.plain(cam.global_position),
+				"position_drift": snappedf(pos_drift, 0.01),
+			},
+		)
+		return
+	var info := _camera2d_info(cam)
+	play.reply.value = info
+	play.reply.text = "%s (at %s, zoom %s)" % [ok_msg, _fmt_vec2(cam.global_position), _fmt_vec2(cam.zoom)]
