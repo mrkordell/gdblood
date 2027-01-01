@@ -61,7 +61,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool, gen
         }
     }
     for entry in list_folder(generated)? {
-        if !(entry.kind is .File) || !entry.name.ends_with(".blood") || entry.name.ends_with("_tests.blood") { continue }
+        if !(entry.kind is .File) || !entry.name.ends_with(".blood") || is_test_path(entry.name) { continue }
         let text = read_file(std.path.join(generated, entry.name))?
         add_words(mut words, text, true)
         own.push(("gdblood/generated/${entry.name}", move text))
@@ -127,7 +127,7 @@ priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fail
                 continue
             }
             let is_source = entry.name.ends_with(".blood") || entry.name.ends_with(".c") || entry.name.ends_with(".h")
-            if is_source && !entry.name.ends_with("_tests.blood") { paths.push(path) }
+            if is_source && !is_test_path(path) { paths.push(path) }
         }
     }
     paths

@@ -26,7 +26,7 @@ priv const MAX_BOUND_VALUES: u64 = 4
 priv const SYSTEM_LAYERS: str = "std.tasks.PoolTasks, std.sys.Threads.Live, std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.Net.Live, std.sys.SystemProcess, std.sys.Random.Live, std.sys.SystemStdio"
 
 // The names for the engine in a `needs`. Every class gets it.
-priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch", "gdblood.ValueStack"]
+priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch", "gdblood_sys.LogSink", "gdblood.ValueStack"]
 
 // A bundle of bundles ends somewhere, but Blood says so only later.
 priv const MAX_BUNDLES: u64 = 16
@@ -334,6 +334,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     let mistakes = find_calls_in_edit(source.files, source.declared, source.bindings)
     for problem in find_replaced_texts(source.files, source.declared) { mistakes.push(problem.clone()) }
     for problem in find_lists_in_functions(source.files) { mistakes.push(problem.clone()) }
+    for problem in find_theme_type_variations(source.files, source.bindings) { mistakes.push(problem.clone()) }
     for problem in mistakes {
         for file in source.files { if file.path == problem.file { plan.packages.insert(file.path.clone(), file.package.clone()) } }
         plan.problems.push(problem.clone())

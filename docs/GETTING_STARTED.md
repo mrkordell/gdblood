@@ -205,7 +205,7 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`, which `==` allows in a `Map` or a `Set`. `std.BTreeMap` (sorted by key) and `std.OrderedMap` (preserving insertion order across `.remove()`) are supported alongside `Map` in both `gdblood_state.Difference` and live-reload state saving. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
-For structured logging inside pure rules without Godot, ask for `needs { std.Log }` (which defaults to `std.Log.Null` at zero cost) and assert captured records in unit tests with `provide { std.Log.Sim } { ...; let events = std.sim.Log.events(); ... }`.
+For structured logging inside pure rules without Godot, ask for `needs { std.Log }` (which defaults to `std.Log.Null` at zero cost), route records into Godot from node callbacks with `provide { gdblood.GodotLog } { ... }`, and assert captured records in unit tests with `provide { std.Log.Sim } { ...; let events = std.sim.Log.events(); ... }`.
 
 When an error ends a test, Blood names only its type: `returned error std.sys.IoError (tag 1)`. For now, write `dbg(path.clone())` where
 the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path above that, and

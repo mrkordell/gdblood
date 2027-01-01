@@ -15,7 +15,8 @@ pub const UPGRADE_USAGE: str = """
     In a project of `new --rules` it replaces `gdblood_state`.
 
     It turns on the plugin that builds the code when you press Play in Godot's editor, and puts it into `addons/gdblood`.
-    A file of it that you have changed is kept beside the new one, unless it is in git.
+    A file of it that you have changed is kept beside the new one, unless it is in git. If the project already has
+    `.agents/skills/gdblood/SKILL.md`, `upgrade` refreshes that skill bundle too.
 
     It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
     `gdblood/gdblood upgrade` does that too.
@@ -37,6 +38,8 @@ pub struct Upgrade {
     plugin_files: Vec<PluginFile> = []
     /// Godot project folders whose Blood script host (`addons/gdblood/blood_host.gdextension` + binary) needs an update.
     host_projects: Vec<str> = []
+    /// Planned refresh of an already-installed `.agents/skills/gdblood/` bundle, if any.
+    skill_refresh: Option<SkillRefresh> = .None
     /// The author has to change workspace.blood first, and nothing else was looked at.
     is_blocked: bool = false
     /// Blood versions upgraded from and to when `workspace.blood`'s `toolchain` changed (empty otherwise).
@@ -46,7 +49,7 @@ pub struct Upgrade {
     author_folders: Vec<str> = []
 }
 
-pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let is_dry_run = false
     for word in words {
         if word == "--dry-run" {
@@ -75,12 +78,17 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         let place = std.path.join(project_folder, "$PLUGIN_FOLDER/blood_host.gdextension")
         out.push("$place and host binary: update for ${this_system()}\n")
     }
+    if upgrade.skill_refresh is .Some(refresh) {
+        for rel in refresh.changed_files { out.push(".agents/skills/gdblood/$rel: update agent skill\n") }
+        for rel in refresh.removed_files { out.push(".agents/skills/gdblood/$rel: remove outdated agent skill file\n") }
+    }
     let has_changes = !out.is_empty()
     if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }} in $root:\n$out")? }
     // Before Godot hears of it.
     if !is_dry_run && !upgrade.is_blocked {
         write_plugin(upgrade.plugin_files)?
         for project_folder in upgrade.host_projects { ensure_blood_host(gdblood, root, project_folder)? }
+        if upgrade.skill_refresh is .Some(refresh) { let _ = install_skill_bundle(refresh.source, refresh.target)? }
     }
     if !is_dry_run && write_all(root, upgrade.files)? is .Some(failure) {
         let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
@@ -239,6 +247,11 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, st
         if (script_packages.contains(package_name) || exists(host_ext)) && needs_blood_host_update(gdblood, root, project_folder)? {
             upgrade.host_projects.push(project_folder.clone())
         }
+    }
+    match plan_skill_refresh(gdblood, root)? {
+        .Refresh { refresh } => { upgrade.skill_refresh = .Some(refresh) }
+        .Symlinked { note } => { upgrade.by_hand.push(note) }
+        .NotInstalled | .UpToDate => {}
     }
     upgrade
 }

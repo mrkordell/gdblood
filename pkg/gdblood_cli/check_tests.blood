@@ -321,3 +321,30 @@ test "tested_packages and other_workspace_packages scope to packages_of(game) wh
     assert note.contains("other workspace packages outside my_game: map_tool")
     assert note.contains("blood check")
 }
+
+test "set_type_variation with a built-in Godot class name gets a warning and fix hint" {
+    let bindings = Bindings.parse("class\tObject\t\nclass\tNode\tObject\nclass\tControl\tNode\nclass\tLabel\tControl\nclass\tPanel\tControl\nclass\tButton\tControl\nclass\tPanelContainer\tControl\n")
+    let code = """
+        namespace shop
+
+        pub fn style_ui(theme: gdblood.Theme, custom: str) needs { gdblood.Godot } {
+            theme.set_type_variation("Label", "Label")
+            theme.set_type_variation("Panel", "PanelContainer")
+            gdblood.Theme.set_type_variation(theme, "Button", "Button")
+            theme.set_type_variation("ScoreLabel", "Label")
+            theme.set_type_variation("CardPanel", "PanelContainer")
+            theme.set_type_variation(custom, "Label")
+        }
+        """
+    let file = SourceFile.read("shop/ui.blood", "shop", code)
+    let found = find_theme_type_variations([file.clone()], bindings)
+    assert found.len() == 3
+    assert found[0].line == 4 && found[0].kind == "warning" && found[0].stage == "rules"
+    assert found[0].message.contains("`Label`") && found[0].fix.contains("ScoreLabel")
+    assert found[1].line == 5 && found[1].message.contains("`Panel`") && found[1].fix.contains("CustomPanel")
+    assert found[2].line == 6 && found[2].message.contains("`Button`") && found[2].fix.contains("CustomButton")
+
+    // A user-defined function named `set_type_variation` suppresses the heuristic.
+    let shadowed = SourceFile.read("shop/custom.blood", "shop", "namespace shop\npub fn MyTheme.set_type_variation(name: str, base: str) {}\n")
+    assert find_theme_type_variations([file, shadowed], bindings).is_empty()
+}

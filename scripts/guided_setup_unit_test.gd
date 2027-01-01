@@ -195,6 +195,36 @@ func _initialize() -> void:
 	_expect(plugin_script.should_auto_open_setup(true, source_hash_script.OUTDATED), "outdated library DOES auto-open SetupDialog")
 	_expect(plugin_script.should_auto_open_setup(true, source_hash_script.NOT_OURS), "unverified library DOES auto-open SetupDialog")
 
+	# 8b. Export file exclusion: skip editor-only addons/gdblood/ plugin scripts and metadata, never runtime files.
+	for skip_path: String in [
+		"res://addons/gdblood/plugin.cfg",
+		"res://addons/gdblood/export_plugin.gd",
+		"res://addons/gdblood/export_plugin.gd.uid",
+		"res://addons/gdblood/build_panel.gd",
+		"res://addons/gdblood/setup_dialog.gd.uid",
+		"res://addons/gdblood/README.md",
+		"res://addons/gdblood/readme.txt",
+		"res://addons/gdblood/.made-by-gdblood",
+		"res://package.blood",
+		"res://my_game/package.blood",
+		"res://my_game/gdblood_generated/members.blood",
+		"res://.gdblood/engine/gdblood/trace.blood",
+	]:
+		_expect(plugin_script.should_skip_export_file(skip_path), "should_skip_export_file skips " + skip_path)
+	for keep_path: String in [
+		"res://addons/gdblood/blood_host.gdextension",
+		"res://addons/gdblood/blood_host.gdextension.uid",
+		"res://addons/gdblood/bin/libblood_host.linux.x86_64.so",
+		"res://addons/gdblood/bin/libblood_host.windows.x86_64.dll",
+		"res://addons/gdblood/bin/libblood_host.macos.universal.dylib",
+		"res://addons/other_plugin/plugin.cfg",
+		"res://addons/other_plugin/runtime.gd",
+		"res://main.tscn",
+		"res://scripts/player.gd",
+		"res://space_race.gdextension",
+	]:
+		_expect(not plugin_script.should_skip_export_file(keep_path), "should_skip_export_file keeps " + keep_path)
+
 	# 9. SetupDialog instantiation, transparent install preview, live checklist updates, prebuilt button gating, and signals.
 	var dialog: AcceptDialog = dialog_script.new()
 	root.add_child(dialog)

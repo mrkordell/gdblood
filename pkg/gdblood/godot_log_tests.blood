@@ -1,0 +1,49 @@
+namespace gdblood
+
+priv fn pure_rule_with_log(xp: i64) -> i64 needs { std.Log } {
+    if xp < 0 {
+        std.Log.error("negative xp", [.Int("xp", xp)])
+        return 0
+    }
+    if xp == 0 {
+        std.Log.warn("no xp gained", [.Str("reason", "zero delta")])
+        return 0
+    }
+    std.Log.info("level up", [.Int("xp", xp), .Bool("promoted", true)])
+    std.Log.debug("xp detail", [.Uint("raw", xp.to_u64()), .Float("scale", 1.5)])
+    xp
+}
+
+priv fn bridge_compile_check(xp: i64) -> i64 needs { Godot } {
+    provide { GodotLog } {
+        pure_rule_with_log(xp)
+    }
+}
+
+test "format_log_event formats levels, targets, and structured fields" {
+    assert format_log_event(.Info, "", "ready", []) == "[INFO] ready"
+    assert format_log_event(.Warn, "combat", "low hp", [.Int("hp", 3), .Bool("critical", true)]) == "[WARN] combat: low hp hp=3 critical=true"
+    assert format_log_event(.Error, "save", "write failed", [
+        .Str("file", "slot 1"),
+        .Str("tag", "autosave"),
+        .Str("empty", ""),
+        .Uint("bytes", 42),
+        .Float("ms", 2.5),
+    ]) == "[ERROR] save: write failed file=\"slot 1\" tag=autosave empty=\"\" bytes=42 ms=2.5"
+    assert format_log_event(.Debug, "ai", "step", [.Str("note", "a=\"b\"\nc"), .Str("utf8", "café ☕")]) == "[DEBUG] ai: step note=\"a=\\\"b\\\"\\nc\" utf8=\"café ☕\""
+    assert format_log_event(.Trace, "", "tick", []) == "[TRACE] tick"
+}
+
+test "pure rule using std.Log works with std.Log.Sim and compiles with GodotLog" {
+    provide { std.Log.Sim } {
+        assert pure_rule_with_log(50) == 50
+        assert pure_rule_with_log(0) == 0
+        assert pure_rule_with_log(-5) == 0
+        let events = std.sim.Log.events()
+        assert events.len() == 4
+        assert events[0].level == .Info && events[0].msg == "level up"
+        assert events[1].level == .Debug && events[1].msg == "xp detail"
+        assert events[2].level == .Warn && events[2].msg == "no xp gained"
+        assert events[3].level == .Error && events[3].msg == "negative xp"
+    }
+}
