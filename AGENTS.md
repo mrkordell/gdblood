@@ -1,7 +1,44 @@
 # Agent and Contributor Guide
 
-`gdblood` is a highly experimental proof-of-concept binding connecting the Blood
-language (`0.0.30`+) to Godot `4.7`+ via GDExtension.
+`gdblood` connects the Blood language (`0.0.30`+) to Godot `4.7`+ via
+GDExtension — combining native bindings, live reload, cross-platform builds,
+and agent-first playtesting and verification tooling.
+
+## North Star
+
+`gdblood` aims to be the engine-level layer by which Godot games are built,
+guided by three pillars:
+
+1. **The best way to build a Godot game** — ergonomic, type-safe, zero-friction
+   cross-platform development where common engine needs work cleanly out of the
+   box across every genre (2D and 3D).
+2. **The fastest way to build and run a Godot game** — both **iteration speed**
+   (compile, check, test, and live-reload latency) and **pure runtime
+   performance** (beating scripting runtimes and competing directly with native
+   C++/Rust).
+3. **The best way to build a Godot game through AI agents with humans in the
+   loop** — deterministic headless and GPU inspection, automated audits, visual
+   diffs, and seamless handoff between autonomous agent loops and humans playing
+   or reviewing in Godot.
+
+### Design Filter (Engine Primitive vs. Game Tool)
+
+Before implementing a new feature or request from a game project, test it
+against four gates (including a lightweight design review before coding):
+
+- **Abstract out domain vocabulary:** Strip game-specific concepts (presets,
+  floors, walkways, grids, playbooks) down to the smallest universal 2D/3D
+  engine primitive plus a minimal opt-in hook or metadata protocol if games need
+  to supply domain data.
+- **No graveyard flags:** Every new tool must plug into a loop developers,
+  agents, or CI already run (`check`, `play`, `audit`, `build`, editor startup)
+  instead of adding standalone commands nobody remembers to invoke.
+- **Compose over duplicate:** Extend existing engine primitives (`audit`,
+  `.play`, `ClassState`, `cross_target`, shared build caches) rather than
+  building parallel mechanisms.
+- **Protect both speed pillars:** Never silently trade away warm-iteration speed
+  or runtime frame performance; benchmark or budget-cap any instrumentation
+  added to hot paths.
 
 ## Repository map
 

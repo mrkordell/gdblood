@@ -1,7 +1,8 @@
 # Architecture
 
 How gdblood works inside, for people who change it. To write a game with it, read
-[Getting started](GETTING_STARTED.md) and [Rules and limits](RULES.md).
+[Getting started](GETTING_STARTED.md) and [Rules and limits](RULES.md). For the
+project's North Star and engine-vs-game design filter, see [AGENTS.md](../AGENTS.md#north-star).
 
 `gdblood` mirrors the layering of `godot-rust` (`gdext`) while fitting Blood's
 manifest, FFI, and ownership rules.
