@@ -1,27 +1,27 @@
 # Getting started
 
-Install the gdblood CLI and Blood 0.0.29 toolchain in one command, then open your project in Godot 4.7 or newer. You
+Install the gdblood CLI and Blood 0.0.30 toolchain in one command, then open your project in Godot 4.7 or newer. You
 write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build system besides Blood.
 
-**Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.29,
+**Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.30,
 and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
-or `-Version v0.6.3` to pin a release):
+or `-Version v0.6.4` to pin a release):
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
 ```
 
-**macOS (Apple Silicon) and Linux (`x86_64`)** — downloads and SHA-256-verifies `gdblood` and Blood 0.0.29 into
+**macOS (Apple Silicon) and Linux (`x86_64`)** — downloads and SHA-256-verifies `gdblood` and Blood 0.0.30 into
 `~/.local/share/gdblood/tools`, symlinks `~/.local/bin/gdblood` and `~/.local/bin/blood` (and links
-`~/Library/Caches/gdblood/tools` on macOS for Godot's editor plugin), and checks for Apple's Command Line Tools (macOS)
-or Clang 16+ (Linux):
+`~/Library/Caches/gdblood/tools` on macOS for Godot's editor plugin), and checks for Apple's Command Line Tools
+(Apple Clang 17+ on macOS arm64) or Clang 16+ (Linux `x86_64`, Clang 18+ on Linux `arm64`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.6.3`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.6.4`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ### Create your first game
 

@@ -13,7 +13,7 @@ scenes, tune exports in the Inspector, and mix freely with GDScript and [C#](doc
 (`x86-64`)**, **Windows (`x64`)**, and **macOS (`arm64`, Apple Silicon)**.
 
 > [!NOTE]
-> **Early development.** Blood (`0.0.29`) is a young language and gdblood is moving quickly alongside it. APIs can still
+> **Early development.** Blood (`0.0.30`) is a young language and gdblood is moving quickly alongside it. APIs can still
 > change before 1.0, so don't bet a production launch on it yet — though what works today is already fast, thorough, and
 > very encouraging. `gdblood new` vendors a copy of `gdblood` inside your project so updates happen only when you run
 > `gdblood upgrade`.
@@ -118,7 +118,7 @@ state even when attached to a Blood node class.
 - **Linux `x86-64`**, **Windows `x64`**, or **macOS `arm64` (Apple Silicon)** — see [Platforms](docs/PLATFORMS.md) for
   Windows (`llvm-mingw`, no Visual Studio or Bash) and macOS (Apple's Command Line Tools only, no Xcode, Homebrew, or
   Bash) tool setup.
-- [Blood](https://github.com/anomalyco/blood#get-started) `0.0.29` (matching version required).
+- [Blood](https://github.com/anomalyco/blood#get-started) `0.0.30` (matching version required).
 - Clang 16+ on Linux (or `llvm-mingw` on Windows / Apple's Command Line Tools on macOS). You write no C yourself.
 - Godot 4.7, 4.7.2, or 4.8 as `godot` on `PATH` (or set `GODOT` to its full path).
 
@@ -202,7 +202,7 @@ and **Rust (`gdext`)** — both where gdblood leads and where the other language
 | **Cross-platform zero-VS builds** | Nothing to compile | Cross-platform .NET SDK (no VS needed) + export workloads | Cargo + Rustup; Windows MSVC typically needs VS Build Tools | **No Visual Studio or Bash** on Windows (`llvm-mingw`), **Apple Command Line Tools only** on macOS, one-step `install.ps1`/`install.sh` & `gdblood update`, plus `build --target` cross-compiles. macOS signing/notarization not yet automated |
 | **Hot reload** | First-class live reload in editor and running game | Editor assembly reload; limited running-game reload | Experimental editor `reloadable = true`; no live game swap | `watch` restarts cleanly on save + live `.tres` reload (Linux); editor `reloadable = true` with state save/restore is **experimental & off by default** |
 | **Platform reach** | Desktop, Android, iOS, Web (WASM), consoles | Desktop, Android, iOS; Web experimental/limited | Desktop, Android, iOS, experimental Web (WASM) | **Desktop only today:** Linux `x86-64`, Windows `x64`, macOS `arm64`. No Web, mobile, or console targets yet; live `.tres` reload is Linux-only |
-| **Ecosystem & maturity** | Production-proven, built into Godot, huge Asset Library | Production-proven, NuGet, Rider/VS/VS Code debugging | Active, battle-tested, `crates.io`, mature `rust-analyzer` | **Pre-1.0 / early development.** Blood (`0.0.29`) is young with a small ecosystem, evolving APIs, and maturing IDE/LSP support |
+| **Ecosystem & maturity** | Production-proven, built into Godot, huge Asset Library | Production-proven, NuGet, Rider/VS/VS Code debugging | Active, battle-tested, `crates.io`, mature `rust-analyzer` | **Pre-1.0 / early development.** Blood (`0.0.30`) is young with a small ecosystem, evolving APIs, and maturing IDE/LSP support |
 | **AI-agent friendliness** | Huge LLM familiarity, instant edit-run, weak static checks & no CLI play loop | Huge LLM familiarity + `dotnet build`, string-based scene/signal wiring | Strong static checks, borrow/lifetime retries, bespoke UI harnesses | 1-page `AGENTS.md`, bundled `skills/gdblood/` (`skill install`), offline `gdblood docs`, `doctor`, `--json` errors with `fix:` hints & honest exit codes (`0`/`1`/`2`), `check`, `play` (parallel `.play` runs, `--perf` hitch gates, `start --close`, `--ui-only`/`.gdblood-play-ignore`, 3D `click-world`/`camera`, 1-line `audit`, `@N` handles, Turn Deltas, pure-Godot `zoom`, visual takes, Human Pins, DVR/trace), `game compare`/`profile`. Trade-off: minimal LLM pretraining on Blood |
 
 ### 4-language runtime and build benchmarks

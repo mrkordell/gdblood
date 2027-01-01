@@ -64,12 +64,12 @@ func _initialize() -> void:
 	var no_launcher_gdblood: String = str(fixtures["no_launcher_gdblood"])
 
 	# 1. Version parsing and comparison helpers.
-	_expect(plugin_script.LibraryBuilder.parse_blood_version("blood 0.0.29 (#60aab0c7, store vintage #0a10e4f8)\n") == "0.0.29", "parse_blood_version extracts 0.0.29")
+	_expect(plugin_script.LibraryBuilder.parse_blood_version("blood 0.0.30 (#b47e811c, store vintage #0a10e4f8)\n") == "0.0.30", "parse_blood_version extracts 0.0.30")
 	_expect(plugin_script.LibraryBuilder.parse_blood_version("blood 0.0.26") == "0.0.26", "parse_blood_version extracts 0.0.26")
 	_expect(plugin_script.LibraryBuilder.parse_blood_version("unexpected output") == "", "parse_blood_version ignores non-blood output")
-	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.29", "0.0.29") == 0, "compare_versions equal")
-	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.26", "0.0.29") < 0, "compare_versions older")
-	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.30", "0.0.29") > 0, "compare_versions newer")
+	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.30", "0.0.30") == 0, "compare_versions equal")
+	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.26", "0.0.30") < 0, "compare_versions older")
+	_expect(plugin_script.LibraryBuilder.compare_versions("0.0.31", "0.0.30") > 0, "compare_versions newer")
 
 	# 2. All missing (isolated GDBLOOD_TOOLS + empty PATH + unset BLOOD).
 	var saved := _set_env_map({
@@ -86,7 +86,7 @@ func _initialize() -> void:
 	_expect(str(probe_missing["compiler"]["status"]) == "missing", "missing compiler detected when PATH is empty")
 	_restore_env_map(saved)
 
-	# 3. Wrong Blood version (0.0.26 vs wanted 0.0.29) in GDBLOOD_TOOLS.
+	# 3. Wrong Blood version (0.0.26 vs wanted 0.0.30) in GDBLOOD_TOOLS.
 	saved = _set_env_map({
 		"GDBLOOD_TOOLS": str(fixtures["old_blood_tools"]),
 		"BLOOD": null,
@@ -101,7 +101,7 @@ func _initialize() -> void:
 	_expect(str(probe_old["compiler"]["status"]) == "ok", "compiler ok via BLOOD_CC")
 	_restore_env_map(saved)
 
-	# 3b. Newer mismatched Blood version (0.0.31 vs vendored gdblood/ wanted 0.0.29).
+	# 3b. Newer mismatched Blood version (0.0.31 vs vendored gdblood/ wanted 0.0.30).
 	saved = _set_env_map({
 		"GDBLOOD_TOOLS": str(fixtures["newer_blood_tools"]),
 		"BLOOD": null,

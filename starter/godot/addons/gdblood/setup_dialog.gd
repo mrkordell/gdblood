@@ -176,7 +176,7 @@ func _make_status_row(parent: Control, scale: float) -> Dictionary:
 ## Updates the dialog checklist, OS-specific install command, and optional prebuilt fallback from a live probe.
 func update_status(probe: Dictionary, context := {}) -> void:
 	_current_os = str(probe.get("os", BuildPanel.current_os()))
-	var wanted := str(probe.get("wanted_blood", "0.0.29"))
+	var wanted := str(probe.get("wanted_blood", "0.0.30"))
 	_release_tag = BuildPanel.sanitize_release_tag(str(probe.get("gdblood_tag", BuildPanel.DEFAULT_RELEASE_TAG)))
 	_has_library = bool(context.get("has_library", false))
 	var status_kind := str(context.get("status", "missing_library"))
