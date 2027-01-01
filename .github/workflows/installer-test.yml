@@ -2,13 +2,14 @@ name: Installer E2E
 
 # End-to-end verification of the one-step Windows (PowerShell 5.1 & 7) and macOS (POSIX sh)
 # toolchain installers, including AST parsing, `irm | iex` execution, idempotent re-runs,
-# and a clean local native build of `starter/my_game` with zero prebuilt binaries.
+# native debug + release builds of `starter/my_game` and a 5-package game with zero prebuilt
+# binaries, and headless Godot 4.7.2 load + execution of both debug and release libraries.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to install (defaults to v0.5.0)"
+        description: "Release tag to install (defaults to v0.6.0)"
         type: string
         required: false
         default: ""
@@ -22,7 +23,11 @@ permissions:
   contents: read
 
 env:
-  INSTALL_TEST_VERSION: ${{ inputs.version || 'v0.5.0' }}
+  INSTALL_TEST_VERSION: ${{ inputs.version || 'v0.6.0' }}
+  WINDOWS_GODOT: Godot_v4.7.2-stable_win64
+  WINDOWS_GODOT_SHA256: 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+  MACOS_GODOT_VERSION: 4.7.2-stable
+  MACOS_GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
 
 concurrency:
   group: installer-test-${{ github.ref }}
@@ -221,6 +226,126 @@ jobs:
           }
           Write-Host ("Built 5-package scale_game DLL ({0} bytes): cold={1:F1}s, warm={2:F1}s" -f (Get-Item -LiteralPath $dll).Length, $swCold.Elapsed.TotalSeconds, $swWarm.Elapsed.TotalSeconds)
 
+      - name: Build release and run 5-package debug & release DLLs in headless Godot 4.7.2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'gdblood-tools-e2e'
+          $scaleDir = Join-Path $env:RUNNER_TEMP 'scale_game'
+          $gdbloodExe = Join-Path $tools 'gdblood.exe'
+          $readobj = Join-Path $tools 'llvm-mingw\bin\llvm-readobj.exe'
+
+          foreach ($v in @('BLOOD', 'BLOOD_CC', 'GDBLOOD_LLVM_MINGW', 'VSINSTALLDIR', 'VCToolsInstallDir', 'WindowsSdkDir', 'INCLUDE', 'LIB')) {
+              Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+          }
+          $env:GDBLOOD_TOOLS = $tools
+
+          $godotDir = Join-Path $env:RUNNER_TEMP 'godot-win'
+          if (Test-Path -LiteralPath $godotDir) { Remove-Item -LiteralPath $godotDir -Recurse -Force }
+          New-Item -ItemType Directory -Force $godotDir | Out-Null
+          $godotZip = Join-Path $godotDir "$($env:WINDOWS_GODOT).exe.zip"
+          & curl.exe -fsSL --retry 5 --retry-all-errors -o $godotZip `
+              "https://github.com/godotengine/godot/releases/download/4.7.2-stable/$($env:WINDOWS_GODOT).exe.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Windows Godot 4.7.2 (exit $LASTEXITCODE)" }
+          if ((Get-FileHash -LiteralPath $godotZip -Algorithm SHA256).Hash -ne $env:WINDOWS_GODOT_SHA256) {
+              throw 'Windows Godot 4.7.2 archive SHA-256 mismatch'
+          }
+          & tar.exe -xf $godotZip -C $godotDir
+          if ($LASTEXITCODE -ne 0) { throw "Failed to extract Windows Godot 4.7.2 (exit $LASTEXITCODE)" }
+          $godotConsole = Join-Path $godotDir "$($env:WINDOWS_GODOT)_console.exe"
+          if (-not (Test-Path -LiteralPath $godotConsole)) {
+              throw "Expected Godot console binary at $godotConsole"
+          }
+
+          function Invoke-GodotSmoke([string]$projectDir, [string]$expectedBuild, [string]$logBase) {
+              $stdoutFile = "$logBase.out.log"
+              $stderrFile = "$logBase.err.log"
+              $prevSay = $env:GDBLOOD_SAY_BUILD
+              $env:GDBLOOD_SAY_BUILD = '1'
+              try {
+                  $proc = Start-Process -FilePath $godotConsole `
+                      -ArgumentList @('--headless', '--path', $projectDir, '--script', 'check_big_game.gd') `
+                      -NoNewWindow -PassThru `
+                      -RedirectStandardOutput $stdoutFile `
+                      -RedirectStandardError $stderrFile
+                  if (-not $proc.WaitForExit(180000)) {
+                      try { $proc.Kill($true) } catch {}
+                      throw "Headless Godot ($expectedBuild) timed out after 180s"
+                  }
+                  $proc.WaitForExit()
+                  $exitCode = $proc.ExitCode
+              } finally {
+                  if ($null -eq $prevSay) {
+                      Remove-Item Env:GDBLOOD_SAY_BUILD -ErrorAction SilentlyContinue
+                  } else {
+                      $env:GDBLOOD_SAY_BUILD = $prevSay
+                  }
+              }
+              $combined = ((Get-Content -LiteralPath $stdoutFile -Raw -ErrorAction SilentlyContinue) + "`n" +
+                           (Get-Content -LiteralPath $stderrFile -Raw -ErrorAction SilentlyContinue))
+              Write-Host $combined
+              if ($exitCode -ne 0) {
+                  throw "Headless Godot ($expectedBuild) failed with exit code $exitCode"
+              }
+              if ($combined -notmatch [regex]::Escape("gdblood: $expectedBuild build")) {
+                  throw "Expected 'gdblood: $expectedBuild build' marker in Windows Godot output"
+              }
+              if ($combined -notmatch [regex]::Escape('GDBLOOD_BIG_GAME_OK: 12 units, 4 marks, 6 screens, 24 methods')) {
+                  throw "Missing GDBLOOD_BIG_GAME_OK marker in Windows $expectedBuild Godot output"
+              }
+              if ($combined -match "Can't open GDExtension|GDExtension dynamic library not found|SCRIPT ERROR|(?m)^ERROR:") {
+                  throw "Unexpected Godot error in Windows $expectedBuild run"
+              }
+          }
+
+          Write-Host 'Running 5-package debug DLL inside headless Godot 4.7.2...'
+          Invoke-GodotSmoke (Join-Path $scaleDir 'godot') 'debug' (Join-Path $env:RUNNER_TEMP 'scale-win-debug')
+
+          $swRel = [Diagnostics.Stopwatch]::StartNew()
+          & $gdbloodExe --gdblood $PWD.Path --in $scaleDir build --release
+          $swRel.Stop()
+          if ($LASTEXITCODE -ne 0) { throw "5-package release build failed (exit $LASTEXITCODE)" }
+
+          $relDll = Join-Path $scaleDir 'godot\bin\scale_game.dll'
+          $relStamp = "$relDll.made-from"
+          if (-not (Test-Path -LiteralPath $relDll) -or (Get-Item -LiteralPath $relDll).Length -le 0) {
+              throw "Expected non-empty release DLL at $relDll"
+          }
+          if (-not (Test-Path -LiteralPath $relStamp) -or -not (Get-Content -LiteralPath $relStamp -Raw).Trim()) {
+              throw "Expected non-empty release .made-from hash at $relStamp"
+          }
+          $relExports = (& $readobj --coff-exports $relDll) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $relExports -notmatch 'Name:\s+gdblood_library_init\b') {
+              throw "$relDll does not export gdblood_library_init"
+          }
+          $relImports = (& $readobj --coff-imports $relDll) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $relImports -match 'VCRUNTIME140|MSVCP140') {
+              throw "$relDll unexpectedly imports Visual C++ runtime DLLs"
+          }
+          Write-Host ("Built 5-package scale_game release DLL ({0} bytes): {1:F1}s" -f (Get-Item -LiteralPath $relDll).Length, $swRel.Elapsed.TotalSeconds)
+
+          # Stage standalone release project pointing directly at scale_game.dll so Godot executes true release codegen.
+          $relStage = Join-Path $env:RUNNER_TEMP 'scale_game_release_stage'
+          if (Test-Path -LiteralPath $relStage) { Remove-Item -LiteralPath $relStage -Recurse -Force }
+          New-Item -ItemType Directory -Force (Join-Path $relStage 'bin'), (Join-Path $relStage '.godot') | Out-Null
+          Copy-Item -LiteralPath (Join-Path $scaleDir 'godot\project.godot') -Destination (Join-Path $relStage 'project.godot')
+          Copy-Item -LiteralPath (Join-Path $scaleDir 'godot\check_big_game.gd') -Destination (Join-Path $relStage 'check_big_game.gd')
+          Copy-Item -LiteralPath $relDll -Destination (Join-Path $relStage 'bin\scale_game.dll')
+          [IO.File]::WriteAllText((Join-Path $relStage '.godot\extension_list.cfg'), "res://scale_game.gdextension`n", [Text.UTF8Encoding]::new($false))
+          $relExt = @(
+              '[configuration]'
+              'entry_symbol = "gdblood_library_init"'
+              'compatibility_minimum = "4.7"'
+              'reloadable = false'
+              ''
+              '[libraries]'
+              'windows.x86_64 = "res://bin/scale_game.dll"'
+          ) -join "`n"
+          [IO.File]::WriteAllText((Join-Path $relStage 'scale_game.gdextension'), $relExt + "`n", [Text.UTF8Encoding]::new($false))
+
+          Write-Host 'Running 5-package release DLL inside headless Godot 4.7.2...'
+          Invoke-GodotSmoke $relStage 'release' (Join-Path $env:RUNNER_TEMP 'scale-win-release')
+
       - name: Verify idempotent re-run under PowerShell 7
         shell: pwsh
         run: |
@@ -355,3 +480,84 @@ jobs:
             exit 1
           fi
           echo "Built 5-package scale_game dylib ($(wc -c < "$DYLIB" | tr -d ' ') bytes): cold=${cold_s}s, warm=${warm_s}s"
+
+      - name: Build release and run 5-package debug & release dylibs in headless Godot 4.7.2
+        run: |
+          set -eu
+          FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
+          SCALE_DIR="$RUNNER_TEMP/scale_game"
+
+          unset BLOOD BLOOD_CC XDG_DATA_HOME
+          export HOME="$FAKE_HOME"
+          export GDBLOOD_TOOLS="$FAKE_HOME/Library/Caches/gdblood/tools"
+
+          GODOT_DIR="$RUNNER_TEMP/godot-macos"
+          rm -rf "$GODOT_DIR"
+          mkdir -p "$GODOT_DIR"
+          GODOT_ZIP="$GODOT_DIR/Godot_v${MACOS_GODOT_VERSION}_macos.universal.zip"
+          curl -fsSL --retry 5 --retry-all-errors \
+            "https://github.com/godotengine/godot/releases/download/${MACOS_GODOT_VERSION}/Godot_v${MACOS_GODOT_VERSION}_macos.universal.zip" \
+            -o "$GODOT_ZIP"
+          echo "${MACOS_GODOT_SHA512}  $GODOT_ZIP" | shasum -a 512 -c -
+          unzip -q "$GODOT_ZIP" -d "$GODOT_DIR"
+          GODOT_BIN="$GODOT_DIR/Godot.app/Contents/MacOS/Godot"
+          test -x "$GODOT_BIN"
+
+          run_godot_smoke() {
+            local proj="$1"
+            local expected_build="$2"
+            local log="$3"
+            GDBLOOD_SAY_BUILD=1 python3 -c 'import subprocess, sys; raise SystemExit(subprocess.run(sys.argv[1:], timeout=180).returncode)' \
+              "$GODOT_BIN" --headless --path "$proj" --script check_big_game.gd > "$log" 2>&1
+            cat "$log"
+            grep -qF "gdblood: ${expected_build} build" "$log"
+            grep -qF 'GDBLOOD_BIG_GAME_OK: 12 units, 4 marks, 6 screens, 24 methods' "$log"
+            if grep -qE "Can't open GDExtension|GDExtension dynamic library not found|SCRIPT ERROR|^ERROR:" "$log"; then
+              echo "Unexpected Godot error in macOS ${expected_build} run" >&2
+              exit 1
+            fi
+          }
+
+          echo "Running 5-package debug dylib inside headless Godot 4.7.2..."
+          run_godot_smoke "$SCALE_DIR/godot" debug "$RUNNER_TEMP/scale-macos-debug.log"
+
+          t2="$(python3 -c 'import time; print(time.monotonic())')"
+          "$GDBLOOD_TOOLS/gdblood" --gdblood "$PWD" --in "$SCALE_DIR" build --release
+          rel_s="$(python3 -c "import time; print(f'{time.monotonic() - $t2:.1f}')")"
+
+          REL_DYLIB="$SCALE_DIR/godot/bin/libscale_game.dylib"
+          REL_STAMP="$REL_DYLIB.made-from"
+          test -s "$REL_DYLIB"
+          test -s "$REL_STAMP"
+          test -n "$(tr -d '[:space:]' < "$REL_STAMP")"
+          lipo -archs "$REL_DYLIB" | grep -qw 'arm64'
+          codesign --verify --strict "$REL_DYLIB"
+          nm -gU "$REL_DYLIB" | grep -qw '_gdblood_library_init'
+          rel_deps="$(otool -L "$REL_DYLIB")"
+          if echo "$rel_deps" | grep -qE '/opt/homebrew|/usr/local'; then
+            echo "$REL_DYLIB unexpectedly links against Homebrew or /usr/local" >&2
+            printf '%s\n' "$rel_deps" >&2
+            exit 1
+          fi
+          echo "Built 5-package scale_game release dylib ($(wc -c < "$REL_DYLIB" | tr -d ' ') bytes): ${rel_s}s"
+
+          # Stage standalone release project pointing directly at libscale_game.dylib so Godot executes true release codegen.
+          REL_STAGE="$RUNNER_TEMP/scale_game_release_stage"
+          rm -rf "$REL_STAGE"
+          mkdir -p "$REL_STAGE/bin" "$REL_STAGE/.godot"
+          cp "$SCALE_DIR/godot/project.godot" "$REL_STAGE/project.godot"
+          cp "$SCALE_DIR/godot/check_big_game.gd" "$REL_STAGE/check_big_game.gd"
+          cp "$REL_DYLIB" "$REL_STAGE/bin/libscale_game.dylib"
+          printf 'res://scale_game.gdextension\n' > "$REL_STAGE/.godot/extension_list.cfg"
+          cat > "$REL_STAGE/scale_game.gdextension" <<'EOF'
+          [configuration]
+          entry_symbol = "gdblood_library_init"
+          compatibility_minimum = "4.7"
+          reloadable = false
+
+          [libraries]
+          macos.arm64 = "res://bin/libscale_game.dylib"
+          EOF
+
+          echo "Running 5-package release dylib inside headless Godot 4.7.2..."
+          run_godot_smoke "$REL_STAGE" release "$RUNNER_TEMP/scale-macos-release.log"

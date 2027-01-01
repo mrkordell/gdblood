@@ -1,15 +1,16 @@
 # Platforms
 
-What a `gdblood` extension can build and run on, with Blood `0.0.29` and Godot 4.7.2. Play in the editor builds and runs
-natively on Linux `x86_64`, Windows `x86_64` (headless, with `llvm-mingw`), and macOS 15 `arm64` (headless and Metal window,
-with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.yml`, `macos.yml`) last ran on Blood `0.0.26`.
+What a `gdblood` extension can build and run on, with Blood `0.0.29` and Godot 4.7.2. Native builds, 5-package debug &
+release headless Godot 4.7.2 runs (`installer-test.yml`), and Play in the editor run natively on Linux `x86_64`, Windows
+`x86_64` (headless, with `llvm-mingw`), and macOS 15 `arm64` (headless and Metal window, with Apple's Command Line
+Tools). The Linux-cross-compiled examples (`windows.yml`, `macos.yml`) last ran on Blood `0.0.26`.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
-| Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.29`) and cross-compiled release examples | A native window and an exported game are not yet tested in CI |
-| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.29`), and cross-compiled examples | An exported app, signing, and notarization |
-| macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
+| Linux `x86_64` | Yes (debug, `--for-debugger`, and release with embedded source-line tables) | Yes, in the editor and in an exported release build (Godot 4.7.2 & 4.8.0, Blood `0.0.29`) | An old-glibc sysroot for public releases, see below |
+| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS; 5-package debug & release) and from Linux (`--target windows-x86_64`) | Play in the headless editor, native 5-package debug & release `.dll` headless Godot 4.7.2 runs (Blood `0.0.29`), and cross-compiled release examples | Native GUI window, full exported `.exe`/`.pck` CI test, and source-line backtrace tables |
+| macOS `arm64` | Yes, natively with Apple's Command Line Tools (5-package debug & release, ad-hoc signed) and from Linux (`--target macos-arm64`) | Play in the editor (headless & Metal window), native 5-package debug & release `.dylib` headless Godot 4.7.2 runs (Blood `0.0.29`), signed Mach-O export verification, and cross-compiled examples | Automated exported `.app` CI test, Developer ID signing & notarization, and source-line backtrace tables |
+| macOS `x86_64` | Yes, on Linux (`--target macos-x86_64`) | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
 
 ## One-step toolchain installer
 
@@ -110,7 +111,9 @@ command line ends with exit code 1. Do not use what a failed export wrote: Godot
 that looks finished.
 
 - **If the export got another library than the one built for it**, it fails too, and that library or the zip with it is
-  renamed to end in `.wrong`.
+  renamed to end in `.wrong`. On macOS, codesigned single-arch and universal `.dylib` binaries pass this check via
+  canonical unsigned Mach-O hashing (ignoring `LC_CODE_SIGNATURE` and `__LINKEDIT` signing changes while still rejecting
+  any code, data, symbol, or other load-command mutations).
 - **If the source has changed since Godot was opened**, the export fails too, because the editor still runs the older library:
   choose Project > Reload Current Project, which builds, and export again. Godot converts the scenes for an export with the classes of the editor's
   library, and drops the value of a field that one does not have, without a word.
@@ -219,8 +222,12 @@ and `llvm-mingw` (`llvm-mingw-20261215-ucrt-x86_64.zip`, SHA-256
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
 ```
 
-In the gdblood repository, `scripts/windows_native/` exercises the same layout in CI and `.github/workflows/windows-play.yml`
-presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
+In the gdblood repository, `.github/workflows/installer-test.yml` verifies `install.ps1` end to end under PowerShell 5.1
+and 7, builds `starter/my_game` and a 5-package multi-class game (cold + warm incremental debug, plus release) with zero
+prebuilt binaries or Visual Studio environment variables, verifies DLL exports and zero MSVC runtime imports, and loads
+and executes both the debug and release 5-package DLLs inside headless Godot 4.7.2 (`check_big_game.gd`).
+`scripts/windows_native/` exercises the same layout in CI and `.github/workflows/windows-play.yml` presses Play there.
+Before the first import, write the list of extensions as `gdblood build` does, or
 [Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 
 What is different there:
@@ -258,9 +265,12 @@ The installer places `gdblood` and Blood in `~/.local/share/gdblood/tools`, syml
 `~/.local/bin/blood`, and links `~/Library/Caches/gdblood/tools` (the editor plugin's default search path, overridable
 with `GDBLOOD_TOOLS`). When Apple's Command Line Tools are missing, Play offers an
 **Install them** link that starts `xcode-select --install`, waits until the tools appear, and builds automatically. Pressing Esc
-cancels a running build and terminates its compiler process group. In the gdblood repository, `.github/workflows/mac-play.yml`
-and `scripts/macos_native/` verify Play in the editor (both headless and in a Metal window, as a non-admin user with only Apple's
-Command Line Tools).
+cancels a running build and terminates its compiler process group. In the gdblood repository, `.github/workflows/installer-test.yml` verifies `install.sh` end to end on Apple Silicon
+(`macos-15`), builds `starter/my_game` and a 5-package multi-class game (cold + warm incremental debug, plus release),
+verifies `arm64`, strict ad-hoc code signing, `_gdblood_library_init` export, and zero Homebrew/`/usr/local` links, and
+loads and executes both the debug and release 5-package `.dylib`s inside headless Godot 4.7.2 (`check_big_game.gd`).
+`.github/workflows/mac-play.yml` and `scripts/macos_native/` verify Play in the editor (both headless and in a Metal
+window, as a non-admin user with only Apple's Command Line Tools).
 
 - **Exporting for Apple Silicon needs ETC2/ASTC enabled in `project.godot`:** set
   `textures/vram_compression/import_etc2_astc=true` under `[rendering]` (Godot's macOS export checks this even if your
