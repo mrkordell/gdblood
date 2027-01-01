@@ -157,8 +157,12 @@ pub fn resolve_shot_path(
         return ("shot", path_from(cwd, default_file), false)
     }
     if is_shot_file_path(clean) {
-        let label = shot_label_for(clean, shot_index)
-        return (label, path_from(cwd, clean), false)
+        let base_label = shot_label_for(clean, shot_index)
+        let stem = sanitize_shot_name(base_label)
+        let prev = seen.lookup(stem) ?? 0
+        seen.insert(stem.clone(), prev + 1)
+        let unique_label = if prev == 0 { base_label } else { "${base_label}_${prev + 1}" }
+        return (unique_label, path_from(cwd, clean), false)
     }
     let stem = sanitize_shot_name(clean)
     let prev = seen.lookup(stem) ?? 0
@@ -191,7 +195,7 @@ pub fn parse_ref_range(raw: str) -> Option<(str, str)> {
     let dot = (try raw.find("..")).ok() ?? return .None
     let left = raw[0..dot].trim()
     let right = raw[dot + 2..].trim()
-    if left == "" || right.contains("..") { return .None }
+    if left == "" || left.starts_with("-") || right.contains("..") || right.starts_with("-") { return .None }
     .Some((left.clone(), right.clone()))
 }
 
@@ -230,7 +234,9 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
         } else if tok == "--base" {
             if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --base` needs a git ref" } }
             base_flag = tokens[i + 1].trim().clone()
-            if base_flag == "" { fail Stopped { reason: "`diff-shots --base` needs a non-empty git ref" } }
+            if base_flag == "" || base_flag.starts_with("-") {
+                fail Stopped { reason: "`diff-shots --base` needs a git ref not starting with `-`, got `$base_flag`" }
+            }
             i += 2
         } else if tok == "--sheet" {
             if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --sheet` needs an output PNG path" } }
@@ -249,7 +255,7 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
             if ct > 255 { fail Stopped { reason: "`diff-shots --channel-threshold` must be between 0 and 255" } }
             channel_threshold = ct
             i += 2
-        } else if tok.starts_with("--") {
+        } else if tok.starts_with("-") {
             fail Stopped { reason: "`diff-shots` has no option `$tok`" }
         } else {
             positional.push(tok)
@@ -276,6 +282,9 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
         base_ref = left_ref
         head_ref = if right_ref == "" { "HEAD" } else { right_ref }
         script = positional[1].clone()
+    }
+    if base_ref.starts_with("-") || head_ref.starts_with("-") {
+        fail Stopped { reason: "`diff-shots` git refs cannot start with `-`" }
     }
     let sheet_resolved = if sheet == "" || cwd == "" { sheet } else { path_from(cwd, sheet) }
     DiffShotsArgs { base_ref, head_ref, script, sheet: sheet_resolved, threshold, channel_threshold, is_headless, is_json }
@@ -437,12 +446,12 @@ pub fn run_diff_shots_command(
     let ws_real = resolved(workspace.root)?
     let repo_root = resolved(git_stdout_checked(ws_real, git, ["rev-parse", "--show-toplevel"], "git rev-parse --show-toplevel")?)?
     let rel_ws = relative_subpath(repo_root, ws_real)
-    let base_sha = git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "${parsed.base_ref}^{commit}"], "git rev-parse ${parsed.base_ref}")?
+    let base_sha = git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "--end-of-options", "${parsed.base_ref}^{commit}"], "git rev-parse ${parsed.base_ref}")?
     let head_uses_worktree = parsed.head_ref != "HEAD"
     let head_sha = if head_uses_worktree {
-        git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "${parsed.head_ref}^{commit}"], "git rev-parse ${parsed.head_ref}")?
+        git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "--end-of-options", "${parsed.head_ref}^{commit}"], "git rev-parse ${parsed.head_ref}")?
     } else {
-        (try git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "HEAD^{commit}"], "git rev-parse HEAD")).ok() ?? ""
+        (try git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "--end-of-options", "HEAD^{commit}"], "git rev-parse HEAD")).ok() ?? ""
     }
 
     // 4. Sweep any stale dead-PID `diff-shots-*` temp worktrees before starting.
@@ -538,6 +547,19 @@ pub fn run_diff_shots_command(
     if report.exceeded_threshold { 1 } else { 0 }
 }
 
+/// Selects the `gdblood/` folder to pass to a ref's child build.
+/// When `isolate_blood_env` is true and `target_ws` contains its own vendored `gdblood/`,
+/// prefers that vendored folder so `BASE` resolves its own `wanted_blood` instead of `HEAD`'s.
+pub fn select_ref_gdblood(target_ws: str, fallback_gdblood: str, isolate_blood_env: bool) -> str needs { std.sys.Fs } {
+    if isolate_blood_env && target_ws != "" {
+        let vendored = std.path.join(target_ws, "gdblood")
+        if exists(std.path.join(vendored, "pkg/gdblood/package.blood")) {
+            return vendored
+        }
+    }
+    fallback_gdblood.clone()
+}
+
 priv fn run_play_in_ref(
     target_ws: str,
     gdblood: str,
@@ -549,9 +571,10 @@ priv fn run_play_in_ref(
 ) -> ScriptResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let self_bin = std.sys.Process.self_path()?
     let args: Vec<str> = []
-    if gdblood != "" {
+    let ref_gdblood = select_ref_gdblood(target_ws, gdblood, isolate_blood_env)
+    if ref_gdblood != "" {
         args.push("--gdblood")
-        args.push(gdblood.clone())
+        args.push(ref_gdblood)
     }
     args.push("--in")
     args.push(target_ws.clone())

@@ -82,6 +82,13 @@ test "named shot resolution preserves file paths and sanitizes bare names determ
 
     let (l7, p7, mk7) = resolve_shot_path("hud", "", "/play/shot.png", "/play/shots", "/cwd", 7, mut seen)
     assert l7 == "hud" && p7 == "/play/shots/hud.png" && mk7
+
+    // Explicit file paths with duplicate basenames also deduplicate through `seen`.
+    let seen_paths: Map<str, u64> = Map.new()
+    let (ep1, epath1, emk1) = resolve_shot_path("before/hud.png", "/run/shots", "/play/shot.png", "/play/shots", "/cwd", 1, mut seen_paths)
+    assert ep1 == "hud" && epath1 == "/cwd/before/hud.png" && !emk1
+    let (ep2, epath2, emk2) = resolve_shot_path("after/hud.png", "/run/shots", "/play/shot.png", "/play/shots", "/cwd", 2, mut seen_paths)
+    assert ep2 == "hud_2" && epath2 == "/cwd/after/hud.png" && !emk2
 }
 
 test "play run --sheet and direct script invocation parse cleanly" {
@@ -104,6 +111,8 @@ test "parse_ref_range, parse_percent_threshold, and parse_diff_shots_args handle
     assert parse_ref_range("HEAD~1") is .None
     assert parse_ref_range("..HEAD") is .None
     assert parse_ref_range("main...HEAD") is .None
+    assert parse_ref_range("-foo..HEAD") is .None
+    assert parse_ref_range("HEAD~1..-bar") is .None
 
     assert parse_percent_threshold("0")? == 0.0
     assert parse_percent_threshold("2.5")? == 2.5
@@ -128,6 +137,11 @@ test "parse_ref_range, parse_percent_threshold, and parse_diff_shots_args handle
     assert (try parse_diff_shots_args(["HEAD~1..HEAD"], "")).is_err()
     assert (try parse_diff_shots_args(["--base", "HEAD~1"], "")).is_err()
     assert (try parse_diff_shots_args(["HEAD~1..HEAD", "rig.play", "--channel-threshold", "256"], "")).is_err()
+    assert (try parse_diff_shots_args(["--base", "-foo", "rig.play"], "")).is_err()
+    assert (try parse_diff_shots_args(["--base", "--default=HEAD", "rig.play"], "")).is_err()
+    assert (try parse_diff_shots_args(["-foo..HEAD", "rig.play"], "")).is_err()
+    assert (try parse_diff_shots_args(["HEAD~1..-bar", "rig.play"], "")).is_err()
+    assert (try parse_diff_shots_args(["-x", "HEAD~1..HEAD", "rig.play"], "")).is_err()
 
     let norm = normalize_single_diff_shots(["diff-shots HEAD~1..HEAD rig.play --sheet \"out diff.png\""])
     assert norm == ["diff-shots", "HEAD~1..HEAD", "rig.play", "--sheet", "out diff.png"]
@@ -200,4 +214,20 @@ test "audit --geometry and --clearance are headless-capable in script_needs_scre
 
     let with_scene = read_script("scene_geom.play", "start\naudit --geometry --scene\n")?
     assert script_needs_screen(with_scene)
+}
+
+test "select_ref_gdblood prefers target worktree vendored gdblood when isolating BASE" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-ref-")?
+        defer { let _ = try dir.close() }
+        let with_vendor = std.path.join(dir.path(), "with_vendor")
+        let without_vendor = std.path.join(dir.path(), "without_vendor")
+        std.sys.Fs.make_dir_all(std.path.join(with_vendor, "gdblood/pkg/gdblood"))?
+        std.sys.Fs.make_dir_all(without_vendor)?
+        write_file(std.path.join(with_vendor, "gdblood/pkg/gdblood/package.blood"), "Package { name: \"gdblood\" }\n")?
+
+        assert select_ref_gdblood(with_vendor, "/head/gdblood", true) == std.path.join(with_vendor, "gdblood")
+        assert select_ref_gdblood(with_vendor, "/head/gdblood", false) == "/head/gdblood"
+        assert select_ref_gdblood(without_vendor, "/head/gdblood", true) == "/head/gdblood"
+    } catch { _ => { assert false } }
 }
