@@ -20,6 +20,24 @@ priv fn pure_rule_with_trace(tick: i64, actor: i64) -> str needs { gdblood_state
 
 priv fn godot_trace_bridge_compile_check(tick: i64, actor: i64) -> str needs { Godot } {
     provide { GodotTrace } {
+        // Prove direct `@inline(always)` calls to `record_with` and `if_on` compile cleanly
+        // inside `provide { GodotTrace }` (regression check for stateless layer `block_expand`).
+        gdblood_state.Trace.record_with() {
+            gdblood_state.DecisionTrace {
+                tick
+                actor
+                tag: "direct"
+                choice: "go"
+            }
+        }
+        gdblood_state.Trace.if_on() {
+            gdblood_state.Trace.push(gdblood_state.DecisionTrace {
+                tick
+                actor
+                tag: "direct_if_on"
+                choice: "ok"
+            })
+        }
         pure_rule_with_trace(tick, actor)
     }
 }

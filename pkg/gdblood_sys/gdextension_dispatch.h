@@ -755,6 +755,7 @@ void gdblood_sys_plain_set_last(
 int64_t gdblood_sys_plain_find_lost(uint64_t handle);
 
 // Debug-only structured decision/event ring buffer (zero-cost no-ops in release builds).
+int32_t gdblood_sys_trace_enabled(void);
 void gdblood_sys_trace(const uint8_t *tag, size_t tag_len, int64_t actor, const uint8_t *msg, size_t msg_len);
 void gdblood_sys_trace_decision(
     const uint8_t *tag, size_t tag_len, int64_t actor,

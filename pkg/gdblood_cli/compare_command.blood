@@ -79,15 +79,22 @@ pub struct MetricStats {
     pub top_movers: Vec<MetricMover> = []
 }
 
+pub fn validate_compare_options(options: GameOptions) fails { Stopped } {
+    if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
+    for (name, is_given) in [("max-us", options.max_us is .Some(_)), ("max-allocs", options.max_allocs is .Some(_)), ("max-bytes", options.max_bytes is .Some(_))] {
+        if is_given { fail Stopped { reason: "--$name is for `gdblood game profile`" } }
+    }
+    if options.top is .Some(_) && !options.has_stats {
+        fail Stopped { reason: "--top requires --stats" }
+    }
+}
+
 pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if options.is_help {
         std.sys.Stdio.write_out("$GAME_USAGE\n")?
         return 0
     }
-    if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
-    for (name, is_given) in [("max-us", options.max_us is .Some(_)), ("max-allocs", options.max_allocs is .Some(_)), ("max-bytes", options.max_bytes is .Some(_))] {
-        if is_given { fail Stopped { reason: "--$name is for `gdblood game profile`" } }
-    }
+    validate_compare_options(options)?
     let program = open_program(root, root, gdblood, options.game, here)?
     let command = find_command(program.commands, options.command)?
     let set = options.cases(command)?
@@ -503,7 +510,8 @@ pub fn compute_metric_stats(cases: Vec<(str, Vec<(str, f64, f64)>)>, top_k: u64)
     let grouped: Map<str, Vec<MetricMover>> = Map.new()
     for (case_label, metrics) in cases {
         for (metric, old_val, new_val) in metrics {
-            let mover = MetricMover { case_label: case_label.clone(), old_value: old_val, new_value: new_val, delta: new_val - old_val }
+            if !old_val.is_finite() || !new_val.is_finite() { continue }
+            let mover = MetricMover { case_label: case_label.clone(), old_value: old_val, new_value: new_val, delta: sanitize_finite(new_val - old_val) }
             if grouped.get_cloned(metric) is .Some(existing) {
                 existing.push(mover)
                 grouped.insert(metric.clone(), existing)
@@ -533,28 +541,39 @@ pub fn compute_metric_stats(cases: Vec<(str, Vec<(str, f64, f64)>)>, top_k: u64)
     stats
 }
 
+priv fn sanitize_finite(x: f64) -> f64 {
+    if x.is_finite() { return x }
+    if x != x { return 0.0 }
+    if x > 0.0 { std.f64.MAX } else { -std.f64.MAX }
+}
+
+priv fn stable_mean(values: Vec<f64>) -> f64 {
+    let mean = 0.0
+    for i in 0..values.len() {
+        let k = (i + 1).to_f64()
+        let diff = values[i] - mean
+        mean = if diff.is_finite() { mean + diff / k } else { mean + (values[i] / k - mean / k) }
+    }
+    sanitize_finite(mean)
+}
+
 priv fn summarize_metric(metric: str, samples: Vec<MetricMover>, top_k: u64) -> MetricStats {
     let n = samples.len()
-    let nf = n.to_f64()
     let old_vals: Vec<f64> = []
     let new_vals: Vec<f64> = []
-    let old_sum = 0.0
-    let new_sum = 0.0
     for s in samples {
         old_vals.push(s.old_value)
         new_vals.push(s.new_value)
-        old_sum += s.old_value
-        new_sum += s.new_value
     }
-    let old_mean = old_sum / nf
-    let new_mean = new_sum / nf
-    let delta_mean = new_mean - old_mean
-    let old_median = median_of(old_vals)
-    let new_median = median_of(new_vals)
-    let old_std = sample_std(old_vals, old_mean)
-    let new_std = sample_std(new_vals, new_mean)
+    let old_mean = stable_mean(old_vals)
+    let new_mean = stable_mean(new_vals)
+    let delta_mean = sanitize_finite(new_mean - old_mean)
+    let old_median = sanitize_finite(median_of(old_vals))
+    let new_median = sanitize_finite(median_of(new_vals))
+    let old_std = sanitize_finite(sample_std(old_vals, old_mean))
+    let new_std = sanitize_finite(sample_std(new_vals, new_mean))
     let denom = if old_std > STATS_STD_EPS { old_std } else { STATS_STD_EPS }
-    let delta_in_sds = if delta_mean == 0.0 { 0.0 } else { delta_mean / denom }
+    let delta_in_sds = if delta_mean == 0.0 { 0.0 } else { sanitize_finite(delta_mean / denom) }
 
     let movers: Vec<MetricMover> = [s.clone() for s in samples if s.delta != 0.0]
     movers.sort_by { a, b =>
@@ -596,18 +615,27 @@ priv fn median_of(values: Vec<f64>) -> f64 {
     let sorted = values.clone()
     sorted.sort_by { a, b => compare_f64_asc(a, b) }
     let n = sorted.len()
-    if n % 2 == 1 { sorted[n / 2] } else { (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0 }
+    if n % 2 == 1 { sorted[n / 2] } else { sorted[n / 2 - 1] / 2.0 + sorted[n / 2] / 2.0 }
 }
 
 priv fn sample_std(values: Vec<f64>, mean: f64) -> f64 {
     let n = values.len()
     if n < 2 { return 0.0 }
-    let sq = 0.0
+    // Scale deviations by max_abs so huge finite floats (e.g. 1e308) do not overflow `d * d`.
+    let max_abs = 0.0
     for x in values {
         let d = x - mean
-        sq += d * d
+        let mag = if !d.is_finite() { std.f64.MAX } else if d < 0.0 { -d } else { d }
+        if mag > max_abs { max_abs = mag }
     }
-    (sq / (n - 1).to_f64()).sqrt()
+    if max_abs == 0.0 { return 0.0 }
+    let scaled_sq = 0.0
+    for x in values {
+        let d = x - mean
+        let ratio = if d.is_finite() { d / max_abs } else { (x / max_abs) - (mean / max_abs) }
+        scaled_sq += ratio * ratio
+    }
+    sanitize_finite(max_abs * (scaled_sq / (n - 1).to_f64()).sqrt())
 }
 
 /// Formats `MetricStats` as an aligned table plus top-K largest movers per changed metric.

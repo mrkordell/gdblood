@@ -119,3 +119,42 @@ test "stats_text_answer and json_answer format aligned tables and valid JSON" {
     assert decoded[0].metric == "score" && decoded[0].n == 3
     assert decoded[0].top_movers.len() == 2
 }
+
+test "validate_compare_options and validate_profile_options reject misplaced --stats and --top" {
+    let top_no_stats = GameOptions.read(["compare", "sim", "--top", "3"])?
+    let cmp_err = try validate_compare_options(top_no_stats)
+    assert cmp_err.is_err()
+
+    let ok_cmp = GameOptions.read(["compare", "sim", "--stats", "--top", "3"])?
+    validate_compare_options(ok_cmp)?
+
+    let prof_stats = GameOptions.read(["profile", "sim", "--stats"])?
+    assert (try validate_profile_options(prof_stats)).is_err()
+
+    let prof_top = GameOptions.read(["profile", "sim", "--top", "3"])?
+    assert (try validate_profile_options(prof_top)).is_err()
+
+    let ok_prof = GameOptions.read(["profile", "sim", "--seconds", "5"])?
+    validate_profile_options(ok_prof)?
+}
+
+test "compute_metric_stats keeps extreme finite floats strictly finite for RFC 8259 JSON" {
+    let samples: Vec<(str, Vec<(str, f64, f64)>)> = [
+        ("hi_1", [("huge", 1e308, 1e308), ("spread", -1e308, 1e308)])
+        ("hi_2", [("huge", 1e308, 1e308), ("spread", 1e308, -1e308)])
+    ]
+    let stats = compute_metric_stats(samples, 5)
+    assert stats.len() == 2
+    for s in stats {
+        assert s.old_mean.is_finite() && s.new_mean.is_finite() && s.delta_mean.is_finite()
+        assert s.old_median.is_finite() && s.new_median.is_finite()
+        assert s.old_std.is_finite() && s.new_std.is_finite() && s.delta_in_sds.is_finite()
+        for m in s.top_movers {
+            assert m.old_value.is_finite() && m.new_value.is_finite() && m.delta.is_finite()
+        }
+    }
+    let encoded = std.json.encode<Vec<MetricStats>>(stats)
+    assert !encoded.contains("NaN") && !encoded.contains("Infinity") && !encoded.contains("null")
+    let decoded = std.json.decode<Vec<MetricStats>>(encoded)?
+    assert decoded.len() == 2
+}
