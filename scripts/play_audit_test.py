@@ -24,6 +24,14 @@ script/source = "extends Control
 var _ticks := 0
 func _ready():
 	$ActiveModal.popup(Rect2i(860, 20, 160, 80))
+	$CustomDrawCanvas.set_meta('gdblood_text_boxes', [
+		{'rect': Rect2(0, 0, 200, 32), 'text': 'Fits cleanly', 'font_size': 14},
+		{'rect': Rect2(0, 40, 42, 18), 'text': 'Custom _draw text that overflows its tiny box', 'font_size': 18},
+	])
+	$IgnoredDrawCanvas.set_meta('gdblood_text_boxes', [
+		{'rect': Rect2(0, 0, 20, 14), 'text': 'Ignored custom overflow text', 'font_size': 20},
+	])
+	$IgnoredDrawCanvas.set_meta('gdblood_audit_ignore', ['text_clipped'])
 func trigger_error():
 	push_error('audit test runtime error')
 func _process(_delta):
@@ -317,6 +325,51 @@ offset_top = 20.0
 offset_right = 820.0
 offset_bottom = 60.0
 text = "Modal"
+
+[node name="OverflowLineEdit" type="LineEdit" parent="."]
+offset_left = 20.0
+offset_top = 250.0
+offset_right = 90.0
+offset_bottom = 282.0
+text = "VeryLongUsernameThatOverflowsTheInputBox"
+
+[node name="OverflowPlaceholderEdit" type="LineEdit" parent="."]
+offset_left = 20.0
+offset_top = 290.0
+offset_right = 100.0
+offset_bottom = 322.0
+placeholder_text = "Enter your complete full street address here"
+
+[node name="GoodLineEdit" type="LineEdit" parent="."]
+offset_left = 20.0
+offset_top = 330.0
+offset_right = 200.0
+offset_bottom = 362.0
+text = "OK"
+
+[node name="EllipsisClipLabel" type="Label" parent="."]
+offset_left = 220.0
+offset_top = 330.0
+offset_right = 290.0
+offset_bottom = 360.0
+text = "Intentionally ellipsized clipped label text"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="AutowrapClipLabel" type="Label" parent="."]
+offset_left = 220.0
+offset_top = 368.0
+offset_right = 270.0
+offset_bottom = 410.0
+text = "SUPERLONGUNBREAKABLETOKENFORAUTOWRAPCLIPPING"
+autowrap_mode = 2
+clip_text = true
+
+[node name="CustomDrawCanvas" type="Node2D" parent="."]
+position = Vector2(300, 330)
+
+[node name="IgnoredDrawCanvas" type="Node2D" parent="."]
+position = Vector2(300, 410)
 """
 
 SCENE_3D = """[gd_scene format=3]
@@ -392,6 +445,282 @@ anchor_bottom = 1.0
 color = Color(0, 0, 0, 1)
 """
 
+GEOMETRY_SCENE = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Node3D
+func _ready():
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var box := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.4, 0.7, 0.4, 1.0)
+	box.material = mat
+	box.size = Vector3(0.5, 0.5, 0.5)
+	mm.mesh = box
+	mm.instance_count = 2500
+	# Instances 0 and 1 are stacked exact duplicates; remaining instances are spaced cleanly.
+	mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 20)))
+	mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 20)))
+	for i in range(2, 2500):
+		var gx := (i % 50) * 3.0
+		var gz := 24.0 + float(i / 50) * 3.0
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(gx, 0.25, gz)))
+	$BulkProps.multimesh = mm
+	$IgnoredDupB.set_meta('gdblood_audit_ignore', ['duplicate_mesh'])
+
+func spawn_ten_thousand():
+	var box := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.5, 0.5, 0.8, 1.0)
+	box.material = mat
+	box.size = Vector3(0.5, 0.5, 0.5)
+	for g in range(5):
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = 'ScaleBatch_%d' % g
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = box
+		mm.instance_count = 2000
+		for i in range(2000):
+			var gx := float((i % 50)) * 3.0
+			var gz := 200.0 + float(g) * 140.0 + float(i / 50) * 3.0
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(gx, 0.25, gz)))
+		mmi.multimesh = mm
+		add_child(mmi)
+"
+
+[sub_resource type="StandardMaterial3D" id="2"]
+albedo_color = Color(0.3, 0.55, 0.85, 1)
+
+[sub_resource type="StandardMaterial3D" id="3"]
+transparency = 1
+albedo_color = Color(0.2, 0.8, 0.9, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="4"]
+render_priority = 1
+transparency = 1
+albedo_color = Color(0.9, 0.8, 0.2, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="5"]
+transparency = 1
+albedo_color = Color(0.9, 0.3, 0.9, 0.5)
+no_depth_test = true
+
+[sub_resource type="StandardMaterial3D" id="6"]
+cull_mode = 2
+albedo_color = Color(0.7, 0.7, 0.7, 1)
+
+[sub_resource type="BoxMesh" id="7"]
+material = SubResource("2")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="PlaneMesh" id="8"]
+material = SubResource("2")
+size = Vector2(2, 2)
+
+[sub_resource type="PlaneMesh" id="9"]
+material = SubResource("3")
+size = Vector2(2, 2)
+
+[sub_resource type="PlaneMesh" id="10"]
+material = SubResource("4")
+size = Vector2(2, 2)
+
+[sub_resource type="PlaneMesh" id="11"]
+material = SubResource("5")
+size = Vector2(2, 2)
+
+[sub_resource type="PlaneMesh" id="12"]
+material = SubResource("6")
+size = Vector2(3, 3)
+
+[sub_resource type="BoxMesh" id="13"]
+material = SubResource("2")
+size = Vector3(500, 0.2, 500)
+
+[node name="GeoStage" type="Node3D"]
+script = SubResource("1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 12)
+
+[node name="TerrainFloor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("13")
+
+[node name="DupPropA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.5, 0)
+mesh = SubResource("7")
+
+[node name="DupPropB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.5, 0)
+mesh = SubResource("7")
+
+[node name="IgnoredDupA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.5, 0)
+mesh = SubResource("7")
+
+[node name="IgnoredDupB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.5, 0)
+mesh = SubResource("7")
+
+[node name="ZFightA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+mesh = SubResource("8")
+
+[node name="ZFightB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.001, 0)
+mesh = SubResource("8")
+
+[node name="MirroredProp" type="MeshInstance3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.5, 0)
+mesh = SubResource("7")
+
+[node name="AlphaClashQuad" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.0, 0)
+mesh = SubResource("9")
+
+[node name="AlphaSortedQuad" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.0, 0)
+mesh = SubResource("10")
+
+[node name="NoDepthQuad" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0.0, 0)
+mesh = SubResource("11")
+
+[node name="OpenCullDisabledWall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -14, 2.0, -4)
+mesh = SubResource("12")
+
+[node name="BulkProps" type="MultiMeshInstance3D" parent="."]
+"""
+
+CLEARANCE_SCENE = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Node3D
+func _ready():
+	$BlockedPath.add_to_group('gdblood_clearance_path')
+	$BlockedPath.set_meta('gdblood_clearance_radius', 0.35)
+	$BlockedPath.set_meta('gdblood_clearance_height', 2.0)
+
+	$VisualBlockedPath.add_to_group('gdblood_clearance_path')
+	$VisualBlockedPath.set_meta('gdblood_clearance_radius', 0.35)
+	$VisualBlockedPath.set_meta('gdblood_clearance_height', 2.0)
+
+	$ClearPath.add_to_group('gdblood_clearance_path')
+	$ClearPath.set_meta('gdblood_clearance_radius', 0.35)
+	$ClearPath.set_meta('gdblood_clearance_height', 2.0)
+
+	set_meta('gdblood_clearance_paths', [
+		{'name': 'MetaClear', 'points': PackedVector3Array([Vector3(0, 0, -6), Vector3(10, 0, -6)]), 'radius': 0.35, 'height': 2.0},
+		{'name': 'MetaBlocked', 'points': PackedVector3Array([Vector3(0, 0, 0), Vector3(10, 0, 0)]), 'radius': 0.35, 'height': 2.0},
+	])
+
+func move_pillar_clear():
+	$ColliderPillar.position = Vector3(5, 1, 30)
+
+func clearance_debug_summary() -> Dictionary:
+	var dbg: Dictionary = get_tree().audit.collect_clearance_debug()
+	var path_names: Array[String] = []
+	for p in dbg['paths']:
+		path_names.append(str(p['name']))
+	var hit_nodes: Array[String] = []
+	for h in dbg['hits']:
+		hit_nodes.append(str(h['node']))
+	return {
+		'path_count': dbg['paths'].size(),
+		'hit_count': dbg['hits'].size(),
+		'path_names': path_names,
+		'hit_nodes': hit_nodes,
+	}
+"
+
+[sub_resource type="StandardMaterial3D" id="2"]
+albedo_color = Color(0.5, 0.5, 0.55, 1)
+
+[sub_resource type="BoxMesh" id="3"]
+material = SubResource("2")
+size = Vector3(30, 0.5, 30)
+
+[sub_resource type="BoxShape3D" id="4"]
+size = Vector3(30, 0.5, 30)
+
+[sub_resource type="BoxMesh" id="5"]
+material = SubResource("2")
+size = Vector3(24, 6, 24)
+
+[sub_resource type="BoxMesh" id="6"]
+material = SubResource("2")
+size = Vector3(0.8, 2.2, 0.8)
+
+[sub_resource type="BoxShape3D" id="7"]
+size = Vector3(0.8, 2.2, 0.8)
+
+[sub_resource type="Curve3D" id="8"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="9"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 10, 0, 4),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="10"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, -4, 0, 0, 0, 0, 0, 0, 10, 0, -4),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[node name="ClearanceStage" type="Node3D"]
+script = SubResource("1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 4, 14)
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, -0.25, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("3")
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("4")
+
+[node name="EnclosingRoom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 3, 0)
+mesh = SubResource("5")
+
+[node name="ColliderPillar" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.1, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="ColliderPillar"]
+mesh = SubResource("6")
+
+[node name="Shape" type="CollisionShape3D" parent="ColliderPillar"]
+shape = SubResource("7")
+
+[node name="VisualPillar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.1, 4)
+mesh = SubResource("6")
+
+[node name="BlockedPath" type="Path3D" parent="."]
+curve = SubResource("8")
+
+[node name="VisualBlockedPath" type="Path3D" parent="."]
+curve = SubResource("9")
+
+[node name="ClearPath" type="Path3D" parent="."]
+curve = SubResource("10")
+"""
+
 
 def run_play(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -426,6 +755,8 @@ def setup_project(project: Path) -> None:
     (project / "ui_audit_scene.tscn").write_text(UI_SCENE, encoding="utf-8")
     (project / "scene_audit_scene.tscn").write_text(SCENE_3D, encoding="utf-8")
     (project / "blank_scene.tscn").write_text(BLANK_SCENE, encoding="utf-8")
+    (project / "geometry_audit_scene.tscn").write_text(GEOMETRY_SCENE, encoding="utf-8")
+    (project / "clearance_audit_scene.tscn").write_text(CLEARANCE_SCENE, encoding="utf-8")
 
 
 def main() -> int:
@@ -466,9 +797,17 @@ def main() -> int:
             return False
 
         assert has_finding("overlapping_interactive", "OverlapA", other="OverlapB") or has_finding("overlapping_interactive", "OverlapB", other="OverlapA"), findings
-        assert has_finding("text_clipped", "ClippedLabel"), findings
-        assert has_finding("text_clipped", "ClippedButton"), findings
+        assert has_finding("text_clipped", "ClippedLabel", clip_text=True), findings
+        assert has_finding("text_clipped", "ClippedButton", clip_text=True), findings
         assert has_finding("text_clipped", "ClippedRich"), findings
+        assert has_finding("text_clipped", "OverflowLineEdit", source="text"), f"LineEdit text overflow must trigger text_clipped: {findings}"
+        assert has_finding("text_clipped", "OverflowPlaceholderEdit", source="placeholder"), f"LineEdit placeholder overflow must trigger text_clipped: {findings}"
+        assert not has_finding("text_clipped", "GoodLineEdit"), f"fitting LineEdit must not false-positive: {findings}"
+        assert not has_finding("text_clipped", "EllipsisClipLabel"), f"Label with clip_text + OVERRUN_TRIM_ELLIPSIS must not false-positive: {findings}"
+        assert has_finding("text_clipped", "AutowrapClipLabel", clip_text=True), f"autowrap Label with unbreakable overflowing word and clip_text must trigger text_clipped: {findings}"
+        assert has_finding("text_clipped", "CustomDrawCanvas", source="gdblood_text_boxes", box_index=1), f"gdblood_text_boxes overflow on Node2D must trigger text_clipped: {findings}"
+        assert not has_finding("text_clipped", "CustomDrawCanvas", box_index=0), f"fitting gdblood_text_boxes entry must not false-positive: {findings}"
+        assert not has_finding("text_clipped", "IgnoredDrawCanvas"), f"gdblood_audit_ignore must suppress gdblood_text_boxes: {findings}"
         assert has_finding("text_clipped", "BigSettingsLabel"), f"LabelSettings font_size=48 must trigger text_clipped: {findings}"
         assert not has_finding("text_clipped", "TinySettingsLabel"), f"LabelSettings font_size=8 must not false-positive: {findings}"
         assert not has_finding("text_clipped", "ScrollableRich"), "ScrollableRich must not be flagged as clipped"
@@ -800,10 +1139,16 @@ def main() -> int:
         assert has_sfinding("invalid_transform", "FlatNode3D", severity="warning"), sfindings
         assert has_sfinding("missing_mesh", "NoMesh", severity="warning"), sfindings
         assert has_sfinding("missing_material", "NoMat", severity="warning"), sfindings
-        assert has_sfinding("z_fighting_candidate", "DecalA", other="DecalB") or has_sfinding("z_fighting_candidate", "DecalB", other="DecalA"), sfindings
-        assert not (has_sfinding("z_fighting_candidate", "GoodBox", other="AdjacentBox") or has_sfinding("z_fighting_candidate", "AdjacentBox", other="GoodBox")), "adjacent cubes must not false-positive as z-fighting"
+        assert has_sfinding("z_fighting", "DecalA", other="DecalB") or has_sfinding("z_fighting", "DecalB", other="DecalA"), sfindings
+        assert not (has_sfinding("z_fighting", "GoodBox", other="AdjacentBox") or has_sfinding("z_fighting", "AdjacentBox", other="GoodBox")), "adjacent cubes must not false-positive as z-fighting"
         assert has_sfinding("runaway_node_count"), sfindings
         assert not has_sfinding("blank_viewport"), f"lit 3D scene must not trigger blank_viewport: {sfindings}"
+
+        # Backwards-compatible `--ignore z_fighting_candidate` alias suppresses `z_fighting` too.
+        ign_zf_proc = run_play(project, "scene-audit --ignore z_fighting_candidate --max-nodes 50", "--json")
+        assert ign_zf_proc.returncode == 0, ign_zf_proc.stderr
+        ign_zf_findings = parse_last_json(ign_zf_proc)["value"]["findings"]
+        assert not any(f.get("kind") == "z_fighting" for f in ign_zf_findings), ign_zf_findings
 
         # Node name with space in `scene-audit`
         space_proc = run_play(project, 'scene-audit "My Props" --max-nodes 50', "--json")
@@ -811,6 +1156,121 @@ def main() -> int:
         space_val = parse_last_json(space_proc)["value"]
         assert any(f.get("kind") == "missing_mesh" and f.get("node") == "My Props/PropNoMesh" for f in space_val["findings"]), space_val
         print("ok: scene-audit (NaN/Inf 3D+2D, zero scale, missing mesh/material, z-fighting, runaway node count, spaced node name)")
+
+        # ------------------------------------------------------------------
+        # 3b. Spatial-hash 3D geometry hygiene (`audit --geometry`) + 10k-mesh scale test
+        # ------------------------------------------------------------------
+        start_geo = run_play(project, "start", "--headless", "--max-fps", "30", "--scene", "res://geometry_audit_scene.tscn")
+        assert start_geo.returncode == 0, f"geometry play start failed:\n{start_geo.stdout}\n{start_geo.stderr}"
+
+        geo_proc = run_play(project, "audit --geometry --fail-on error", "--json")
+        assert geo_proc.returncode == 0, f"mirrored_scale/warnings must NEVER fail --fail-on error:\n{geo_proc.stdout}\n{geo_proc.stderr}"
+        geo_val = parse_last_json(geo_proc)["value"]
+        assert geo_val["sections"] == ["geometry"], geo_val
+        gfindings = geo_val["findings"]
+        geo_sec = geo_val["geometry"]
+        assert geo_sec["large_mesh_count"] >= 1, f"500m TerrainFloor must route to large_meshes: {geo_sec}"
+        assert geo_sec["multimesh_instances"] == 2000, f"BulkProps must cap at 2000 audited instances: {geo_sec}"
+
+        def has_gfinding(kind: str, node: str | None = None, **extra: object) -> bool:
+            for f in gfindings:
+                if f.get("kind") != kind:
+                    continue
+                if node is not None and f.get("node") != node:
+                    continue
+                if all(f.get(k) == v for k, v in extra.items()):
+                    return True
+            return False
+
+        assert has_gfinding("duplicate_mesh", "DupPropA", other="DupPropB", severity="warning") or has_gfinding("duplicate_mesh", "DupPropB", other="DupPropA", severity="warning"), gfindings
+        assert not any(f.get("kind") == "z_fighting" and {f.get("node"), f.get("other")} == {"DupPropA", "DupPropB"} for f in gfindings), "exact duplicate must not double-report z_fighting"
+        assert not any(f.get("node") in ("IgnoredDupA", "IgnoredDupB") or f.get("other") in ("IgnoredDupA", "IgnoredDupB") for f in gfindings), f"gdblood_audit_ignore must suppress IgnoredDupB: {gfindings}"
+        assert has_gfinding("z_fighting", "ZFightA", other="ZFightB", severity="warning") or has_gfinding("z_fighting", "ZFightB", other="ZFightA", severity="warning"), gfindings
+        assert has_gfinding("mirrored_scale", "MirroredProp"), gfindings
+        for f in gfindings:
+            if f.get("kind") == "mirrored_scale":
+                assert f.get("severity") != "error", f"mirrored_scale must NEVER be severity=error: {f}"
+        assert has_gfinding("alpha_opaque_clash", "AlphaClashQuad", other="TerrainFloor", severity="warning"), gfindings
+        assert not any(f.get("node") == "AlphaSortedQuad" or f.get("other") == "AlphaSortedQuad" for f in gfindings), f"render_priority!=0 must skip alpha_opaque_clash/z_fighting: {gfindings}"
+        assert not any(f.get("node") == "NoDepthQuad" or f.get("other") == "NoDepthQuad" for f in gfindings), f"NO_DEPTH_TEST must skip alpha_opaque_clash/z_fighting: {gfindings}"
+        assert not any(f.get("node") == "OpenCullDisabledWall" or f.get("other") == "OpenCullDisabledWall" for f in gfindings), f"open CULL_DISABLED mesh must not false-positive: {gfindings}"
+        assert has_gfinding("multimesh_capped", "BulkProps", severity="info"), gfindings
+        assert has_gfinding("duplicate_mesh", "BulkProps[0]", other="BulkProps[1]") or has_gfinding("duplicate_mesh", "BulkProps[1]", other="BulkProps[0]"), gfindings
+
+        # Default `audit` (no `--geometry` flag) runs the spatial-hash geometry checks under `scene` too!
+        def_geo_proc = run_play(project, "audit --fail-on error", "--json")
+        assert def_geo_proc.returncode == 0, f"default audit on geometry scene must pass --fail-on error:\n{def_geo_proc.stdout}"
+        def_geo_val = parse_last_json(def_geo_proc)["value"]
+        assert def_geo_val["sections"] == ["ui", "scene", "errors"], def_geo_val
+        def_geo_kinds = {f.get("kind") for f in def_geo_val["findings"]}
+        assert {"duplicate_mesh", "z_fighting", "mirrored_scale", "alpha_opaque_clash", "multimesh_capped"}.issubset(def_geo_kinds), def_geo_val["findings"]
+
+        # Ignoring all warning kinds leaves only the `info` note, which must PASS `--fail-on warning`!
+        geo_ign = run_play(project, "audit --geometry --ignore duplicate_mesh,z_fighting,mirrored_scale,alpha_opaque_clash --fail-on warning", "--json")
+        assert geo_ign.returncode == 0, f"info-only multimesh_capped must not fail --fail-on warning:\n{geo_ign.stdout}"
+        geo_ign_val = parse_last_json(geo_ign)["value"]
+        assert geo_ign_val["ok"] is True and geo_ign_val["counts"]["infos"] == 1 and geo_ign_val["counts"]["warnings"] == 0, geo_ign_val
+
+        # Scale benchmark: add 10,000 more MultiMesh instances (total >12,000 audited entries + 500m terrain).
+        assert run_play(project, "get $GeoStage.spawn_ten_thousand()").returncode == 0
+        geo_10k = run_play(project, "audit --geometry", "--json")
+        assert geo_10k.returncode == 0, geo_10k.stderr
+        geo_10k_sec = parse_last_json(geo_10k)["value"]["geometry"]
+        assert geo_10k_sec["mesh_count"] >= 12000, geo_10k_sec
+        assert geo_10k_sec["elapsed_ms"] < 500.0, f"12k spatial-hash audit exceeded budget: {geo_10k_sec}"
+        print(f"ok: audit --geometry (duplicate_mesh, z_fighting, mirrored_scale!=error, alpha_opaque_clash + render_priority/no_depth_test skips, 500m terrain large_meshes, MultiMesh cap, {geo_10k_sec['mesh_count']} meshes in {geo_10k_sec['elapsed_ms']} ms)")
+
+        # ------------------------------------------------------------------
+        # 3c. Generic 3D shape-sweep clearance (`audit --clearance` + `collect_clearance_debug`)
+        # ------------------------------------------------------------------
+        start_clr = run_play(project, "start", "--headless", "--max-fps", "30", "--scene", "res://clearance_audit_scene.tscn")
+        assert start_clr.returncode == 0, f"clearance play start failed:\n{start_clr.stdout}\n{start_clr.stderr}"
+
+        clr_proc = run_play(project, "audit --clearance", "--json")
+        assert clr_proc.returncode == 0, f"audit --clearance failed:\n{clr_proc.stdout}\n{clr_proc.stderr}"
+        clr_val = parse_last_json(clr_proc)["value"]
+        assert clr_val["sections"] == ["clearance"], clr_val
+        assert clr_val["clearance"]["path_count"] == 5, clr_val["clearance"]
+        cfindings = clr_val["findings"]
+
+        def has_cfinding(path_name: str, node: str, **extra: object) -> bool:
+            for f in cfindings:
+                if f.get("kind") != "clearance_blocked" or f.get("path") != path_name or f.get("node") != node:
+                    continue
+                if all(f.get(k) == v for k, v in extra.items()):
+                    return True
+            return False
+
+        assert has_cfinding("BlockedPath", "ColliderPillar", source="physics", severity="error"), cfindings
+        assert has_cfinding("VisualBlockedPath", "VisualPillar", source="mesh_aabb", severity="error"), cfindings
+        assert has_cfinding("MetaBlocked", "ColliderPillar", source="physics", severity="error"), cfindings
+        assert not any(f.get("path") in ("ClearPath", "MetaClear") for f in cfindings), f"clear paths inside EnclosingRoom must not false-hit: {cfindings}"
+        assert not any(f.get("node") == "EnclosingRoom" for f in cfindings), f"enclosing room mesh must never trigger clearance hit: {cfindings}"
+        assert not any(f.get("node") == "Floor" for f in cfindings), f"floor below capsule must never trigger clearance hit: {cfindings}"
+        for f in cfindings:
+            assert "x" in f and "y" in f and "z" in f and "distance" in f and "path" in f and "node" in f, f
+            if f.get("path") == "BlockedPath":
+                assert 3.8 <= float(f["distance"]) <= 4.7, f"unexpected hit distance on BlockedPath: {f}"
+
+        # `--fail-on error` fails while blocked, and `--ignore clearance_blocked` passes.
+        clr_fail = run_play(project, "audit --clearance --fail-on error", "--json")
+        assert clr_fail.returncode == 1, f"blocked clearance must fail --fail-on error: {clr_fail.stdout}"
+        clr_ign = run_play(project, "audit --clearance --ignore clearance_blocked --fail-on error", "--json")
+        assert clr_ign.returncode == 0, f"ignored clearance must pass: {clr_ign.stdout}"
+
+        # `collect_clearance_debug()` exposes `{paths, hits}` cleanly for Track 3 `overlay clearance`.
+        dbg_proc = run_play(project, "get $ClearanceStage.clearance_debug_summary()", "--json")
+        assert dbg_proc.returncode == 0, dbg_proc.stderr
+        dbg_val = parse_last_json(dbg_proc)["value"]
+        assert dbg_val["path_count"] == 5 and dbg_val["hit_count"] == 3, dbg_val
+        assert "ColliderPillar" in dbg_val["hit_nodes"] and "VisualPillar" in dbg_val["hit_nodes"], dbg_val
+
+        # Moving ColliderPillar out of the way syncs immediately before sweep!
+        assert run_play(project, "get $ClearanceStage.move_pillar_clear()").returncode == 0
+        clr_after = parse_last_json(run_play(project, "audit --clearance", "--json"))["value"]
+        assert not any(f.get("node") == "ColliderPillar" for f in clr_after["findings"]), clr_after["findings"]
+        assert any(f.get("path") == "VisualBlockedPath" and f.get("node") == "VisualPillar" for f in clr_after["findings"]), clr_after["findings"]
+        print("ok: audit --clearance (Path3D + gdblood_clearance_paths, physics CapsuleShape3D sweep, mesh-AABB fallback, enclosing-room skip, same-frame sync, collect_clearance_debug)")
 
         # ------------------------------------------------------------------
         # 4. Scene audit blank/all-black viewport detection

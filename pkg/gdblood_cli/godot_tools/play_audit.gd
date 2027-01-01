@@ -11,10 +11,20 @@ extends RefCounted
 
 const DEFAULT_MAX_NODES := 2000
 const MAX_INTERACTIVE_CONTROLS := 250
-const MAX_ZFIGHT_MESHES := 250
+const SPATIAL_HASH_CELL := 2.0
+const SPATIAL_HASH_MAX_CELLS := 64
+const MAX_MULTIMESH_AUDIT := 2000
+const MAX_LARGE_PAIR_CHECKS := 250000
+const MAX_CELL_BUCKET_PAIRS := 64
 const ZFIGHT_EPS := 0.005
 const ZFIGHT_MIN_OVERLAP := 0.02
 const ZFIGHT_THIN_LIMIT := 0.02
+const DUP_POS_EPS_SQ := 2.5e-7
+const DUP_BASIS_EPS_SQ := 1e-6
+const CLEARANCE_DEFAULT_RADIUS := 0.35
+const CLEARANCE_DEFAULT_HEIGHT := 2.0
+const CLEARANCE_FLOOR_EPS := 0.05
+const CLEARANCE_DEFAULT_MASK := 0xFFFFFFFF
 const MAX_FILMSTRIP_SHOTS := 36
 const MAX_TILE_WIDTH := 480
 const TILE_PADDING := 8
@@ -80,6 +90,8 @@ func audit(rest: String) -> void:
 	var run_ui := false
 	var run_scene := false
 	var run_errors := false
+	var run_geometry := false
+	var run_clearance := false
 	var max_nodes := DEFAULT_MAX_NODES
 	var fail_on := ""
 	var ignored_kinds := {}
@@ -96,6 +108,12 @@ func audit(rest: String) -> void:
 			i += 1
 		elif tok == "--errors":
 			run_errors = true
+			i += 1
+		elif tok == "--geometry":
+			run_geometry = true
+			i += 1
+		elif tok == "--clearance":
+			run_clearance = true
 			i += 1
 		elif tok == "--max-nodes":
 			if i + 1 >= tokens.size() or not tokens[i + 1].is_valid_int() or int(tokens[i + 1]) < 1:
@@ -126,7 +144,7 @@ func audit(rest: String) -> void:
 	if fail_on.is_empty() and play.proofs and play.proofs.is_asked:
 		fail_on = "error"
 
-	if not run_ui and not run_scene and not run_errors:
+	if not run_ui and not run_scene and not run_errors and not run_geometry and not run_clearance:
 		run_ui = true
 		run_scene = true
 		run_errors = true
@@ -157,13 +175,34 @@ func audit(rest: String) -> void:
 
 	if run_scene:
 		sections.append("scene")
-		var scene_res := _collect_scene_audit(top, max_nodes, ignored_kinds)
+		var scene_res := _collect_scene_audit(top, max_nodes, ignored_kinds, not run_geometry)
 		result["scene"] = scene_res
 		for f in scene_res["findings"]:
 			var tagged: Dictionary = f.duplicate()
 			tagged["section"] = "scene"
 			combined_findings.append(tagged)
 		scope_parts.append("%d nodes" % int(scene_res["node_count"]))
+
+	if run_geometry:
+		sections.append("geometry")
+		var geo_res := _collect_geometry_audit(top, ignored_kinds)
+		result["geometry"] = geo_res
+		for f in geo_res["findings"]:
+			var tagged: Dictionary = f.duplicate()
+			tagged["section"] = "geometry"
+			combined_findings.append(tagged)
+		scope_parts.append("%d meshes" % int(geo_res["mesh_count"]))
+
+	if run_clearance:
+		sections.append("clearance")
+		var clr_res := _collect_clearance_audit(top, ignored_kinds)
+		result["clearance"] = clr_res
+		for f in clr_res["findings"]:
+			var tagged: Dictionary = f.duplicate()
+			tagged["section"] = "clearance"
+			combined_findings.append(tagged)
+		var path_n := int(clr_res["path_count"])
+		scope_parts.append("%d clearance path%s" % [path_n, "" if path_n == 1 else "s"])
 
 	if run_errors:
 		sections.append("errors")
@@ -177,7 +216,7 @@ func audit(rest: String) -> void:
 		scope_parts.append("%d visible modal%s" % [visible_modals.size(), "" if visible_modals.size() == 1 else "s"])
 
 	var summary := _summarize_findings(combined_findings)
-	result["ok"] = combined_findings.is_empty()
+	result["ok"] = int(summary["errors"]) == 0 and int(summary["warnings"]) == 0
 	result["sections"] = sections
 	result["counts"] = summary
 	result["findings"] = combined_findings
@@ -190,7 +229,7 @@ func audit(rest: String) -> void:
 	play.reply.text = formatted
 	if fail_on == "error" and int(summary["errors"]) > 0:
 		play.reply.error = "audit failed (--fail-on error): " + formatted
-	elif fail_on == "warning" and int(summary["total"]) > 0:
+	elif fail_on == "warning" and (int(summary["errors"]) + int(summary["warnings"])) > 0:
 		play.reply.error = "audit failed (--fail-on warning): " + formatted
 
 
@@ -234,10 +273,15 @@ func _add_ignored_kinds(target: Dictionary, raw: String) -> void:
 
 
 func _is_kind_ignored(ignored_kinds: Dictionary, kind: String) -> bool:
-	return ignored_kinds.has(kind) or ignored_kinds.has("*") or ignored_kinds.has("all")
+	if ignored_kinds.has(kind) or ignored_kinds.has("*") or ignored_kinds.has("all"):
+		return true
+	if kind == "z_fighting" and ignored_kinds.has("z_fighting_candidate"):
+		return true
+	return false
 
 
 func _is_node_ignored(node: Node, kind: String) -> bool:
+	var alt_kind := "z_fighting_candidate" if kind == "z_fighting" else ""
 	var cur: Node = node
 	while cur != null:
 		if cur.has_meta("gdblood_audit_ignore"):
@@ -248,12 +292,12 @@ func _is_node_ignored(node: Node, kind: String) -> bool:
 			elif meta is String or meta is StringName:
 				for part in str(meta).split(",", false):
 					var p := part.strip_edges()
-					if p == "*" or p == "all" or p == kind:
+					if p == "*" or p == "all" or p == kind or (not alt_kind.is_empty() and p == alt_kind):
 						return true
 			elif meta is Array or meta is PackedStringArray:
 				for item in meta:
 					var p := str(item).strip_edges()
-					if p == "*" or p == "all" or p == kind:
+					if p == "*" or p == "all" or p == kind or (not alt_kind.is_empty() and p == alt_kind):
 						return true
 		if cur == play.root:
 			break
@@ -276,9 +320,10 @@ func _is_active_subviewport(sv: SubViewport) -> bool:
 
 func _collect_ui_audit(top: Node, ignored_kinds := {}) -> Dictionary:
 	var entries: Array[Dictionary] = []
+	var custom_text_items: Array[Dictionary] = []
 	var visible_modals: Array[Dictionary] = []
 	var seen_modals := {}
-	_walk_ui_tree(top, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
+	_walk_ui_tree(top, false, Rect2(), 1.0, 0, entries, custom_text_items, visible_modals, seen_modals)
 
 	var findings: Array[Dictionary] = []
 	var interactive: Array[Dictionary] = []
@@ -423,10 +468,19 @@ func _collect_ui_audit(top: Node, ignored_kinds := {}) -> Dictionary:
 					"message": "%s overlaps %s by %.0fx%.0f px (%.1f%% of smaller control)" % [a["path"], b["path"], inter.size.x, inter.size.y, pct],
 				})
 
+	# 1g. Optional custom `_draw()` text boxes via `gdblood_text_boxes` metadata on any CanvasItem.
+	if not _is_kind_ignored(ignored_kinds, "text_clipped"):
+		for item in custom_text_items:
+			play.watch.beat += 1
+			var ci: CanvasItem = item["node"]
+			if _is_node_ignored(ci, "text_clipped"):
+				continue
+			_check_custom_text_boxes(ci, play.short_path(ci), bool(item["has_clip"]), item["clip_rect"], findings)
+
 	var summary := _summarize_findings(findings)
 	var vp_size := play.root.get_visible_rect().size
 	return {
-		"ok": findings.is_empty(),
+		"ok": int(summary["errors"]) == 0 and int(summary["warnings"]) == 0,
 		"checked_controls": checked,
 		"interactive_checked": interactive.size(),
 		"interactive_capped": interactive_total > MAX_INTERACTIVE_CONTROLS,
@@ -470,7 +524,7 @@ func _is_overlay_separated(a: Dictionary, b: Dictionary, inter: Rect2, stoppers:
 	return false
 
 
-func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: float, eff_z: int, entries: Array[Dictionary], visible_modals: Array[Dictionary], seen_modals: Dictionary) -> void:
+func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: float, eff_z: int, entries: Array[Dictionary], custom_text_items: Array[Dictionary], visible_modals: Array[Dictionary], seen_modals: Dictionary) -> void:
 	if node == null or node.name == "_GdBloodPlayOverlay":
 		return
 	if node is Window and node != play.root:
@@ -487,19 +541,19 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 				"rect": _rect_arr(Rect2(Vector2(win.position), Vector2(win.size))),
 			})
 		for child in win.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, custom_text_items, visible_modals, seen_modals)
 		return
 	if node is CanvasLayer:
 		if not (node as CanvasLayer).visible:
 			return
 		for child in node.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, custom_text_items, visible_modals, seen_modals)
 		return
 	if node is SubViewport:
 		if not _is_active_subviewport(node as SubViewport):
 			return
 		for child in node.get_children():
-			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, false, Rect2(), 1.0, 0, entries, custom_text_items, visible_modals, seen_modals)
 		return
 	if node is CanvasItem:
 		var ci := node as CanvasItem
@@ -514,6 +568,12 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 		var cur_clip := Rect2() if ci.top_level else clip_rect
 		var next_has_clip := cur_has_clip
 		var next_clip := cur_clip
+		if own_alpha > 0.01 and ci.has_meta("gdblood_text_boxes"):
+			custom_text_items.append({
+				"node": ci,
+				"has_clip": cur_has_clip,
+				"clip_rect": cur_clip,
+			})
 		if node is Control:
 			var ctrl := node as Control
 			var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
@@ -545,10 +605,10 @@ func _walk_ui_tree(node: Node, has_clip: bool, clip_rect: Rect2, eff_alpha: floa
 				else:
 					next_clip = rect
 		for child in node.get_children():
-			_walk_ui_tree(child, next_has_clip, next_clip, child_alpha, my_z, entries, visible_modals, seen_modals)
+			_walk_ui_tree(child, next_has_clip, next_clip, child_alpha, my_z, entries, custom_text_items, visible_modals, seen_modals)
 		return
 	for child in node.get_children():
-		_walk_ui_tree(child, has_clip, clip_rect, eff_alpha, eff_z, entries, visible_modals, seen_modals)
+		_walk_ui_tree(child, has_clip, clip_rect, eff_alpha, eff_z, entries, custom_text_items, visible_modals, seen_modals)
 
 
 func _collect_error_audit(ignored_kinds := {}) -> Dictionary:
@@ -697,18 +757,20 @@ func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 				clipped = true
 		else:
 			need = font.get_multiline_string_size(text, lbl.horizontal_alignment, lbl.size.x, font_size)
-			if not trims_overrun and (lbl.get_visible_line_count() < lbl.get_line_count() or need.y > lbl.size.y + 2.0):
+			if not trims_overrun and (lbl.get_visible_line_count() < lbl.get_line_count() or need.y > lbl.size.y + 2.0 or need.x > lbl.size.x + 2.0):
 				clipped = true
 		if clipped:
+			var clip_note := " (clip_text=true)" if lbl.clip_text else ""
 			return {
 				"kind": "text_clipped",
 				"severity": "warning",
 				"node": path,
 				"class": "Label",
 				"text": text.left(80),
+				"clip_text": bool(lbl.clip_text),
 				"size": [snappedf(ctrl.size.x, 0.1), snappedf(ctrl.size.y, 0.1)],
 				"needed": [snappedf(need.x, 0.1), snappedf(need.y, 0.1)],
-				"message": "%s (Label) text %s needs %.0fx%.0f px but rect is %.0fx%.0f px" % [path, JSON.stringify(text.left(40)), need.x, need.y, ctrl.size.x, ctrl.size.y],
+				"message": "%s (Label) text %s needs %.0fx%.0f px but rect is %.0fx%.0f px%s" % [path, JSON.stringify(text.left(40)), need.x, need.y, ctrl.size.x, ctrl.size.y, clip_note],
 			}
 		return {}
 
@@ -731,15 +793,71 @@ func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 		var trims_overrun: bool = ctrl.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING
 		var clipped_btn := (need.y > ctrl.size.y + 2.0) if trims_overrun else (need.x > ctrl.size.x + 2.0 or need.y > ctrl.size.y + 2.0)
 		if clipped_btn:
+			var clip_note := " (clip_text=true)" if ctrl.clip_text else ""
 			return {
 				"kind": "text_clipped",
 				"severity": "warning",
 				"node": path,
 				"class": ctrl.get_class(),
 				"text": text.left(80),
+				"clip_text": bool(ctrl.clip_text),
 				"size": [snappedf(ctrl.size.x, 0.1), snappedf(ctrl.size.y, 0.1)],
 				"needed": [snappedf(need.x, 0.1), snappedf(need.y, 0.1)],
-				"message": "%s (%s) text %s needs %.0fx%.0f px but rect is %.0fx%.0f px" % [path, ctrl.get_class(), JSON.stringify(text.left(40)), need.x, need.y, ctrl.size.x, ctrl.size.y],
+				"message": "%s (%s) text %s needs %.0fx%.0f px but rect is %.0fx%.0f px%s" % [path, ctrl.get_class(), JSON.stringify(text.left(40)), need.x, need.y, ctrl.size.x, ctrl.size.y, clip_note],
+			}
+		return {}
+
+	if ctrl is LineEdit:
+		var le := ctrl as LineEdit
+		var is_placeholder := le.text.is_empty()
+		var display_text := ""
+		if is_placeholder:
+			display_text = le.atr(le.placeholder_text)
+		elif le.secret:
+			var sc := le.secret_character if not le.secret_character.is_empty() else "*"
+			display_text = sc.repeat(le.text.length())
+		else:
+			display_text = le.text
+		if display_text.strip_edges().is_empty():
+			return {}
+		var font: Font = le.get_theme_font("font")
+		var font_size: int = le.get_theme_font_size("font_size")
+		if font == null:
+			return {}
+		var style: StyleBox = le.get_theme_stylebox("normal" if le.editable else "read_only")
+		if style == null:
+			style = le.get_theme_stylebox("normal")
+		var pad_w := 0.0
+		var pad_h := 0.0
+		if style != null:
+			var min_sz := style.get_minimum_size()
+			pad_w = maxf(maxf(0.0, style.get_margin(SIDE_LEFT)) + maxf(0.0, style.get_margin(SIDE_RIGHT)), min_sz.x)
+			pad_h = maxf(maxf(0.0, style.get_margin(SIDE_TOP)) + maxf(0.0, style.get_margin(SIDE_BOTTOM)), min_sz.y)
+		var extra_w := 0.0
+		if le.right_icon != null:
+			extra_w += float(le.right_icon.get_width())
+		if le.clear_button_enabled and le.editable and not le.text.is_empty():
+			var clear_tex := le.get_theme_icon("clear")
+			if clear_tex != null:
+				extra_w += float(clear_tex.get_width())
+		var inner_w := maxf(0.0, le.size.x - pad_w - extra_w)
+		var inner_h := maxf(0.0, le.size.y - pad_h)
+		var text_sz := font.get_string_size(display_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		var text_h := maxf(text_sz.y, font.get_height(font_size))
+		var need := Vector2(text_sz.x + pad_w + extra_w, text_h + pad_h)
+		if text_sz.x > inner_w + 2.0 or text_h > inner_h + 2.0:
+			var src := "placeholder" if is_placeholder else "text"
+			return {
+				"kind": "text_clipped",
+				"severity": "warning",
+				"node": path,
+				"class": "LineEdit",
+				"source": src,
+				"text": display_text.left(80),
+				"size": [snappedf(ctrl.size.x, 0.1), snappedf(ctrl.size.y, 0.1)],
+				"inner_size": [snappedf(inner_w, 0.1), snappedf(inner_h, 0.1)],
+				"needed": [snappedf(need.x, 0.1), snappedf(need.y, 0.1)],
+				"message": "%s (LineEdit) %s %s needs %.0fx%.0f px (inner %.0fx%.0f) but rect is %.0fx%.0f px" % [path, src, JSON.stringify(display_text.left(40)), need.x, need.y, inner_w, inner_h, ctrl.size.x, ctrl.size.y],
 			}
 		return {}
 
@@ -763,6 +881,65 @@ func _check_text_clipped(ctrl: Control, path: String) -> Dictionary:
 				"message": "%s (RichTextLabel) content needs %.0fx%.0f px but rect is %.0fx%.0f px (scroll_active=false)" % [path, content_w, content_h, ctrl.size.x, ctrl.size.y],
 			}
 	return {}
+
+
+func _check_custom_text_boxes(ci: CanvasItem, path: String, has_clip: bool, clip_rect: Rect2, findings: Array[Dictionary]) -> void:
+	var raw: Variant = ci.get_meta("gdblood_text_boxes")
+	if not (raw is Array):
+		return
+	var boxes: Array = raw
+	var xf: Transform2D = ci.get_global_transform_with_canvas()
+	var fallback_font: Font = (ci as Control).get_theme_font("font") if ci is Control else ThemeDB.fallback_font
+	if fallback_font == null:
+		fallback_font = ThemeDB.fallback_font
+	var fallback_size: int = (ci as Control).get_theme_font_size("font_size") if ci is Control else ThemeDB.fallback_font_size
+	if fallback_size <= 0:
+		fallback_size = 16
+	for idx in range(boxes.size()):
+		var box: Variant = boxes[idx]
+		if not (box is Dictionary):
+			continue
+		var dict: Dictionary = box
+		var r := Rect2()
+		var raw_rect: Variant = dict.get("rect", null)
+		if raw_rect is Rect2:
+			r = raw_rect
+		elif raw_rect is Rect2i:
+			r = Rect2(raw_rect)
+		elif raw_rect is Array and raw_rect.size() >= 4:
+			r = Rect2(float(raw_rect[0]), float(raw_rect[1]), float(raw_rect[2]), float(raw_rect[3]))
+		else:
+			continue
+		var text := str(dict.get("text", ""))
+		if text.strip_edges().is_empty():
+			continue
+		if has_clip:
+			var canvas_r: Rect2 = xf * r
+			if clip_rect.size.x <= 0.0 or clip_rect.size.y <= 0.0 or not clip_rect.intersects(canvas_r):
+				continue
+		var font: Font = dict["font"] if (dict.has("font") and dict["font"] is Font) else fallback_font
+		if font == null:
+			continue
+		var font_size: int = int(dict.get("font_size", fallback_size))
+		if font_size <= 0:
+			font_size = fallback_size
+		var autowrap := bool(dict.get("autowrap", false))
+		var width_limit := maxf(1.0, r.size.x) if autowrap else -1.0
+		var need := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width_limit, font_size)
+		if r.size.x <= 0.0 or r.size.y <= 0.0 or need.x > r.size.x + 2.0 or need.y > r.size.y + 2.0:
+			findings.append({
+				"kind": "text_clipped",
+				"severity": "warning",
+				"node": path,
+				"class": ci.get_class(),
+				"source": "gdblood_text_boxes",
+				"box_index": idx,
+				"text": text.left(80),
+				"rect": _rect_arr(r),
+				"size": [snappedf(r.size.x, 0.1), snappedf(r.size.y, 0.1)],
+				"needed": [snappedf(need.x, 0.1), snappedf(need.y, 0.1)],
+				"message": "%s (%s) custom text_box[%d] %s needs %.0fx%.0f px but rect is %.0fx%.0f px" % [path, ci.get_class(), idx, JSON.stringify(text.left(40)), need.x, need.y, r.size.x, r.size.y],
+			})
 
 
 func _check_focus_neighbors(ctrl: Control, path: String, findings: Array[Dictionary]) -> void:
@@ -863,9 +1040,10 @@ func scene_audit(rest: String) -> void:
 	)
 
 
-func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}) -> Dictionary:
+func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}, include_geometry := true) -> Dictionary:
 	var findings: Array[Dictionary] = []
-	var meshes: Array[Dictionary] = []
+	var geo_data := _new_geometry_collection()
+	var mat_cache := {}
 	var total_nodes := 0
 	var count_3d := 0
 	var count_2d := 0
@@ -886,12 +1064,11 @@ func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}) -> Dic
 
 		if node is Node3D:
 			count_3d += 1
-			var path: String = play.short_path(node)
-			var check_xf := not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform")
-			var xf_bad := _check_transform_3d(node, path, findings) if check_xf else false
+			var xf_bad := _check_transform_3d(node, findings, ignored_kinds)
 			if node is MeshInstance3D and node.is_visible_in_tree():
 				if node.mesh == null:
 					if not _is_kind_ignored(ignored_kinds, "missing_mesh") and not _is_node_ignored(node, "missing_mesh"):
+						var path: String = play.short_path(node)
 						findings.append({
 							"kind": "missing_mesh",
 							"severity": "warning",
@@ -899,53 +1076,30 @@ func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}) -> Dic
 							"message": "%s (MeshInstance3D) is visible with no mesh assigned" % path,
 						})
 				else:
-					if not _is_kind_ignored(ignored_kinds, "missing_material") and not _is_node_ignored(node, "missing_material"):
-						_check_mesh_materials(node, path, findings)
-					if not xf_bad and meshes.size() < MAX_ZFIGHT_MESHES:
-						var local_aabb: AABB = node.get_aabb()
-						if _aabb_is_finite(local_aabb):
-							var world_aabb := _transform_aabb(node.global_transform, local_aabb)
-							if _aabb_is_finite(world_aabb):
-								meshes.append({
-									"node": node,
-									"path": path,
-									"aabb": world_aabb,
-								})
+					if not _is_kind_ignored(ignored_kinds, "missing_material"):
+						_check_mesh_materials(node, findings)
+					if include_geometry and not xf_bad:
+						_collect_mesh_instance_entry(node as MeshInstance3D, geo_data, mat_cache, findings, ignored_kinds)
+			elif include_geometry and node is MultiMeshInstance3D and node.is_visible_in_tree() and not xf_bad:
+				_collect_multimesh_entries(node as MultiMeshInstance3D, geo_data, mat_cache, findings, ignored_kinds)
 		elif node is Node2D:
 			count_2d += 1
-			var path: String = play.short_path(node)
-			if not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform"):
-				_check_transform_2d(node, path, findings)
+			if not _is_kind_ignored(ignored_kinds, "invalid_transform"):
+				_check_transform_2d(node, findings)
 
 		var children := node.get_children()
 		for ci in range(children.size() - 1, -1, -1):
 			queue.append(children[ci])
 
-	# 2c. Coplanar AABB z-fighting candidates.
-	if not _is_kind_ignored(ignored_kinds, "z_fighting_candidate"):
-		for a_idx in range(meshes.size()):
-			play.watch.beat += 1
-			var a: Dictionary = meshes[a_idx]
-			var na: Node = a["node"]
-			if _is_node_ignored(na, "z_fighting_candidate"):
-				continue
-			var ba: AABB = a["aabb"]
-			for b_idx in range(a_idx + 1, meshes.size()):
-				var b: Dictionary = meshes[b_idx]
-				var nb: Node = b["node"]
-				if _is_node_ignored(nb, "z_fighting_candidate"):
-					continue
-				var bb: AABB = b["aabb"]
-				var axis := _zfighting_axis(ba, bb)
-				if not axis.is_empty():
-					findings.append({
-						"kind": "z_fighting_candidate",
-						"severity": "warning",
-						"node": a["path"],
-						"other": b["path"],
-						"axis": axis,
-						"message": "%s and %s have coplanar overlapping AABBs on %s axis (z-fighting candidate)" % [a["path"], b["path"], axis],
-					})
+	# 2c. Spatial-hash 3D geometry hygiene (duplicate_mesh, z_fighting, mirrored_scale, alpha_opaque_clash).
+	var geo_stats := {
+		"mesh_count": 0,
+		"multimesh_instances": 0,
+		"large_mesh_count": 0,
+		"geometry_ms": 0.0,
+	}
+	if include_geometry:
+		geo_stats = _run_geometry_spatial_audit(geo_data, findings, ignored_kinds)
 
 	# 2d. All-black / uniform viewport frame check (skipped in --headless).
 	var viewport_status := "skipped_headless"
@@ -985,16 +1139,444 @@ func _collect_scene_audit(top: Node, max_nodes: int, ignored_kinds := {}) -> Dic
 
 	var summary := _summarize_findings(findings)
 	return {
-		"ok": findings.is_empty(),
+		"ok": int(summary["errors"]) == 0 and int(summary["warnings"]) == 0,
 		"node_count": total_nodes,
 		"node3d_count": count_3d,
 		"node2d_count": count_2d,
-		"mesh_count": meshes.size(),
+		"mesh_count": int(geo_stats["mesh_count"]),
+		"multimesh_instances": int(geo_stats["multimesh_instances"]),
+		"large_mesh_count": int(geo_stats["large_mesh_count"]),
+		"geometry_ms": float(geo_stats["geometry_ms"]),
 		"max_nodes": max_nodes,
 		"viewport_check": viewport_status,
 		"counts": summary,
 		"findings": findings,
 	}
+
+
+func _collect_geometry_audit(top: Node, ignored_kinds := {}) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	var findings: Array[Dictionary] = []
+	var geo_data := _new_geometry_collection()
+	var mat_cache := {}
+	var visited := 0
+
+	var queue: Array[Node] = [top]
+	while not queue.is_empty():
+		var node: Node = queue.pop_back()
+		if node == null or node.name == "_GdBloodPlayOverlay":
+			continue
+		if node is SubViewport and not _is_active_subviewport(node as SubViewport):
+			continue
+		visited += 1
+		if visited % 256 == 0:
+			play.watch.beat += 1
+		if node is MeshInstance3D and node.is_visible_in_tree():
+			var mi := node as MeshInstance3D
+			if mi.mesh != null and _xf3d_is_finite(mi.global_transform):
+				_collect_mesh_instance_entry(mi, geo_data, mat_cache, findings, ignored_kinds)
+		elif node is MultiMeshInstance3D and node.is_visible_in_tree():
+			var mmi := node as MultiMeshInstance3D
+			if _xf3d_is_finite(mmi.global_transform):
+				_collect_multimesh_entries(mmi, geo_data, mat_cache, findings, ignored_kinds)
+
+		var children := node.get_children()
+		for ci in range(children.size() - 1, -1, -1):
+			queue.append(children[ci])
+
+	var stats := _run_geometry_spatial_audit(geo_data, findings, ignored_kinds)
+	var elapsed_ms := snappedf(float(Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+	var summary := _summarize_findings(findings)
+	return {
+		"ok": int(summary["errors"]) == 0 and int(summary["warnings"]) == 0,
+		"mesh_count": int(stats["mesh_count"]),
+		"multimesh_instances": int(stats["multimesh_instances"]),
+		"large_mesh_count": int(stats["large_mesh_count"]),
+		"elapsed_ms": elapsed_ms,
+		"counts": summary,
+		"findings": findings,
+	}
+
+
+func _new_geometry_collection() -> Dictionary:
+	return {
+		"nodes": [] as Array[Node],
+		"inst_indices": [] as Array[int],
+		"mesh_ids": [] as Array[int],
+		"aabbs": [] as Array[AABB],
+		"xfs": [] as Array[Transform3D],
+		"mat_flags": [] as Array[int],
+		"multimesh_instances": 0,
+	}
+
+
+func _xf3d_is_finite(xf: Transform3D) -> bool:
+	return not (_vec3_has_bad(xf.origin) or _vec3_has_bad(xf.basis.x) or _vec3_has_bad(xf.basis.y) or _vec3_has_bad(xf.basis.z))
+
+
+func _classify_material(mat: Material, mat_cache: Dictionary) -> int:
+	if mat == null:
+		return 0
+	var mid := mat.get_instance_id()
+	if mat_cache.has(mid):
+		return int(mat_cache[mid])
+	var flags := 0
+	if mat.render_priority != 0:
+		flags |= 2
+	if mat is BaseMaterial3D:
+		var bm := mat as BaseMaterial3D
+		if bm.no_depth_test:
+			flags |= 2
+		if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS or bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_HASH or bm.blend_mode != BaseMaterial3D.BLEND_MODE_MIX:
+			flags |= 1
+	elif mat is ShaderMaterial:
+		var sm := mat as ShaderMaterial
+		if sm.shader != null:
+			var code := sm.shader.code
+			if code.contains("depth_test_disabled"):
+				flags |= 2
+			if code.contains("blend_add") or code.contains("blend_sub") or code.contains("blend_mul"):
+				flags |= 1
+	mat_cache[mid] = flags
+	return flags
+
+
+func _classify_mesh_materials(node: GeometryInstance3D, mesh: Mesh, mat_cache: Dictionary) -> int:
+	if node.material_override != null:
+		return _classify_material(node.material_override, mat_cache)
+	var surf_count := mesh.get_surface_count()
+	if surf_count == 0:
+		return 0
+	var prim_mat: Material = mesh.material if mesh is PrimitiveMesh else null
+	var has_trans := false
+	var has_skip := false
+	var mi: MeshInstance3D = node as MeshInstance3D if node is MeshInstance3D else null
+	for s in range(surf_count):
+		var mat: Material = mi.get_surface_override_material(s) if mi != null else null
+		if mat == null:
+			mat = mesh.surface_get_material(s)
+		if mat == null:
+			mat = prim_mat
+		var f := _classify_material(mat, mat_cache)
+		if (f & 1) != 0:
+			has_trans = true
+		if (f & 2) != 0:
+			has_skip = true
+	return (1 if has_trans else 0) | (2 if has_skip else 0)
+
+
+func _collect_mesh_instance_entry(node: MeshInstance3D, geo_data: Dictionary, mat_cache: Dictionary, findings: Array[Dictionary], ignored_kinds: Dictionary) -> void:
+	var gt := node.global_transform
+	var det := gt.basis.determinant()
+	if det < -1e-6 and not _is_kind_ignored(ignored_kinds, "mirrored_scale") and not _is_node_ignored(node, "mirrored_scale"):
+		var path: String = play.short_path(node)
+		var sc := node.scale
+		findings.append({
+			"kind": "mirrored_scale",
+			"severity": "warning",
+			"node": path,
+			"determinant": snappedf(det, 0.0001),
+			"scale": [snappedf(sc.x, 0.001), snappedf(sc.y, 0.001), snappedf(sc.z, 0.001)],
+			"message": "%s (MeshInstance3D) has negative basis determinant (%.3f; mirrored scale)" % [path, det],
+		})
+	var local_aabb: AABB = node.get_aabb()
+	if not _aabb_is_finite(local_aabb):
+		return
+	var world_aabb := _transform_aabb(gt, local_aabb)
+	if not _aabb_is_finite(world_aabb):
+		return
+	var flags := _classify_mesh_materials(node, node.mesh, mat_cache)
+	(geo_data["nodes"] as Array[Node]).append(node)
+	(geo_data["inst_indices"] as Array[int]).append(-1)
+	(geo_data["mesh_ids"] as Array[int]).append(node.mesh.get_instance_id())
+	(geo_data["aabbs"] as Array[AABB]).append(world_aabb)
+	(geo_data["xfs"] as Array[Transform3D]).append(gt)
+	(geo_data["mat_flags"] as Array[int]).append(flags)
+
+
+func _collect_multimesh_entries(node: MultiMeshInstance3D, geo_data: Dictionary, mat_cache: Dictionary, findings: Array[Dictionary], ignored_kinds: Dictionary) -> void:
+	var mm: MultiMesh = node.multimesh
+	if mm == null or mm.mesh == null:
+		return
+	if mm.transform_format != MultiMesh.TRANSFORM_3D:
+		return
+	var total_inst: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+	if total_inst <= 0:
+		return
+	var audit_count := mini(total_inst, MAX_MULTIMESH_AUDIT)
+	if total_inst > MAX_MULTIMESH_AUDIT and not _is_kind_ignored(ignored_kinds, "multimesh_capped") and not _is_node_ignored(node, "multimesh_capped"):
+		var path: String = play.short_path(node)
+		findings.append({
+			"kind": "multimesh_capped",
+			"severity": "info",
+			"node": path,
+			"instance_count": total_inst,
+			"audited_instances": audit_count,
+			"message": "%s (MultiMeshInstance3D) has %d instances; auditing first %d" % [path, total_inst, audit_count],
+		})
+	var local_aabb: AABB = mm.mesh.get_aabb()
+	if not _aabb_is_finite(local_aabb):
+		return
+	var parent_gt := node.global_transform
+	var flags := _classify_mesh_materials(node, mm.mesh, mat_cache)
+	var mesh_id := mm.mesh.get_instance_id()
+	var nodes: Array[Node] = geo_data["nodes"]
+	var inst_indices: Array[int] = geo_data["inst_indices"]
+	var mesh_ids: Array[int] = geo_data["mesh_ids"]
+	var aabbs: Array[AABB] = geo_data["aabbs"]
+	var xfs: Array[Transform3D] = geo_data["xfs"]
+	var mat_flags: Array[int] = geo_data["mat_flags"]
+	var mirrored_count := 0
+	var first_mirrored_det := 0.0
+	for idx in range(audit_count):
+		if idx % 256 == 0:
+			play.watch.beat += 1
+		var inst_xf := parent_gt * mm.get_instance_transform(idx)
+		if not _xf3d_is_finite(inst_xf):
+			continue
+		var det := inst_xf.basis.determinant()
+		if det < -1e-6:
+			if mirrored_count == 0:
+				first_mirrored_det = det
+			mirrored_count += 1
+		var world_aabb := _transform_aabb(inst_xf, local_aabb)
+		if not _aabb_is_finite(world_aabb):
+			continue
+		nodes.append(node)
+		inst_indices.append(idx)
+		mesh_ids.append(mesh_id)
+		aabbs.append(world_aabb)
+		xfs.append(inst_xf)
+		mat_flags.append(flags)
+	geo_data["multimesh_instances"] = int(geo_data["multimesh_instances"]) + audit_count
+	if mirrored_count > 0 and not _is_kind_ignored(ignored_kinds, "mirrored_scale") and not _is_node_ignored(node, "mirrored_scale"):
+		var mpath: String = play.short_path(node)
+		findings.append({
+			"kind": "mirrored_scale",
+			"severity": "warning",
+			"node": mpath,
+			"determinant": snappedf(first_mirrored_det, 0.0001),
+			"mirrored_instances": mirrored_count,
+			"message": "%s (MultiMeshInstance3D) has %d mirrored instance(s) with negative basis determinant (e.g. %.3f)" % [mpath, mirrored_count, first_mirrored_det],
+		})
+
+
+func _run_geometry_spatial_audit(geo_data: Dictionary, findings: Array[Dictionary], ignored_kinds: Dictionary) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	var nodes: Array[Node] = geo_data["nodes"]
+	var inst_indices: Array[int] = geo_data["inst_indices"]
+	var mesh_ids: Array[int] = geo_data["mesh_ids"]
+	var aabbs: Array[AABB] = geo_data["aabbs"]
+	var xfs: Array[Transform3D] = geo_data["xfs"]
+	var mat_flags: Array[int] = geo_data["mat_flags"]
+	var n := nodes.size()
+
+	var want_dup := not _is_kind_ignored(ignored_kinds, "duplicate_mesh")
+	var want_zf := not _is_kind_ignored(ignored_kinds, "z_fighting")
+	var want_alpha := not _is_kind_ignored(ignored_kinds, "alpha_opaque_clash")
+	var large_indices: PackedInt32Array = PackedInt32Array()
+
+	if n > 1 and (want_dup or want_zf or want_alpha):
+		var grid := {}
+		var inv_cell := 1.0 / SPATIAL_HASH_CELL
+		var cell_bias := 1048576
+		for idx in range(n):
+			if (idx & 255) == 0:
+				play.watch.beat += 1
+			var b: AABB = aabbs[idx]
+			var min_x := floori((b.position.x - ZFIGHT_EPS) * inv_cell)
+			var max_x := floori((b.end.x + ZFIGHT_EPS) * inv_cell)
+			var min_y := floori((b.position.y - ZFIGHT_EPS) * inv_cell)
+			var max_y := floori((b.end.y + ZFIGHT_EPS) * inv_cell)
+			var min_z := floori((b.position.z - ZFIGHT_EPS) * inv_cell)
+			var max_z := floori((b.end.z + ZFIGHT_EPS) * inv_cell)
+			var sx := max_x - min_x + 1
+			var sy := max_y - min_y + 1
+			var sz := max_z - min_z + 1
+			var out_of_range := min_x < -cell_bias or max_x >= cell_bias or min_y < -cell_bias or max_y >= cell_bias or min_z < -cell_bias or max_z >= cell_bias
+			if out_of_range or sx > SPATIAL_HASH_MAX_CELLS or sy > SPATIAL_HASH_MAX_CELLS or sz > SPATIAL_HASH_MAX_CELLS or (sx * sy * sz) > SPATIAL_HASH_MAX_CELLS:
+				large_indices.append(idx)
+				mat_flags[idx] |= 4
+				continue
+			for cx in range(min_x, max_x + 1):
+				var kx := (cx + cell_bias) << 42
+				for cy in range(min_y, max_y + 1):
+					var kxy := kx | ((cy + cell_bias) << 21)
+					for cz in range(min_z, max_z + 1):
+						var key := kxy | (cz + cell_bias)
+						if grid.has(key):
+							(grid[key] as Array).append(idx)
+						else:
+							grid[key] = [idx]
+
+		var seen_pairs := {}
+		var cell_counter := 0
+		for bucket_val in grid.values():
+			cell_counter += 1
+			if (cell_counter & 255) == 0:
+				play.watch.beat += 1
+			var bucket: Array = bucket_val
+			var bsize := bucket.size()
+			if bsize < 2:
+				continue
+			var limit := mini(bsize, MAX_CELL_BUCKET_PAIRS)
+			for i in range(limit):
+				var a_idx: int = bucket[i]
+				for j in range(i + 1, limit):
+					var b_idx: int = bucket[j]
+					var lo := a_idx if a_idx < b_idx else b_idx
+					var hi := b_idx if a_idx < b_idx else a_idx
+					var pkey := (lo << 24) | hi
+					if seen_pairs.has(pkey):
+						continue
+					seen_pairs[pkey] = true
+					_check_geometry_pair(lo, hi, nodes, inst_indices, mesh_ids, aabbs, xfs, mat_flags, want_dup, want_zf, want_alpha, findings)
+
+		# Large meshes (>64 cells, e.g. terrain/floors/enclosing rooms): check against each other and normal meshes.
+		var large_n := large_indices.size()
+		var large_checks := 0
+		for li in range(large_n):
+			var a_idx := large_indices[li]
+			var ga: AABB = aabbs[a_idx].grow(ZFIGHT_EPS)
+			for lj in range(li + 1, large_n):
+				var b_idx := large_indices[lj]
+				if not ga.intersects(aabbs[b_idx]):
+					continue
+				var lo := a_idx if a_idx < b_idx else b_idx
+				var hi := b_idx if a_idx < b_idx else a_idx
+				var pkey := (lo << 24) | hi
+				if seen_pairs.has(pkey):
+					continue
+				seen_pairs[pkey] = true
+				_check_geometry_pair(lo, hi, nodes, inst_indices, mesh_ids, aabbs, xfs, mat_flags, want_dup, want_zf, want_alpha, findings)
+			for idx in range(n):
+				if (mat_flags[idx] & 4) != 0:
+					continue
+				large_checks += 1
+				if (large_checks & 4095) == 0:
+					play.watch.beat += 1
+				if large_checks > MAX_LARGE_PAIR_CHECKS:
+					break
+				if not ga.intersects(aabbs[idx]):
+					continue
+				var lo2 := a_idx if a_idx < idx else idx
+				var hi2 := idx if a_idx < idx else a_idx
+				var pkey2 := (lo2 << 24) | hi2
+				if seen_pairs.has(pkey2):
+					continue
+				seen_pairs[pkey2] = true
+				_check_geometry_pair(lo2, hi2, nodes, inst_indices, mesh_ids, aabbs, xfs, mat_flags, want_dup, want_zf, want_alpha, findings)
+			if large_checks > MAX_LARGE_PAIR_CHECKS:
+				break
+
+	var elapsed_ms := snappedf(float(Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+	return {
+		"mesh_count": n,
+		"multimesh_instances": int(geo_data["multimesh_instances"]),
+		"large_mesh_count": large_indices.size(),
+		"geometry_ms": elapsed_ms,
+	}
+
+
+func _geometry_entry_path(nodes: Array[Node], inst_indices: Array[int], idx: int) -> String:
+	var base: String = play.short_path(nodes[idx])
+	var ii := inst_indices[idx]
+	return "%s[%d]" % [base, ii] if ii >= 0 else base
+
+
+func _transforms_match(a: Transform3D, b: Transform3D) -> bool:
+	if a.origin.distance_squared_to(b.origin) > DUP_POS_EPS_SQ:
+		return false
+	if a.basis.x.distance_squared_to(b.basis.x) > DUP_BASIS_EPS_SQ:
+		return false
+	if a.basis.y.distance_squared_to(b.basis.y) > DUP_BASIS_EPS_SQ:
+		return false
+	if a.basis.z.distance_squared_to(b.basis.z) > DUP_BASIS_EPS_SQ:
+		return false
+	return true
+
+
+func _check_geometry_pair(
+	a_idx: int,
+	b_idx: int,
+	nodes: Array[Node],
+	inst_indices: Array[int],
+	mesh_ids: Array[int],
+	aabbs: Array[AABB],
+	xfs: Array[Transform3D],
+	mat_flags: Array[int],
+	want_dup: bool,
+	want_zf: bool,
+	want_alpha: bool,
+	findings: Array[Dictionary],
+) -> void:
+	var ba: AABB = aabbs[a_idx]
+	var bb: AABB = aabbs[b_idx]
+	if not ba.grow(ZFIGHT_EPS).intersects(bb):
+		return
+
+	# 1. Exact duplicate transform + same mesh resource.
+	if mesh_ids[a_idx] == mesh_ids[b_idx] and _transforms_match(xfs[a_idx], xfs[b_idx]):
+		if want_dup and not _is_node_ignored(nodes[a_idx], "duplicate_mesh") and not _is_node_ignored(nodes[b_idx], "duplicate_mesh"):
+			var pa := _geometry_entry_path(nodes, inst_indices, a_idx)
+			var pb := _geometry_entry_path(nodes, inst_indices, b_idx)
+			var pos := xfs[a_idx].origin
+			findings.append({
+				"kind": "duplicate_mesh",
+				"severity": "warning",
+				"node": pa,
+				"other": pb,
+				"position": [snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001)],
+				"message": "%s and %s share the exact same mesh and transform at (%.2f, %.2f, %.2f)" % [pa, pb, pos.x, pos.y, pos.z],
+			})
+		return
+
+	# 2. Skip depth-clash checks when either material sets render_priority != 0 or NO_DEPTH_TEST.
+	var fa := mat_flags[a_idx]
+	var fb := mat_flags[b_idx]
+	if (fa & 2) != 0 or (fb & 2) != 0:
+		return
+
+	var trans_a := (fa & 1) != 0
+	var trans_b := (fb & 1) != 0
+	var is_alpha_clash := trans_a != trans_b
+	if is_alpha_clash and not want_alpha:
+		return
+	if not is_alpha_clash and not want_zf:
+		return
+
+	var axis := _zfighting_axis(ba, bb, is_alpha_clash)
+	if axis.is_empty():
+		return
+
+	if is_alpha_clash:
+		if _is_node_ignored(nodes[a_idx], "alpha_opaque_clash") or _is_node_ignored(nodes[b_idx], "alpha_opaque_clash"):
+			return
+		var t_idx := a_idx if trans_a else b_idx
+		var o_idx := b_idx if trans_a else a_idx
+		var pt := _geometry_entry_path(nodes, inst_indices, t_idx)
+		var po := _geometry_entry_path(nodes, inst_indices, o_idx)
+		findings.append({
+			"kind": "alpha_opaque_clash",
+			"severity": "warning",
+			"node": pt,
+			"other": po,
+			"axis": axis,
+			"message": "%s (transparent) is coplanar with opaque %s on %s axis without render_priority or no_depth_test" % [pt, po, axis],
+		})
+	else:
+		if _is_node_ignored(nodes[a_idx], "z_fighting") or _is_node_ignored(nodes[b_idx], "z_fighting"):
+			return
+		var pa2 := _geometry_entry_path(nodes, inst_indices, a_idx)
+		var pb2 := _geometry_entry_path(nodes, inst_indices, b_idx)
+		findings.append({
+			"kind": "z_fighting",
+			"severity": "warning",
+			"node": pa2,
+			"other": pb2,
+			"axis": axis,
+			"message": "%s and %s have coplanar overlapping surfaces on %s axis (z-fighting)" % [pa2, pb2, axis],
+		})
 
 
 func _is_bad_float(v: float) -> bool:
@@ -1009,74 +1591,84 @@ func _vec2_has_bad(v: Vector2) -> bool:
 	return _is_bad_float(v.x) or _is_bad_float(v.y)
 
 
-func _check_transform_3d(node: Node3D, path: String, findings: Array[Dictionary]) -> bool:
+func _check_transform_3d(node: Node3D, findings: Array[Dictionary], ignored_kinds := {}) -> bool:
 	var t := node.transform
 	var gt := node.global_transform
 	var bad_local := _vec3_has_bad(t.origin) or _vec3_has_bad(t.basis.x) or _vec3_has_bad(t.basis.y) or _vec3_has_bad(t.basis.z) or _vec3_has_bad(node.scale)
 	var bad_global := _vec3_has_bad(gt.origin) or _vec3_has_bad(gt.basis.x) or _vec3_has_bad(gt.basis.y) or _vec3_has_bad(gt.basis.z)
 	if bad_local or bad_global:
-		findings.append({
-			"kind": "invalid_transform",
-			"severity": "error",
-			"node": path,
-			"class": node.get_class(),
-			"message": "%s (%s) has NaN/Inf in transform or scale" % [path, node.get_class()],
-		})
+		if not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform"):
+			var path: String = play.short_path(node)
+			findings.append({
+				"kind": "invalid_transform",
+				"severity": "error",
+				"node": path,
+				"class": node.get_class(),
+				"message": "%s (%s) has NaN/Inf in transform or scale" % [path, node.get_class()],
+			})
 		return true
 	if node.is_visible_in_tree():
 		var sc := node.scale
 		if absf(sc.x) < 1e-6 or absf(sc.y) < 1e-6 or absf(sc.z) < 1e-6:
-			findings.append({
-				"kind": "invalid_transform",
-				"severity": "warning",
-				"node": path,
-				"class": node.get_class(),
-				"scale": [sc.x, sc.y, sc.z],
-				"message": "%s (%s) has zero/degenerate scale (%.4f, %.4f, %.4f)" % [path, node.get_class(), sc.x, sc.y, sc.z],
-			})
+			if not _is_kind_ignored(ignored_kinds, "invalid_transform") and not _is_node_ignored(node, "invalid_transform"):
+				var path2: String = play.short_path(node)
+				findings.append({
+					"kind": "invalid_transform",
+					"severity": "warning",
+					"node": path2,
+					"class": node.get_class(),
+					"scale": [sc.x, sc.y, sc.z],
+					"message": "%s (%s) has zero/degenerate scale (%.4f, %.4f, %.4f)" % [path2, node.get_class(), sc.x, sc.y, sc.z],
+				})
 	return false
 
 
-func _check_transform_2d(node: Node2D, path: String, findings: Array[Dictionary]) -> bool:
+func _check_transform_2d(node: Node2D, findings: Array[Dictionary]) -> bool:
 	var t := node.transform
 	var gt := node.global_transform
 	var bad := _vec2_has_bad(t.origin) or _vec2_has_bad(t.x) or _vec2_has_bad(t.y) or _vec2_has_bad(gt.origin) or _vec2_has_bad(gt.x) or _vec2_has_bad(gt.y) or _vec2_has_bad(node.scale) or _is_bad_float(node.rotation)
 	if bad:
-		findings.append({
-			"kind": "invalid_transform",
-			"severity": "error",
-			"node": path,
-			"class": node.get_class(),
-			"message": "%s (%s) has NaN/Inf in 2D transform, rotation, or scale" % [path, node.get_class()],
-		})
+		if not _is_node_ignored(node, "invalid_transform"):
+			var path: String = play.short_path(node)
+			findings.append({
+				"kind": "invalid_transform",
+				"severity": "error",
+				"node": path,
+				"class": node.get_class(),
+				"message": "%s (%s) has NaN/Inf in 2D transform, rotation, or scale" % [path, node.get_class()],
+			})
 		return true
 	if node.is_visible_in_tree():
 		var sc := node.scale
 		if absf(sc.x) < 1e-6 or absf(sc.y) < 1e-6:
-			findings.append({
-				"kind": "invalid_transform",
-				"severity": "warning",
-				"node": path,
-				"class": node.get_class(),
-				"scale": [sc.x, sc.y],
-				"message": "%s (%s) has zero/degenerate 2D scale (%.4f, %.4f)" % [path, node.get_class(), sc.x, sc.y],
-			})
+			if not _is_node_ignored(node, "invalid_transform"):
+				var path2: String = play.short_path(node)
+				findings.append({
+					"kind": "invalid_transform",
+					"severity": "warning",
+					"node": path2,
+					"class": node.get_class(),
+					"scale": [sc.x, sc.y],
+					"message": "%s (%s) has zero/degenerate 2D scale (%.4f, %.4f)" % [path2, node.get_class(), sc.x, sc.y],
+				})
 	return false
 
 
-func _check_mesh_materials(node: MeshInstance3D, path: String, findings: Array[Dictionary]) -> void:
+func _check_mesh_materials(node: MeshInstance3D, findings: Array[Dictionary]) -> void:
 	if node.material_override != null:
 		return
 	var mesh: Mesh = node.mesh
 	var surf_count := mesh.get_surface_count()
 	if surf_count == 0:
-		findings.append({
-			"kind": "missing_material",
-			"severity": "warning",
-			"node": path,
-			"surface": 0,
-			"message": "%s (MeshInstance3D) mesh has 0 surfaces" % path,
-		})
+		if not _is_node_ignored(node, "missing_material"):
+			var path0: String = play.short_path(node)
+			findings.append({
+				"kind": "missing_material",
+				"severity": "warning",
+				"node": path0,
+				"surface": 0,
+				"message": "%s (MeshInstance3D) mesh has 0 surfaces" % path0,
+			})
 		return
 	var prim_mat: Material = mesh.material if mesh is PrimitiveMesh else null
 	var missing_surfaces: Array[int] = []
@@ -1085,7 +1677,8 @@ func _check_mesh_materials(node: MeshInstance3D, path: String, findings: Array[D
 		var surf_mat := mesh.surface_get_material(s)
 		if override_mat == null and surf_mat == null and prim_mat == null:
 			missing_surfaces.append(s)
-	if not missing_surfaces.is_empty():
+	if not missing_surfaces.is_empty() and not _is_node_ignored(node, "missing_material"):
+		var path: String = play.short_path(node)
 		findings.append({
 			"kind": "missing_material",
 			"severity": "warning",
@@ -1100,14 +1693,20 @@ func _aabb_is_finite(box: AABB) -> bool:
 
 
 func _transform_aabb(xf: Transform3D, box: AABB) -> AABB:
-	var p0 := xf * box.get_endpoint(0)
-	var out := AABB(p0, Vector3.ZERO)
-	for i in range(1, 8):
-		out = out.expand(xf * box.get_endpoint(i))
-	return out
+	var half := box.size * 0.5
+	var center := xf * (box.position + half)
+	var bx := xf.basis.x.abs()
+	var by := xf.basis.y.abs()
+	var bz := xf.basis.z.abs()
+	var ext := Vector3(
+		bx.x * half.x + by.x * half.y + bz.x * half.z,
+		bx.y * half.x + by.y * half.y + bz.y * half.z,
+		bx.z * half.x + by.z * half.y + bz.z * half.z,
+	)
+	return AABB(center - ext, ext * 2.0)
 
 
-func _zfighting_axis(a: AABB, b: AABB) -> String:
+func _zfighting_axis(a: AABB, b: AABB, is_alpha_pair := false) -> String:
 	if not a.grow(ZFIGHT_EPS).intersects(b):
 		return ""
 	var axis_names: Array[String] = ["X", "Y", "Z"]
@@ -1132,16 +1731,426 @@ func _zfighting_axis(a: AABB, b: AABB) -> String:
 			var cb: float = 0.5 * (b_min[k] + b_max[k])
 			if absf(ca - cb) < ZFIGHT_EPS:
 				return axis_names[k]
+		elif thin_a != thin_b:
+			var area_a: float = (a_max[o1] - a_min[o1]) * (a_max[o2] - a_min[o2])
+			var area_b: float = (b_max[o1] - b_min[o1]) * (b_max[o2] - b_min[o2])
+			var area_thin: float = area_a if thin_a else area_b
+			var area_thick: float = area_b if thin_a else area_a
+			if area_thin > area_thick * 1.05:
+				continue
+			var c_thin: float = 0.5 * (a_min[k] + a_max[k]) if thin_a else 0.5 * (b_min[k] + b_max[k])
+			var thick_min: float = b_min[k] if thin_a else a_min[k]
+			var thick_max: float = b_max[k] if thin_a else a_max[k]
+			if k == 1 and not is_alpha_pair:
+				if absf(c_thin - thick_max) < ZFIGHT_EPS:
+					return axis_names[k]
+			elif absf(c_thin - thick_min) < ZFIGHT_EPS or absf(c_thin - thick_max) < ZFIGHT_EPS:
+				return axis_names[k]
 		elif overlaps[k] > 0.001:
 			# Suppress enclosing room / container meshes whose floor/wall plane touches an interior prop's AABB.
-			if not thin_a and not thin_b:
-				var a_encloses_b := a.grow(ZFIGHT_EPS).encloses(b)
-				var b_encloses_a := b.grow(ZFIGHT_EPS).encloses(a)
-				if (a_encloses_b and a.get_volume() > b.get_volume() * 1.5) or (b_encloses_a and b.get_volume() > a.get_volume() * 1.5):
-					continue
+			var a_encloses_b := a.grow(ZFIGHT_EPS).encloses(b)
+			var b_encloses_a := b.grow(ZFIGHT_EPS).encloses(a)
+			if (a_encloses_b and a.get_volume() > b.get_volume() * 1.5) or (b_encloses_a and b.get_volume() > a.get_volume() * 1.5):
+				continue
 			if absf(a_min[k] - b_min[k]) < ZFIGHT_EPS or absf(a_max[k] - b_max[k]) < ZFIGHT_EPS:
 				return axis_names[k]
 	return ""
+
+
+# ---------------------------------------------------------------------------
+# 2b. Generic 3D shape-sweep clearance audit (`audit --clearance`)
+# ---------------------------------------------------------------------------
+
+func collect_clearance_debug(top: Node = null, ignored_kinds := {}) -> Dictionary:
+	var root_node: Node = top if top != null else play.root
+	var sweep := _run_clearance_sweep(root_node, ignored_kinds)
+	return {
+		"paths": sweep["debug_paths"],
+		"hits": sweep["debug_hits"],
+	}
+
+
+func _collect_clearance_audit(top: Node, ignored_kinds := {}) -> Dictionary:
+	var sweep := _run_clearance_sweep(top, ignored_kinds)
+	var findings: Array[Dictionary] = sweep["findings"]
+	var summary := _summarize_findings(findings)
+	return {
+		"ok": int(summary["errors"]) == 0 and int(summary["warnings"]) == 0,
+		"path_count": int(sweep["path_count"]),
+		"segment_count": int(sweep["segment_count"]),
+		"physics_frames": int(Engine.get_physics_frames()),
+		"counts": summary,
+		"findings": findings,
+	}
+
+
+func _run_clearance_sweep(top: Node, ignored_kinds := {}) -> Dictionary:
+	var paths: Array[Dictionary] = []
+	var visual_meshes: Array[Dictionary] = []
+	var collision_nodes: Array[CollisionObject3D] = []
+
+	var queue: Array[Node] = [top]
+	var visited := 0
+	while not queue.is_empty():
+		var node: Node = queue.pop_back()
+		if node == null or node.name == "_GdBloodPlayOverlay":
+			continue
+		if node is SubViewport and not _is_active_subviewport(node as SubViewport):
+			continue
+		visited += 1
+		if visited % 256 == 0:
+			play.watch.beat += 1
+
+		if node is CollisionObject3D:
+			collision_nodes.append(node as CollisionObject3D)
+
+		if node is Path3D and node.is_in_group("gdblood_clearance_path"):
+			if not _is_node_ignored(node, "clearance_blocked"):
+				var p3 := node as Path3D
+				var pts := _sample_path3d_world_points(p3)
+				if pts.size() >= 2:
+					var radius := maxf(0.01, float(p3.get_meta("gdblood_clearance_radius", CLEARANCE_DEFAULT_RADIUS)))
+					var height := maxf(radius * 2.0, float(p3.get_meta("gdblood_clearance_height", CLEARANCE_DEFAULT_HEIGHT)))
+					var mask := int(p3.get_meta("gdblood_clearance_mask", CLEARANCE_DEFAULT_MASK))
+					var pname := str(p3.get_meta("gdblood_clearance_name", play.short_path(p3)))
+					paths.append({
+						"name": pname,
+						"node": p3,
+						"node_path": play.short_path(p3),
+						"points": pts,
+						"radius": radius,
+						"height": height,
+						"mask": mask,
+					})
+
+		if node.has_meta("gdblood_clearance_paths") and not _is_node_ignored(node, "clearance_blocked"):
+			_collect_meta_clearance_paths(node, paths)
+
+		if node is MeshInstance3D and node.is_visible_in_tree():
+			var mi := node as MeshInstance3D
+			if mi.mesh != null and not _has_collider_association(mi) and _xf3d_is_finite(mi.global_transform):
+				var la: AABB = mi.get_aabb()
+				if _aabb_is_finite(la):
+					var wa := _transform_aabb(mi.global_transform, la)
+					if _aabb_is_finite(wa) and wa.size.x > 0.0 and wa.size.y > 0.0 and wa.size.z > 0.0:
+						visual_meshes.append({
+							"node": mi,
+							"aabb": wa,
+						})
+
+		var children := node.get_children()
+		for ci in range(children.size() - 1, -1, -1):
+			queue.append(children[ci])
+
+	# Synchronize any same-frame collider transform updates to PhysicsServer3D before sweeping.
+	for co in collision_nodes:
+		co.force_update_transform()
+
+	var vp: Viewport = top.get_viewport() if top != null else play.root
+	var world_3d: World3D = vp.find_world_3d() if vp != null else play.root.find_world_3d()
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state if world_3d != null else null
+
+	var findings: Array[Dictionary] = []
+	var debug_paths: Array[Dictionary] = []
+	var debug_hits: Array[Dictionary] = []
+	var segment_count := 0
+	var ignore_all := _is_kind_ignored(ignored_kinds, "clearance_blocked")
+
+	for pinfo in paths:
+		var pname: String = pinfo["name"]
+		var pts: PackedVector3Array = pinfo["points"]
+		var radius: float = pinfo["radius"]
+		var height: float = pinfo["height"]
+		var mask: int = pinfo["mask"]
+		var eff_height := maxf(radius * 2.0, height - CLEARANCE_FLOOR_EPS)
+		var y_center := CLEARANCE_FLOOR_EPS + eff_height * 0.5
+		var half_h := eff_height * 0.5
+
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = radius
+		capsule.height = eff_height
+
+		var reported_nodes := {}
+		var path_blocked := false
+		var dist_so_far := 0.0
+
+		for si in range(pts.size() - 1):
+			var p0 := pts[si]
+			var p1 := pts[si + 1]
+			var seg_vec := p1 - p0
+			var seg_len := seg_vec.length()
+			if seg_len < 1e-5:
+				continue
+			segment_count += 1
+			if (segment_count & 63) == 0:
+				play.watch.beat += 1
+
+			var c0 := p0 + Vector3(0.0, y_center, 0.0)
+			var c1 := p1 + Vector3(0.0, y_center, 0.0)
+
+			# 1. PhysicsDirectSpaceState3D CapsuleShape3D sweep.
+			if space_state != null and not ignore_all:
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = capsule
+				q.transform = Transform3D(Basis.IDENTITY, c0)
+				q.motion = seg_vec
+				q.collision_mask = mask
+				q.collide_with_bodies = true
+				q.collide_with_areas = false
+				q.margin = 0.005
+				var excludes: Array[RID] = []
+				var tries := 0
+				while tries < 8:
+					tries += 1
+					q.exclude = excludes
+					var motion_res := space_state.cast_motion(q)
+					if motion_res.size() < 2:
+						break
+					var safe_frac: float = motion_res[0]
+					var unsafe_frac: float = motion_res[1]
+					if safe_frac >= 1.0 and unsafe_frac >= 1.0:
+						break
+					var probe := PhysicsShapeQueryParameters3D.new()
+					probe.shape = capsule
+					probe.transform = Transform3D(Basis.IDENTITY, c0 + seg_vec * unsafe_frac)
+					probe.motion = Vector3.ZERO
+					probe.collision_mask = mask
+					probe.collide_with_bodies = true
+					probe.collide_with_areas = false
+					probe.margin = 0.005
+					probe.exclude = excludes
+					var hits := space_state.intersect_shape(probe, 8)
+					var rest_info := space_state.get_rest_info(probe)
+					var found_valid := false
+					var skipped_ignored := false
+					for h in hits:
+						var col: Variant = h.get("collider", null)
+						var rid: Variant = h.get("rid", RID())
+						if col is Node and _is_node_ignored(col as Node, "clearance_blocked"):
+							if rid is RID and not excludes.has(rid):
+								excludes.append(rid)
+								skipped_ignored = true
+							continue
+						found_valid = true
+						var col_path: String = play.short_path(col as Node) if col is Node else str(col)
+						if reported_nodes.has(col_path):
+							if rid is RID and not excludes.has(rid):
+								excludes.append(rid)
+								skipped_ignored = true
+							continue
+						reported_nodes[col_path] = true
+						path_blocked = true
+						var hit_pos: Vector3 = rest_info["point"] if (rest_info.has("point") and rest_info["point"] is Vector3) else p0.lerp(p1, safe_frac)
+						var hit_dist := dist_so_far + seg_len * safe_frac
+						_record_clearance_hit(pname, col_path, "physics", hit_pos, hit_dist, radius, height, findings, debug_hits)
+					if not skipped_ignored:
+						if not found_valid and rest_info.has("collider_id"):
+							var obj := instance_from_id(int(rest_info["collider_id"]))
+							if not (obj is Node and _is_node_ignored(obj as Node, "clearance_blocked")):
+								var cpath: String = play.short_path(obj as Node) if obj is Node else str(obj)
+								if not reported_nodes.has(cpath):
+									reported_nodes[cpath] = true
+									path_blocked = true
+									var hpos: Vector3 = rest_info.get("point", p0.lerp(p1, safe_frac))
+									var hdist := dist_so_far + seg_len * safe_frac
+									_record_clearance_hit(pname, cpath, "physics", hpos, hdist, radius, height, findings, debug_hits)
+						break
+
+			# 2. Visual-only mesh-AABB fallback (skips enclosing meshes whose AABB contains the segment's AABB).
+			if not ignore_all and not visual_meshes.is_empty():
+				var seg_min := Vector3(minf(c0.x, c1.x) - radius, minf(c0.y, c1.y) - half_h, minf(c0.z, c1.z) - radius)
+				var seg_max := Vector3(maxf(c0.x, c1.x) + radius, maxf(c0.y, c1.y) + half_h, maxf(c0.z, c1.z) + radius)
+				var seg_aabb := AABB(seg_min, seg_max - seg_min)
+				for vm in visual_meshes:
+					var maabb: AABB = vm["aabb"]
+					if not maabb.intersects(seg_aabb):
+						continue
+					# Mandatory enclosing-room/tunnel/archway guard: never false-hit an enclosing mesh!
+					if maabb.grow(0.05).encloses(seg_aabb):
+						continue
+					var mnode: Node = vm["node"]
+					if _is_node_ignored(mnode, "clearance_blocked"):
+						continue
+					var expanded := AABB(
+						maabb.position - Vector3(radius, half_h, radius),
+						maabb.size + Vector3(radius * 2.0, half_h * 2.0, radius * 2.0),
+					)
+					var hit_t := _segment_aabb_hit_t(c0, c1, expanded)
+					if hit_t < 0.0:
+						continue
+					var mpath: String = play.short_path(mnode)
+					if reported_nodes.has(mpath):
+						continue
+					reported_nodes[mpath] = true
+					path_blocked = true
+					var mhit_pos := p0.lerp(p1, hit_t)
+					mhit_pos.y = clampf(c0.y, maabb.position.y, maabb.end.y)
+					var mhit_dist := dist_so_far + seg_len * hit_t
+					_record_clearance_hit(pname, mpath, "mesh_aabb", mhit_pos, mhit_dist, radius, height, findings, debug_hits)
+
+			dist_so_far += seg_len
+
+		debug_paths.append({
+			"name": pname,
+			"node": pinfo["node_path"],
+			"points": pts,
+			"radius": radius,
+			"height": height,
+			"blocked": path_blocked,
+		})
+
+	return {
+		"path_count": paths.size(),
+		"segment_count": segment_count,
+		"findings": findings,
+		"debug_paths": debug_paths,
+		"debug_hits": debug_hits,
+	}
+
+
+func _record_clearance_hit(
+	pname: String,
+	node_path: String,
+	source: String,
+	hit_pos: Vector3,
+	hit_dist: float,
+	radius: float,
+	height: float,
+	findings: Array[Dictionary],
+	debug_hits: Array[Dictionary],
+) -> void:
+	var rx := snappedf(hit_pos.x, 0.001)
+	var ry := snappedf(hit_pos.y, 0.001)
+	var rz := snappedf(hit_pos.z, 0.001)
+	var rd := snappedf(hit_dist, 0.001)
+	findings.append({
+		"kind": "clearance_blocked",
+		"severity": "error",
+		"path": pname,
+		"node": node_path,
+		"source": source,
+		"position": [rx, ry, rz],
+		"x": rx,
+		"y": ry,
+		"z": rz,
+		"distance": rd,
+		"radius": radius,
+		"height": height,
+		"message": "clearance path %s blocked at (%.2f, %.2f, %.2f) (dist %.2fm) by %s (%s)" % [pname, rx, ry, rz, rd, node_path, source],
+	})
+	debug_hits.append({
+		"path": pname,
+		"node": node_path,
+		"source": source,
+		"position": hit_pos,
+		"distance": rd,
+		"radius": radius,
+		"height": height,
+	})
+
+
+func _sample_path3d_world_points(p3: Path3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if p3.curve == null or p3.curve.point_count < 2:
+		return out
+	var baked := p3.curve.get_baked_points()
+	var gt := p3.global_transform
+	if baked.size() >= 2:
+		out.resize(baked.size())
+		for i in range(baked.size()):
+			out[i] = gt * baked[i]
+		return out
+	var count := p3.curve.point_count
+	out.resize(count)
+	for i in range(count):
+		out[i] = gt * p3.curve.get_point_position(i)
+	return out
+
+
+func _collect_meta_clearance_paths(node: Node, out_paths: Array[Dictionary]) -> void:
+	var raw: Variant = node.get_meta("gdblood_clearance_paths")
+	if not (raw is Array):
+		return
+	var arr: Array = raw
+	var node_path: String = play.short_path(node)
+	var has_xf := node is Node3D
+	var xf: Transform3D = (node as Node3D).global_transform if has_xf else Transform3D.IDENTITY
+	for idx in range(arr.size()):
+		var item: Variant = arr[idx]
+		if not (item is Dictionary):
+			continue
+		var spec: Dictionary = item
+		var raw_pts: Variant = spec.get("points", null)
+		var pts := PackedVector3Array()
+		var is_local := bool(spec.get("local", false)) and has_xf
+		if raw_pts is PackedVector3Array:
+			var pva: PackedVector3Array = raw_pts
+			pts.resize(pva.size())
+			for i in range(pva.size()):
+				pts[i] = (xf * pva[i]) if is_local else pva[i]
+		elif raw_pts is Array:
+			for v in raw_pts:
+				if v is Vector3:
+					pts.append((xf * v) if is_local else v)
+				elif v is Array and v.size() >= 3:
+					var vec := Vector3(float(v[0]), float(v[1]), float(v[2]))
+					pts.append((xf * vec) if is_local else vec)
+		if pts.size() < 2:
+			continue
+		var radius := maxf(0.01, float(spec.get("radius", CLEARANCE_DEFAULT_RADIUS)))
+		var height := maxf(radius * 2.0, float(spec.get("height", CLEARANCE_DEFAULT_HEIGHT)))
+		var mask := int(spec.get("mask", CLEARANCE_DEFAULT_MASK))
+		var pname := str(spec.get("name", "%s[%d]" % [node_path, idx]))
+		out_paths.append({
+			"name": pname,
+			"node": node,
+			"node_path": node_path,
+			"points": pts,
+			"radius": radius,
+			"height": height,
+			"mask": mask,
+		})
+
+
+func _has_collider_association(mi: MeshInstance3D) -> bool:
+	var p := mi.get_parent()
+	while p != null:
+		if p is CollisionObject3D:
+			return true
+		if p == play.root:
+			break
+		p = p.get_parent()
+	for ch in mi.get_children():
+		if ch is CollisionObject3D:
+			return true
+	return false
+
+
+func _segment_aabb_hit_t(p0: Vector3, p1: Vector3, box: AABB) -> float:
+	var d := p1 - p0
+	var tmin := 0.0
+	var tmax := 1.0
+	for k in range(3):
+		var origin_k: float = p0[k]
+		var dir_k: float = d[k]
+		var bmin_k: float = box.position[k]
+		var bmax_k: float = box.end[k]
+		if absf(dir_k) < 1e-8:
+			if origin_k < bmin_k or origin_k > bmax_k:
+				return -1.0
+		else:
+			var inv_d := 1.0 / dir_k
+			var t1 := (bmin_k - origin_k) * inv_d
+			var t2 := (bmax_k - origin_k) * inv_d
+			if t1 > t2:
+				var tmp := t1
+				t1 = t2
+				t2 = tmp
+			tmin = maxf(tmin, t1)
+			tmax = minf(tmax, t2)
+			if tmin > tmax:
+				return -1.0
+	return tmin if (tmin >= 0.0 and tmin <= 1.0) else -1.0
 
 
 func _check_uniform_image(img: Image) -> Dictionary:
@@ -1854,10 +2863,14 @@ func _split_audit_tokens(text: String) -> Array[String]:
 func _summarize_findings(findings: Array[Dictionary]) -> Dictionary:
 	var errors := 0
 	var warnings := 0
+	var infos := 0
 	var by_kind := {}
 	for f in findings:
-		if f.get("severity", "") == "error":
+		var sev := str(f.get("severity", "warning"))
+		if sev == "error":
 			errors += 1
+		elif sev == "info":
+			infos += 1
 		else:
 			warnings += 1
 		var k := str(f.get("kind", "unknown"))
@@ -1866,6 +2879,7 @@ func _summarize_findings(findings: Array[Dictionary]) -> Dictionary:
 		"total": findings.size(),
 		"errors": errors,
 		"warnings": warnings,
+		"infos": infos,
 		"by_kind": by_kind,
 	}
 
@@ -1874,12 +2888,15 @@ func _format_audit_text(name: String, summary: Dictionary, findings: Array[Dicti
 	var total := int(summary["total"])
 	if total == 0:
 		return "%s: 0 findings (%s)" % [name, scope]
+	var infos := int(summary.get("infos", 0))
+	var info_part := ", %d info" % infos if infos > 0 else ""
 	var lines: PackedStringArray = [
-		"%s: %d finding%s (%d error%s, %d warning%s; %s)" % [
+		"%s: %d finding%s (%d error%s, %d warning%s%s; %s)" % [
 			name,
 			total, "" if total == 1 else "s",
 			int(summary["errors"]), "" if int(summary["errors"]) == 1 else "s",
 			int(summary["warnings"]), "" if int(summary["warnings"]) == 1 else "s",
+			info_part,
 			scope,
 		]
 	]
