@@ -4216,17 +4216,86 @@ static void *plain_race_reader(void *arg) {
     return NULL;
 }
 
+typedef struct {
+    uint64_t handle;
+    uint64_t cell;
+    _Atomic uint64_t current_oid;
+    _Atomic uint8_t stop;
+} plain_recycle_ctx_t;
+
+static void *plain_recycle_editor(void *arg) {
+    plain_recycle_ctx_t *ctx = (plain_recycle_ctx_t *)arg;
+    uint64_t words[4];
+    uint64_t cmp[4];
+    uint64_t iter = 0;
+    while (!atomic_load_explicit(&ctx->stop, memory_order_relaxed)) {
+        const uint64_t oid = atomic_load_explicit(&ctx->current_oid, memory_order_acquire);
+        if (oid == 0) {
+            continue;
+        }
+        const uint8_t in_place = (uint8_t)((iter++ & 7u) == 0u);
+        if (gdblood_sys_plain_begin_edit(ctx->handle, ctx->cell, oid, in_place, words, 4) == 1) {
+            assert(words[0] == oid);
+            assert(words[1] == words[0] + 100u);
+            assert(words[2] == words[0] * 3u);
+            assert(words[3] == 0xCAFEu);
+            if (!in_place) {
+                const int64_t crc = gdblood_sys_plain_read_for_compare(ctx->handle, ctx->cell, oid, cmp, 4);
+                if (crc == 1) {
+                    assert(cmp[0] == oid);
+                    assert(cmp[1] == cmp[0] + 100u);
+                    assert(cmp[2] == cmp[0] * 3u);
+                    assert(cmp[3] == 0xCAFEu);
+                }
+            }
+            if ((iter & 15u) == 0u) {
+                (void)gdblood_sys_plain_recover(ctx->handle, ctx->cell, oid);
+                gdblood_sys_state_release();
+            } else {
+                gdblood_sys_plain_end_edit(ctx->handle, ctx->cell, oid, words, 4);
+            }
+        }
+    }
+    return NULL;
+}
+
+static void *plain_recycle_reader(void *arg) {
+    plain_recycle_ctx_t *ctx = (plain_recycle_ctx_t *)arg;
+    uint64_t words[4];
+    while (!atomic_load_explicit(&ctx->stop, memory_order_relaxed)) {
+        const uint64_t oid = atomic_load_explicit(&ctx->current_oid, memory_order_acquire);
+        if (oid == 0) {
+            continue;
+        }
+        if (gdblood_sys_plain_read(ctx->handle, ctx->cell, oid, words, 4) == 1) {
+            assert(words[0] == oid);
+            assert(words[1] == words[0] + 100u);
+            assert(words[2] == words[0] * 3u);
+            assert(words[3] == 0xCAFEu);
+        }
+    }
+    return NULL;
+}
+
 static void test_plain_state_slab(void) {
     const uint64_t h = gdblood_sys_plain_block_new(8, 4);
     assert(h != 0 && (h & (1ULL << 63)) != 0);
     const uint64_t cell = 3;
     const uint64_t oid = 123456;
     const uint64_t init_w[4] = {10, 110, 30, 0xCAFEu};
+
+    // object_id == 0 is always rejected so unoccupied slots (owner == 0) never match.
+    uint64_t out[4] = {0};
+    assert(gdblood_sys_plain_read(h, cell, 0, out, 4) == 0);
+    assert(gdblood_sys_plain_begin_edit(h, cell, 0, 0, out, 4) == 0);
+    assert(gdblood_sys_plain_version(h, cell, 0) == -1);
+    assert(gdblood_sys_plain_free(h, cell, 0, 1, 0, 0, out, 4) == 0);
+    assert(gdblood_sys_plain_restore(h, cell, 0, init_w, 4) == 0);
+
     gdblood_sys_plain_cell_init(h, cell, oid, init_w, 4);
     assert(gdblood_sys_plain_version(h, cell, oid) == 0);
     assert(gdblood_sys_plain_version(h, cell, oid + 1) == -1);
 
-    uint64_t out[4] = {0};
     assert(gdblood_sys_plain_read(h, cell, oid, out, 4) == 1);
     assert(out[0] == 10 && out[1] == 110 && out[2] == 30 && out[3] == 0xCAFEu);
     assert(gdblood_sys_plain_read(h, cell, oid + 1, out, 4) == 0);
@@ -4283,6 +4352,25 @@ static void test_plain_state_slab(void) {
     assert(gdblood_sys_plain_free(h, cell, oid, 1, 1, 0, out, 4) == 1 && out[0] == 5000);
     assert(gdblood_sys_plain_free(h, cell, oid, 1, 0, 0, out, 4) == 1 && out[0] == 5000);
     assert(gdblood_sys_plain_read(h, cell, oid, out, 4) == 0);
+
+    // Concurrent cell-recycling stress: rapid cell_init + plain_free(saves=0) racing with
+    // concurrent editors (begin_edit / read_for_compare / end_edit / recover) and readers.
+    plain_recycle_ctx_t rctx = {h, cell, 0, 0};
+    pthread_t rec_ed1, rec_ed2, rec_rd;
+    assert(pthread_create(&rec_ed1, NULL, plain_recycle_editor, &rctx) == 0);
+    assert(pthread_create(&rec_ed2, NULL, plain_recycle_editor, &rctx) == 0);
+    assert(pthread_create(&rec_rd, NULL, plain_recycle_reader, &rctx) == 0);
+    for (uint64_t k = 1; k <= 20000; ++k) {
+        const uint64_t w[4] = {k, k + 100u, k * 3u, 0xCAFEu};
+        gdblood_sys_plain_cell_init(h, cell, k, w, 4);
+        atomic_store_explicit(&rctx.current_oid, k, memory_order_release);
+        (void)gdblood_sys_plain_read(h, cell, k, out, 4);
+        (void)gdblood_sys_plain_free(h, cell, k, 0, 0, 0, NULL, 4);
+    }
+    atomic_store_explicit(&rctx.stop, 1, memory_order_relaxed);
+    assert(pthread_join(rec_ed1, NULL) == 0);
+    assert(pthread_join(rec_ed2, NULL) == 0);
+    assert(pthread_join(rec_rd, NULL) == 0);
 
     // Block free recycles on per-size freelist.
     gdblood_sys_plain_block_free(h);

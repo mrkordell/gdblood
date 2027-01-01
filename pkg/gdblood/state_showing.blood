@@ -6,7 +6,7 @@ namespace gdblood
 
 /// Says that the state of the object is another one now. Written after each change by the `gdblood` command.
 pub fn note_change<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         if gdblood_sys.GdExtensionDispatch.plain_version(me.block, me.cell, me.object.id) >= 0 {
             gdblood_sys.GdExtensionDispatch.state_changed(me.cell)
         }
@@ -31,7 +31,7 @@ pub fn end_shown_edit<T: Class + ComparedState + std.Storable + std.Portable + s
 }
 
 priv fn is_kept_state<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, state: T) -> bool needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let wc = Class.plain_words<T>()
         let words: [u64; 16] = [0; 16]
         let rc = gdblood_sys.GdExtensionDispatch.plain_read_for_compare(me.block, me.cell, me.object.id, mut words[0..wc])
@@ -69,7 +69,7 @@ pub fn note_difference<T: Class + ComparedState + std.Storable + std.Portable + 
 ) needs { Godot } {
     let before = Class.create<T>(Object.none())
     put(mut before, move old)
-    let is_same = if keeps_plain_slab<T>() {
+    let is_same = if Class.plain_words<T>() > 0 {
         let now = read_plain_slab<T>(me, Class.class_name<T>()) ?? {
             trap_with(gone_text(me.object, Class.class_name<T>()))
             Class.create<T>(Object.none())
@@ -101,7 +101,7 @@ priv fn note_property<T: Class + ComparedState + std.Storable + std.Portable + s
         return
     }
     // Fields have other numbers than properties.
-    if keeps_plain_slab<T>() || keeps_plain<T>() {
+    if Class.plain_words<T>() > 0 || keeps_plain<T>() {
         let opened_before = open_to_read<T>(me, Class.box_key<T>(), Class.class_name<T>())
         let before = look_inside<T, T>(opened_before) { s => Class.duplicate<T>(s) }
         close_state<T>(move opened_before)
@@ -144,7 +144,7 @@ priv fn run_changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std
     body: (H, T) -> (),
 ) needs { Godot } {
     let place = ClassHandle.place_of<H>(me)
-    if keeps_plain_slab<T>() || keeps_plain<T>() {
+    if Class.plain_words<T>() > 0 || keeps_plain<T>() {
         let opened = open_to_read<T>(place, Class.box_key<T>(), Class.class_name<T>())
         let state = look_inside<T, T>(opened) { s => Class.duplicate<T>(s) }
         close_state<T>(move opened)
@@ -172,7 +172,7 @@ priv fn run_changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable 
     body: (H, T, Option<view T>) -> (),
 ) needs { Godot } {
     let place = ClassHandle.place_of<H>(me)
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let state = read_plain_slab<T>(place, Class.class_name<T>()) ?? {
             trap_with(gone_text(place.object, Class.class_name<T>()))
             Class.create<T>(Object.none())

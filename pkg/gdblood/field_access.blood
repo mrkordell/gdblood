@@ -43,8 +43,22 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     move value: V,
     change: (mut T, move V) -> R,
 ) -> R needs { Godot } {
-    if keeps_plain_slab<T>() {
-        return change_plain_slab<T, V, R>(me, field, move value, change)
+    if Class.plain_words<T>() > 0 {
+        let wc = Class.plain_words<T>()
+        let words: [u64; 16] = [0; 16]
+        loop {
+            let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, 0, mut words[0..wc])
+            if rc == 1 { break }
+            let slow = plain_slab_edit_wait(me, field, 0, mut words[0..wc], rc)
+            if slow == 1 { break }
+            if slow == 0 { trap_with(gone_text(me.object, field)) }
+            restore_cell<T>(me)
+        }
+        let state = Class.unpack_plain<T>(words[0..wc])
+        let result = change(mut state, move value)
+        Class.pack_plain<T>(state, mut words[0..wc])
+        gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
+        return result
     }
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (out_shared, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
@@ -75,9 +89,6 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
     move value: V,
     change: (mut T, move V) -> R,
 ) -> R needs { Godot } {
-    if keeps_plain_slab<T>() {
-        return change_plain_slab<T, V, R>(me, field, move value, change)
-    }
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (changed, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
     if keeps_plain<T>() {
@@ -98,9 +109,6 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     move empty: V,
     change: (mut T, move V) -> V,
 ) -> V needs { Godot } {
-    if keeps_plain_slab<T>() {
-        return change_plain_slab<T, V, V>(me, field, move empty, change)
-    }
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (changed, out_plain, taken) = apply_field_change<T, V, V>(move shared, move plain, guard, move empty, change)
     if keeps_plain<T>() {
@@ -111,34 +119,6 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     put_state<T>(me, move kept, false, true)
     Shared.release_mutex(move guard)
     taken
-}
-
-/// Applies a single-field change directly on `gdblood_sys`'s C plain-state slab with trap safety.
-priv fn change_plain_slab<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
-    me: ObjectPlace,
-    field: str,
-    move value: V,
-    change: (mut T, move V) -> R,
-) -> R needs { Godot } {
-    let wc = Class.plain_words<T>()
-    let words: [u64; 16] = [0; 16]
-    let wait = ThreadWait {}
-    loop {
-        let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, 0, mut words[0..wc])
-        if rc == 1 { break }
-        if rc == 0 { trap_with(gone_text(me.object, field)) }
-        if rc == -1 { trap_with("`$field`: $EDIT_IS_RUNNING") }
-        if rc == -3 {
-            restore_cell<T>(me)
-        } else {
-            wait.pause(field)
-        }
-    }
-    let state = Class.unpack_plain<T>(words[0..wc])
-    let result = change(mut state, move value)
-    Class.pack_plain<T>(state, mut words[0..wc])
-    gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
-    result
 }
 
 /// Writes a plain state back to its cell after a field change, bumps `version`, and releases `guard`.

@@ -78,6 +78,43 @@ pub fn keeps_plain<T: Class>() -> bool { Class.is_plain<T>() && std.mem.size_of<
 @inline(always)
 pub fn keeps_plain_slab<T: Class>() -> bool { Class.plain_words<T>() > 0 }
 
+/// Non-generic slow-path retry for C plain-state slab reads (handles concurrent edit wait and re-entrancy trap).
+/// Returns `1` (words populated), `0` (gone), or `-3` (caller must call `restore_cell<T>` and retry).
+priv fn plain_slab_read_wait(
+    me: ObjectPlace,
+    what: str,
+    mut words: [u64],
+    first_rc: i64,
+) -> i64 needs { Godot } {
+    let wait = ThreadWait {}
+    let rc = first_rc
+    loop {
+        if rc == 1 || rc == 0 || rc == -3 { return rc }
+        if rc == -1 { trap_with("`$what`: $EDIT_IS_RUNNING") }
+        wait.pause(what)
+        rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words)
+    }
+}
+
+/// Non-generic slow-path retry for C plain-state slab `begin_edit` (handles concurrent edit wait and re-entrancy trap).
+/// Returns `1` (words populated & lock held), `0` (gone), or `-3` (caller must call `restore_cell<T>` and retry).
+priv fn plain_slab_edit_wait(
+    me: ObjectPlace,
+    what: str,
+    flag: u8,
+    mut words: [u64],
+    first_rc: i64,
+) -> i64 needs { Godot } {
+    let wait = ThreadWait {}
+    let rc = first_rc
+    loop {
+        if rc == 1 || rc == 0 || rc == -3 { return rc }
+        if rc == -1 { trap_with("`$what`: $EDIT_IS_RUNNING") }
+        wait.pause(what)
+        rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words)
+    }
+}
+
 /// Reads a plain-slab object's state via wait-free seqlock, handling trap recovery and concurrent edits.
 @inline(always)
 priv fn read_plain_slab<T: Class + std.Storable + std.Portable + std.Shareable>(
@@ -85,37 +122,14 @@ priv fn read_plain_slab<T: Class + std.Storable + std.Portable + std.Shareable>(
     what: str,
 ) -> Option<T> needs { Godot } {
     let wc = Class.plain_words<T>()
-    if wc <= 8 {
-        let words: [u64; 8] = [0; 8]
+    let words: [u64; 16] = [0; 16]
+    loop {
         let rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words[0..wc])
         if rc == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
-        return read_plain_slab_slow<T>(me, what, rc)
-    }
-    let words: [u64; 16] = [0; 16]
-    let rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words[0..wc])
-    if rc == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
-    read_plain_slab_slow<T>(me, what, rc)
-}
-
-priv fn read_plain_slab_slow<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: ObjectPlace,
-    what: str,
-    first_rc: i64,
-) -> Option<T> needs { Godot } {
-    let wc = Class.plain_words<T>()
-    let words: [u64; 16] = [0; 16]
-    let wait = ThreadWait {}
-    let rc = first_rc
-    loop {
-        if rc == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
-        if rc == 0 { return .None }
-        if rc == -1 { trap_with("`$what`: $EDIT_IS_RUNNING") }
-        if rc == -3 {
-            restore_cell<T>(me)
-        } else {
-            wait.pause(what)
-        }
-        rc = gdblood_sys.GdExtensionDispatch.plain_read(me.block, me.cell, me.object.id, mut words[0..wc])
+        let slow = plain_slab_read_wait(me, what, mut words[0..wc], rc)
+        if slow == 1 { return .Some(Class.unpack_plain<T>(words[0..wc])) }
+        if slow == 0 { return .None }
+        restore_cell<T>(me)
     }
 }
 
@@ -167,7 +181,7 @@ pub trait ClassHandle {
 /// Once the object is freed, this and `edit` log an error and run the closure on a blank state, so a caller
 /// gets the class's default values and carries on, as it does after a call on a freed engine object.
 pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: (T) -> R) -> R needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let state = read_plain_slab<T>(me, Class.class_name<T>()) ?? blank_state<T>(me)
         return body(state)
     }
@@ -450,7 +464,7 @@ priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     what: str,
 ) -> Option<OpenedState<T>> needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let .Some(snap) = read_plain_slab<T>(me, what) else { return .None }
         return .Some(OpenedState { state: .None, plain_snap: .Some(move snap), cell: .None })
     }
@@ -495,7 +509,7 @@ pub fn look_inside<T: Class + std.Storable + std.Portable + std.Shareable, R>(op
 
 /// Another reference to the state, for what may take long or trap.
 priv fn share_opened<T: Class + std.Storable + std.Portable + std.Shareable>(move opened: OpenedState<T>) -> Shared<CountedValue<T>> {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let OpenedState { state, plain_snap, cell } = move opened
         release_state<T>(move state)
         if move cell is .Some(c) { c.close() }
@@ -539,7 +553,7 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
 /// Makes a cell usable that a trap left. The values from before are kept if they are still there, and are the
 /// class's defaults otherwise.
 priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let wc = Class.plain_words<T>()
         let words: [u64; 16] = [0; 16]
         let defaults = Class.create<T>(me.object)
@@ -579,54 +593,23 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
 
 /// Starts an edit: the state to work on, and false if it is a blank one because the object no longer
 /// exists.
-@inline(always)
 priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     in_place: bool,
 ) -> (T, bool) needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let wc = Class.plain_words<T>()
         let flag: u8 = if in_place { 1 } else { 0 }
-        if wc <= 8 {
-            let words: [u64; 8] = [0; 8]
+        let words: [u64; 16] = [0; 16]
+        loop {
             let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words[0..wc])
             if rc == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
-            return take_plain_slab_slow<T>(me, flag, rc)
-        }
-        let words: [u64; 16] = [0; 16]
-        let rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words[0..wc])
-        if rc == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
-        return take_plain_slab_slow<T>(me, flag, rc)
-    }
-    take_state_hot<T>(me, in_place)
-}
-
-priv fn take_plain_slab_slow<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: ObjectPlace,
-    flag: u8,
-    first_rc: i64,
-) -> (T, bool) needs { Godot } {
-    let wc = Class.plain_words<T>()
-    let words: [u64; 16] = [0; 16]
-    let wait = ThreadWait {}
-    let rc = first_rc
-    loop {
-        if rc == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
-        if rc == 0 { return (blank_state<T>(me), false) }
-        if rc == -1 { trap_with("`${Class.class_name<T>()}`: $EDIT_IS_RUNNING") }
-        if rc == -3 {
+            let slow = plain_slab_edit_wait(me, Class.class_name<T>(), flag, mut words[0..wc], rc)
+            if slow == 1 { return (Class.unpack_plain<T>(words[0..wc]), true) }
+            if slow == 0 { return (blank_state<T>(me), false) }
             restore_cell<T>(me)
-        } else {
-            wait.pause(Class.class_name<T>())
         }
-        rc = gdblood_sys.GdExtensionDispatch.plain_begin_edit(me.block, me.cell, me.object.id, flag, mut words[0..wc])
     }
-}
-
-priv fn take_state_hot<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: ObjectPlace,
-    in_place: bool,
-) -> (T, bool) needs { Godot } {
     let wait = ThreadWait {}
     loop {
         // Before the cell says so: from then on, only the C layer can end the edit after a trap.
@@ -715,31 +698,17 @@ priv fn duplicate_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 }
 
 /// Ends an edit. If the object was freed meanwhile, its last state goes with it.
-@inline(always)
 priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     move state: T,
 ) needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let wc = Class.plain_words<T>()
-        if wc <= 8 {
-            let words: [u64; 8] = [0; 8]
-            Class.pack_plain<T>(state, mut words[0..wc])
-            gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
-            return
-        }
         let words: [u64; 16] = [0; 16]
         Class.pack_plain<T>(state, mut words[0..wc])
         gdblood_sys.GdExtensionDispatch.plain_end_edit(me.block, me.cell, me.object.id, words[0..wc])
         return
     }
-    return_state_hot<T>(me, move state)
-}
-
-priv fn return_state_hot<T: Class + std.Storable + std.Portable + std.Shareable>(
-    me: ObjectPlace,
-    move state: T,
-) needs { Godot } {
     if keeps_plain<T>() {
         if open_cell<T>(me) is .Some(opened) {
             opened.block.cells[opened.index].plain[0] = move state
@@ -828,7 +797,7 @@ priv fn gone_text(object: Object, what: str) -> str {
 /// Makes the struct of a new object, in the cell the C layer chose for it. Returns the box, which is a new
 /// one if there was none.
 priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> i64 needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         let wc = Class.plain_words<T>()
         let handle = if me.block == 0 {
             let count = gdblood_sys.GdExtensionDispatch.frame_block_size().to_u64()
@@ -910,7 +879,7 @@ priv fn release_block<T: std.Portable + std.Shareable>(move block: StateBlock<T>
 
 /// Frees a box whose objects are all gone.
 priv fn free_block<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         gdblood_sys.GdExtensionDispatch.plain_block_free(handle)
         return
     }
@@ -934,7 +903,7 @@ priv const STATE_IS_FIELD_NAMES: u8 = 5
 /// field names, or its change counter).
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         if moving == STATE_IS_VERSION {
             let ver = gdblood_sys.GdExtensionDispatch.plain_version(me.block, me.cell, me.object.id)
             if ver < 0 { return }
@@ -1036,7 +1005,7 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
 ///
 /// No such change is running now, since it cannot call the engine. So a cell that says one is was left by the trap.
 priv fn find_lost<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) -> i64 needs { Godot } {
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         return gdblood_sys.GdExtensionDispatch.plain_find_lost(handle)
     }
     let .Some(opened) = open_block<T>(handle, 0) else { return 0 }
@@ -1071,7 +1040,7 @@ priv fn mend<T: Class + std.Storable + std.Portable + std.Shareable>(
         Class.mend_frozen<T>(mut is_right, member.to_u64(), place_of, counter)
         return is_right
     }
-    if keeps_plain_slab<T>() { return true }
+    if Class.plain_words<T>() > 0 { return true }
     let .Some(opened) = open_block<T>(instance, 0) else { return true }
     for i in 0..opened.block.cells.len() {
         let shown = if opened.block.cells[i].last is .Some(last) { value_place<T>(last, place_of) } else { 0 }
@@ -1090,7 +1059,7 @@ priv fn mend<T: Class + std.Storable + std.Portable + std.Shareable>(
 priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     // The trap may have come just before the references were for this object.
     gdblood_sys.GdExtensionDispatch.state_release_dropped()
-    if keeps_plain_slab<T>() {
+    if Class.plain_words<T>() > 0 {
         if gdblood_sys.GdExtensionDispatch.plain_recover(me.block, me.cell, me.object.id) != 0 {
             restore_cell<T>(me)
         }

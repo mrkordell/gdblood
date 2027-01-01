@@ -209,7 +209,6 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let plain_pack_trait = std.meta.declared_use(s, "gdblood.PlainPack")?
     let pack_u64_fn = std.meta.declared_use(s, "gdblood.pack_plain_u64")?
     let unpack_u64_fn = std.meta.declared_use(s, "gdblood.unpack_plain_u64")?
-    let place_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood.ObjectPlace")?, args: [] })
     let can_pack_plain = is_all_plain
     let plain_word_count: u64 = 0
     let pack_stmts: Vec<std.meta.Expr> = []
@@ -231,12 +230,6 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
                 pack_stmts.push(std.meta.fn_call(mut b, pack_u64_fn, [std.meta.read_arg(fid), w_mut, at_lit]))
                 let raw = std.meta.fn_call(mut b, unpack_u64_fn, [w_read, at_lit])
                 unpack_inits.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $eng_def { id: $raw } } })
-            } else if gdblood_state.is_blood_object(s, b, f.ty) {
-                let .Named { def: obj_def, .. } = gdblood_state.type_node(b, f.ty) else { can_pack_plain = false; break }
-                let fplace = std.meta.field_expr(mut b, fval, "place")
-                pack_stmts.push(std.meta.trait_call_typed(mut b, plain_pack_trait, "pack_at", [place_type], [std.meta.read_arg(fplace), w_mut, at_lit]))
-                let pl = std.meta.trait_call_typed(mut b, plain_pack_trait, "unpack_at", [place_type], [w_read, at_lit])
-                unpack_inits.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $obj_def { place: $pl } } })
             } else {
                 pack_stmts.push(std.meta.trait_call_typed(mut b, plain_pack_trait, "pack_at", [f.ty], [std.meta.read_arg(fval), w_mut, at_lit]))
                 let val = std.meta.trait_call_typed(mut b, plain_pack_trait, "unpack_at", [f.ty], [w_read, at_lit])
@@ -1110,11 +1103,14 @@ priv fn snake_case(name: str) -> str {
 /// Number of `u64` words needed to pack `ty` into `gdblood_sys`'s C plain-state slab, or `0` if unsupported.
 priv fn plain_pack_width(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> u64 {
     match gdblood_state.type_node(b, ty) {
-        .Bool | .Scalar { .. } => 1
+        .Bool => 1
+        .Scalar { kind } => match kind {
+            .I8 | .I16 | .I32 | .I64 | .U8 | .U16 | .U32 | .U64 | .F32 | .F64 => 1
+            _ => 0
+        }
         .Named { def, args } => {
             if !args.is_empty() { return 0 }
             if gdblood_state.engine_class(s, b, ty) is .Some(_) { return 1 }
-            if gdblood_state.is_blood_object(s, b, ty) { return 3 }
             match std.meta.def_info(s, def).path {
                 "gdblood.Object" | "gdblood.Vector2" | "gdblood.Vector2i" => 1
                 "gdblood.Vector3" | "gdblood.Vector3i" | "gdblood.Vector4" | "gdblood.Vector4i"
