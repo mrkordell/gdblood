@@ -9,12 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to install (defaults to v0.6.0)"
+        description: "Release tag to install (defaults to v0.6.1)"
         type: string
         required: false
         default: ""
   pull_request:
     paths:
+      - "gdblood"
       - "scripts/install.*"
       - "scripts/make_big_game.py"
       - ".github/workflows/installer-test.yml"
@@ -23,7 +24,7 @@ permissions:
   contents: read
 
 env:
-  INSTALL_TEST_VERSION: ${{ inputs.version || 'v0.6.0' }}
+  INSTALL_TEST_VERSION: ${{ inputs.version || 'v0.6.1' }}
   WINDOWS_GODOT: Godot_v4.7.2-stable_win64
   WINDOWS_GODOT_SHA256: 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
   MACOS_GODOT_VERSION: 4.7.2-stable
@@ -405,6 +406,40 @@ jobs:
 
           # Verify idempotent re-run into the same isolated HOME.
           sh scripts/install.sh --version "$INSTALL_TEST_VERSION"
+
+      - name: Verify POSIX launcher on stock macOS BSD tools and vendored auto-discovery
+        run: |
+          set -eu
+          bash -n gdblood
+
+          FAKE_HOME="$RUNNER_TEMP/gdblood-macos-home"
+          GAME_DIR="$RUNNER_TEMP/vendored-mac-game"
+          PR_BIN_DIR="$RUNNER_TEMP/pr-bin"
+          rm -rf "$GAME_DIR" "$PR_BIN_DIR"
+          cp -R starter "$GAME_DIR"
+          rm -rf "$GAME_DIR/godot/bin"
+          mkdir -p "$GAME_DIR/gdblood" "$PR_BIN_DIR"
+          # Stage the PR's gdblood/ inside the game (matching a real vendored game repo).
+          tar --exclude='.git' --exclude='.gdblood' --exclude='pkg/gdblood_cli/.gdblood' -cf - . | tar -xf - -C "$GAME_DIR/gdblood"
+
+          # Run ./gdblood/gdblood with stock macOS PATH (/usr/bin:/bin: no Homebrew GNU realpath/sha256sum)
+          # and a symlinked BLOOD path (~/.local/bin/blood -> tools/blood/blood).
+          unset BLOOD_CC GDBLOOD_FOLDER XDG_DATA_HOME
+          export HOME="$FAKE_HOME"
+          export GDBLOOD_TOOLS="$FAKE_HOME/Library/Caches/gdblood/tools"
+          env PATH="/usr/bin:/bin" HOME="$FAKE_HOME" BLOOD="$FAKE_HOME/.local/bin/blood" \
+            "$GAME_DIR/gdblood/gdblood" --version
+
+          # Copy the PR-built CLI into an isolated folder (no pkg/gdblood/ beside it) and verify
+          # plain `gdblood build` without --gdblood auto-discovers <game>/gdblood from both root and godot/.
+          cp "$GAME_DIR/gdblood/pkg/gdblood_cli/.gdblood/gdblood" "$PR_BIN_DIR/gdblood"
+          chmod +x "$PR_BIN_DIR/gdblood"
+          (cd "$GAME_DIR" && "$PR_BIN_DIR/gdblood" build)
+          DYLIB="$GAME_DIR/godot/bin/libmy_game.debug.dylib"
+          test -s "$DYLIB"
+          test -s "$DYLIB.made-from"
+          (cd "$GAME_DIR/godot" && "$PR_BIN_DIR/gdblood" build)
+          echo "Verified stock macOS BSD launcher and vendored gdblood/ auto-discovery."
 
       - name: Build fresh starter/my_game natively with installed gdblood and Apple Clang
         run: |

@@ -68,6 +68,30 @@ pub fn discover_gdblood(self_bin: str) -> str needs { std.sys.Fs } {
     ""
 }
 
+/// Finds a vendored `gdblood/` folder beside the nearest `workspace.blood` at or above `start_dir`.
+pub fn discover_vendored_gdblood(start_dir: str) -> str needs { std.sys.Fs } {
+    if start_dir == "" { return "" }
+    let start = (try resolved(start_dir)).ok() ?? with_slashes(start_dir)
+    if (try find_workspace(start)).ok() is .Some(ws) {
+        let bundled = std.path.join(ws, "gdblood")
+        if exists(std.path.join(bundled, "pkg/gdblood/package.blood")) {
+            return (try resolved(bundled)).ok() ?? with_slashes(bundled)
+        }
+    }
+    ""
+}
+
+/// Resolves which `gdblood/` folder to use when invoked without the bash launcher:
+/// explicit `--gdblood`, then beside the executable, then vendored beside `workspace.blood`.
+pub fn resolve_gdblood_folder(self_bin: str, asked_gdblood: str, start_dir: str) -> str needs { std.sys.Fs } {
+    if asked_gdblood != "" {
+        return (try resolved(asked_gdblood)).ok() ?? with_slashes(asked_gdblood)
+    }
+    let near_bin = discover_gdblood(self_bin)
+    if near_bin != "" { return near_bin }
+    discover_vendored_gdblood(start_dir)
+}
+
 /// What the script would have set. Nothing if it did.
 pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let settings: Vec<(str, str)> = []
@@ -76,6 +100,8 @@ pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std
     let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
     let asked_gdblood = ""
     let asked_while = ""
+    let asked_in = ""
+    let asked_root = ""
     loop (i: u64 = 0) {
         if i >= words.len() || words[i] == "--" { break }
         if words[i] == "--gdblood" && i + 1 < words.len() {
@@ -86,9 +112,18 @@ pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std
             asked_while = words[i + 1].clone()
             continue(i + 2)
         }
+        if words[i] == "--in" && i + 1 < words.len() {
+            asked_in = with_slashes(words[i + 1])
+            continue(i + 2)
+        }
+        if words[i] == "--root" && i + 1 < words.len() {
+            asked_root = with_slashes(words[i + 1])
+            continue(i + 2)
+        }
         continue(i + 1)
     }
-    let folder = if asked_gdblood != "" { asked_gdblood } else { discover_gdblood(own) }
+    let start_dir = if asked_in != "" { asked_in } else if asked_root != "" { asked_root } else { "." }
+    let folder = resolve_gdblood_folder(own, asked_gdblood, start_dir)
     if folder != "" { settings.push(("GDBLOOD_FOLDER", folder)) }
     settings.push(("GDBLOOD_TOOLS", tools.clone()))
     // What a project says about versions is for a plain `blood`.

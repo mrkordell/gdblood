@@ -32,3 +32,60 @@ test "each system builds its own libraries" {
         assert chosen.for_exports == if system == "windows" { ["a.dll"] } else { Vec.new<str>() }
     }
 }
+
+test "discover_vendored_gdblood finds vendored gdblood beside workspace.blood" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-vendored-")?
+        defer { let _ = try dir.close() }
+        let root = resolved(dir.path())?
+        let game = std.path.join(root, "game")
+        let sub = std.path.join(game, "godot/scenes")
+        let vendored = std.path.join(game, "gdblood")
+        let outside = std.path.join(root, "outside")
+        let isolated_bin = std.path.join(root, "tools/gdblood")
+        let checkout = std.path.join(root, "checkout")
+        let checkout_bin = std.path.join(checkout, "pkg/gdblood_cli/.gdblood/gdblood")
+        std.sys.Fs.make_dir_all(sub)?
+        std.sys.Fs.make_dir_all(std.path.join(vendored, "pkg/gdblood"))?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.make_dir_all(std.path.join(root, "tools"))?
+        std.sys.Fs.make_dir_all(std.path.join(checkout, "pkg/gdblood"))?
+        write_file(std.path.join(game, "workspace.blood"), "Workspace { members: [\"gdblood/pkg/gdblood\"] }\n")?
+        write_file(std.path.join(vendored, "pkg/gdblood/package.blood"), "Package { name: \"gdblood\" }\n")?
+        write_file(std.path.join(checkout, "pkg/gdblood/package.blood"), "Package { name: \"gdblood\" }\n")?
+
+        // Game root and nested subdirectory both resolve to <game>/gdblood.
+        assert discover_vendored_gdblood(game) == vendored
+        assert discover_vendored_gdblood(sub) == vendored
+        // Outside any workspace returns empty.
+        assert discover_vendored_gdblood(outside) == ""
+
+        // Precedence: explicit --gdblood > binary-adjacent gdblood > vendored beside workspace.blood.
+        assert resolve_gdblood_folder(isolated_bin, "", game) == vendored
+        assert resolve_gdblood_folder(isolated_bin, "", sub) == vendored
+        assert resolve_gdblood_folder(isolated_bin, "", outside) == ""
+        assert resolve_gdblood_folder(checkout_bin, "", game) == checkout
+        assert resolve_gdblood_folder(isolated_bin, checkout, game) == checkout
+        assert resolve_gdblood_folder(checkout_bin, vendored, outside) == vendored
+    } catch { _ => { assert false } }
+}
+
+priv layer NoGdbloodFolderEnv: std.sys.Env needs { std.sys.Env } {
+    fn var(name: str) -> Option<str> {
+        if name == "GDBLOOD_FOLDER" { return .None }
+        std.sys.Env.var(name)
+    }
+    ..
+}
+
+test "gdblood_folder error mentions --gdblood when unset" {
+    provide { std.sys.Host } {
+        provide { NoGdbloodFolderEnv } {
+            let reason = try {
+                let _ = gdblood_folder()?
+                ""
+            } catch { Stopped { reason } => reason }
+            assert reason.contains("--gdblood") && reason.contains("gdblood/")
+        }
+    }
+}
