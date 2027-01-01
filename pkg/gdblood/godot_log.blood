@@ -1,0 +1,145 @@
+namespace gdblood
+
+/// Routes Blood's structured `std.Log` service into Godot's logging and debug trace pipeline:
+///
+/// - `Error` -> Godot error (`gdblood_sys_print_error`) + `gdblood.trace`
+/// - `Warn` -> Godot warning (`gdblood_sys_print_warning`) + `gdblood.trace`
+/// - `Info` -> Godot output (`gdblood_sys_print`) + `gdblood.trace`
+/// - `Debug` / `Trace` -> `gdblood.trace` (debug trace ring buffer only; zero-cost no-op in release builds)
+///
+/// Any function with `needs { gdblood.Godot }` satisfies `GodotLog` (which needs the shareable
+/// `gdblood_sys.LogSink` subset of `gdblood.Godot`, so parallel tasks inside pure rules can log too).
+/// Place `provide { gdblood.GodotLog }` outside `me.edit { ... }` because logging into Godot's sink
+/// calls the engine and requires state boxes to be released:
+///
+/// ```blood
+/// provide { gdblood.GodotLog } {
+///     apply_xp(mut hero, 80)
+/// }
+/// ```
+pub layer GodotLog: std.Log needs { gdblood_sys.LogSink } {
+    fn enabled(_level: std.log.Level, _target: str) -> bool { true }
+
+    fn emit(
+        level: std.log.Level,
+        target: str,
+        _ctx: Option<std.log.SpanContext>,
+        msg: str,
+        fields: [std.log.Field],
+    ) {
+        let tag: str = if target != "" { target.clone() } else { "log" }
+        let line = format_log_event(level, target, msg, fields)
+        match level {
+            .Error => {
+                gdblood_sys.LogSink.print_error_utf8(line, tag, "gdblood", 0)
+                gdblood_sys.LogSink.trace(tag, 0, line)
+            }
+            .Warn => {
+                gdblood_sys.LogSink.print_warning_utf8(line, tag, "gdblood", 0)
+                gdblood_sys.LogSink.trace(tag, 0, line)
+            }
+            .Info => {
+                gdblood_sys.LogSink.print_utf8(line)
+                gdblood_sys.LogSink.trace(tag, 0, line)
+            }
+            .Debug | .Trace => {
+                gdblood_sys.LogSink.trace(tag, 0, line)
+            }
+        }
+    }
+
+    fn begin_span(
+        _level: std.log.Level,
+        _target: str,
+        _parent: Option<std.log.SpanContext>,
+        _name: str,
+        _fields: [std.log.Field],
+    ) -> Option<std.log.SpanOpen> {
+        .None
+    }
+
+    fn end_span(move open: std.log.SpanOpen, _status: std.log.SpanStatus, _fields: [std.log.Field]) {
+        let _ = std.log.SpanOpen.into_parts(move open)
+    }
+}
+
+/// Formats a structured `std.Log` event into a single log line for Godot.
+pub fn format_log_event(
+    level: std.log.Level,
+    target: str,
+    msg: str,
+    fields: [std.log.Field],
+) -> str {
+    let prefix: str = match level {
+        .Error => "[ERROR]"
+        .Warn => "[WARN]"
+        .Info => "[INFO]"
+        .Debug => "[DEBUG]"
+        .Trace => "[TRACE]"
+    }
+    let out = if target != "" { "$prefix $target: $msg" } else { "$prefix $msg" }
+    for field in fields {
+        match field {
+            .Str(key, value) => {
+                out.push(" ")
+                out.push(key)
+                out.push("=")
+                push_log_str(mut out, value)
+            }
+            .Int(key, value) => {
+                out.push(" ")
+                out.push(key)
+                out.push("=$value")
+            }
+            .Uint(key, value) => {
+                out.push(" ")
+                out.push(key)
+                out.push("=$value")
+            }
+            .Float(key, value) => {
+                out.push(" ")
+                out.push(key)
+                out.push("=$value")
+            }
+            .Bool(key, value) => {
+                out.push(" ")
+                out.push(key)
+                out.push("=$value")
+            }
+        }
+    }
+    out
+}
+
+priv fn push_log_str(mut out: str, value: view str) {
+    let needs_quotes = value.is_empty()
+    if !needs_quotes {
+        for ch in value.chars() {
+            if ch <= ' ' || ch == '"' || ch == '=' || ch == '\\' {
+                needs_quotes = true
+                break
+            }
+        }
+    }
+    if !needs_quotes {
+        out.push(value)
+        return
+    }
+    out.push("\"")
+    for ch in value.chars() {
+        if ch == '"' {
+            out.push("\\\"")
+        } else if ch == '\\' {
+            out.push("\\\\")
+        } else if ch == '\n' {
+            out.push("\\n")
+        } else if ch == '\r' {
+            out.push("\\r")
+        } else if ch == '\t' {
+            out.push("\\t")
+        } else {
+            out.push_char(ch)
+        }
+    }
+    out.push("\"")
+}

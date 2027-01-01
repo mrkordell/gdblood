@@ -53,6 +53,36 @@ gdblood/gdblood build
 export_pack() { "$godot" --headless --path godot --export-pack Linux "$folder/game.pck" 2>&1 | tee "$folder/log"; }
 export_pack
 if grep -q ERROR "$folder/log"; then exit 1; fi
+# Editor-only plugin files under addons/gdblood/ must never be packaged into exported packs.
+python3 - "$folder/game.pck" <<'PY'
+import struct, sys
+
+data = open(sys.argv[1], "rb").read()
+assert data[:4] == b"GDPC", f"unexpected PCK magic: {data[:4]!r}"
+version, major, minor, patch, flags, files_base = struct.unpack_from("<5IQ", data, 4)
+pos = 4 + 5 * 4 + 8
+if version >= 3:
+    (dir_offset,) = struct.unpack_from("<Q", data, pos)
+    pos = dir_offset
+else:
+    pos += 16 * 4
+(count,) = struct.unpack_from("<I", data, pos)
+pos += 4
+entries = []
+for _ in range(count):
+    (plen,) = struct.unpack_from("<I", data, pos)
+    pos += 4
+    path = data[pos : pos + plen].rstrip(b"\x00").decode("utf-8")
+    pos += plen + 8 + 8 + 16 + 4
+    entries.append(path)
+assert any(p.endswith("space_race.gdextension") for p in entries), f"missing expected extension in PCK: {entries}"
+leaked = [
+    p for p in entries
+    if "addons/gdblood/" in p and not ("addons/gdblood/bin/" in p or p.endswith(".gdextension") or p.endswith(".gdextension.uid"))
+]
+if leaked:
+    sys.exit(f"ERROR: exported pack unexpectedly contains editor-only plugin files: {leaked}")
+PY
 # An export deletes what one that crashed has left, and nothing else.
 mkdir -p "$folder/mine/2024" .gdblood/export/{notes,2024,999999999}
 touch "$folder/mine/2024/file" .gdblood/export/{notes,2024,999999999}/file

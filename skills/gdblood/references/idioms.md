@@ -212,9 +212,9 @@ pub fn Player._input(_me: Player, event: gdblood.InputEvent) needs { gdblood.God
 }
 ```
 
-## 12. Structured pure-rule logging with `std.Log` & `std.Log.Sim`
+## 12. Structured pure-rule logging with `std.Log`, `gdblood.GodotLog`, & `std.Log.Sim`
 
-Log from pure game rules without depending on Godot by asking for `needs { std.Log }` (which defaults to `std.Log.Null` when no sink is wired). In unit tests, capture and assert structured events in memory with `provide { std.Log.Sim }` and `std.sim.Log.events()`:
+Log from pure game rules without depending on Godot by asking for `needs { std.Log }` (which defaults to `std.Log.Null` when no sink is wired). In Godot callbacks, bridge those logs into Godot with `provide { gdblood.GodotLog }` (`Error` -> `push_error` + `trace`, `Warn` -> `push_warning` + `trace`, `Info` -> `print_godot` + `trace`, `Debug`/`Trace` -> `trace`); keep `provide { gdblood.GodotLog }` outside `me.edit { ... }` since `std.Log` calls into Godot's sink. In unit tests, capture and assert structured events in memory with `provide { std.Log.Sim }` and `std.sim.Log.events()`:
 
 ```blood
 pub fn apply_xp(mut hero: Hero, gained: i64) needs { std.Log } {
@@ -223,6 +223,14 @@ pub fn apply_xp(mut hero: Hero, gained: i64) needs { std.Log } {
         hero.xp -= 100
         hero.level += 1
         std.Log.info("level up", [.Int("level", hero.level), .Int("xp", hero.xp)])
+    }
+}
+
+pub fn HeroNode.award_xp(me: HeroNode, gained: i64) needs { gdblood.Godot } {
+    provide { gdblood.GodotLog } {
+        let hero = me.hero()
+        apply_xp(mut hero, gained)
+        me.set_hero(hero)
     }
 }
 

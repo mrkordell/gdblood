@@ -121,3 +121,77 @@ test "upgrade reports the pinned Blood version and blood rewrite --from --to --i
     assert rewrite_hint("0.0.28", "0.0.29", ["game", "rules"]) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in game --in rules` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in game --in rules --apply`."
     assert rewrite_hint("0.0.28", "0.0.29", []) == "Note: if you run `blood rewrite`, pass `--from 0.0.28 --to 0.0.29 --in <pkg>` (Blood refuses rewriting the hidden `.gdblood/` folder, and `workspace.blood` is already pinned to `0.0.29`): `blood rewrite --from 0.0.28 --to 0.0.29 --in <pkg> --apply`."
 }
+
+test "upgrade auto-refreshes existing .agents/skills/gdblood and leaves projects without it untouched" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-upgrade-skill-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        // Fake gdblood source carrying a skill bundle and minimal gdblood_state files for a rules project.
+        let fake_gdblood = std.path.join(root, "fake_gdblood")
+        std.sys.Fs.make_dir_all(std.path.join(fake_gdblood, "skills/gdblood/references"))?
+        std.sys.Fs.write_atomic(std.path.join(fake_gdblood, "skills/gdblood/SKILL.md"), std.bytes.of_str("# gdblood skill v2\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(fake_gdblood, "skills/gdblood/references/idioms.md"), std.bytes.of_str("idioms v2\n").view_of())?
+        std.sys.Fs.make_dir_all(std.path.join(fake_gdblood, "pkg/gdblood_state"))?
+        std.sys.Fs.write_atomic(std.path.join(fake_gdblood, "pkg/gdblood_state/package.blood"), std.bytes.of_str("Package { name: \"gdblood_state\" }\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(fake_gdblood, "LICENSE"), std.bytes.of_str("MIT\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(fake_gdblood, "THIRD_PARTY_LICENSES.md"), std.bytes.of_str("Third party\n").view_of())?
+
+        // Project A: opts into .agents/skills/gdblood/ with outdated content and a stale file.
+        let proj_with = std.path.join(root, "proj_with")
+        std.sys.Fs.make_dir_all(std.path.join(proj_with, "gdblood_state"))?
+        std.sys.Fs.make_dir_all(std.path.join(proj_with, "blood/my_rules"))?
+        std.sys.Fs.make_dir_all(std.path.join(proj_with, ".agents/skills/gdblood/references"))?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, "workspace.blood"), std.bytes.of_str("Workspace {\n    toolchain: \"$WANTED_BLOOD\"\n    members: [\n        \"gdblood_state\"\n        \"blood/*\"\n    ]\n}\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, "gdblood_state/package.blood"), std.bytes.of_str("Package { name: \"gdblood_state\" }\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, "gdblood_state/LICENSE"), std.bytes.of_str("MIT\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, "gdblood_state/THIRD_PARTY_LICENSES.md"), std.bytes.of_str("Third party\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, "blood/my_rules/package.blood"), std.bytes.of_str("Package { name: \"my_rules\" }\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, ".agents/skills/gdblood/SKILL.md"), std.bytes.of_str("# gdblood skill v1\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_with, ".agents/skills/gdblood/stale.md"), std.bytes.of_str("remove me\n").view_of())?
+
+        let planned = plan_skill_refresh(fake_gdblood, proj_with)?
+        let .Refresh { refresh } = planned else { assert false; return }
+        assert refresh.changed_files == ["SKILL.md", "references/idioms.md"]
+        assert refresh.removed_files == ["stale.md"]
+
+        // --dry-run previews without modifying files on disk.
+        let dry_code = run_upgrade(fake_gdblood, proj_with, ["--dry-run"])?
+        assert dry_code == 0
+        assert std.sys.Fs.read_text(std.path.join(proj_with, ".agents/skills/gdblood/SKILL.md"))? == "# gdblood skill v1\n"
+        assert exists(std.path.join(proj_with, ".agents/skills/gdblood/stale.md"))
+
+        // Real upgrade refreshes the bundle and removes stale files.
+        let run_code = run_upgrade(fake_gdblood, proj_with, [])?
+        assert run_code == 0
+        assert std.sys.Fs.read_text(std.path.join(proj_with, ".agents/skills/gdblood/SKILL.md"))? == "# gdblood skill v2\n"
+        assert std.sys.Fs.read_text(std.path.join(proj_with, ".agents/skills/gdblood/references/idioms.md"))? == "idioms v2\n"
+        assert !exists(std.path.join(proj_with, ".agents/skills/gdblood/stale.md"))
+
+        // Second pass sees everything up to date.
+        assert plan_skill_refresh(fake_gdblood, proj_with)? is .UpToDate
+
+        // Project B: has no .agents/skills/gdblood/ — upgrade must NOT create it.
+        let proj_without = std.path.join(root, "proj_without")
+        std.sys.Fs.make_dir_all(std.path.join(proj_without, "gdblood_state"))?
+        std.sys.Fs.make_dir_all(std.path.join(proj_without, "blood/my_rules"))?
+        std.sys.Fs.write_atomic(std.path.join(proj_without, "workspace.blood"), std.bytes.of_str("Workspace {\n    toolchain: \"$WANTED_BLOOD\"\n    members: [\n        \"gdblood_state\"\n        \"blood/*\"\n    ]\n}\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_without, "gdblood_state/package.blood"), std.bytes.of_str("Package { name: \"gdblood_state\" }\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_without, "gdblood_state/LICENSE"), std.bytes.of_str("MIT\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_without, "gdblood_state/THIRD_PARTY_LICENSES.md"), std.bytes.of_str("Third party\n").view_of())?
+        std.sys.Fs.write_atomic(std.path.join(proj_without, "blood/my_rules/package.blood"), std.bytes.of_str("Package { name: \"my_rules\" }\n").view_of())?
+
+        assert plan_skill_refresh(fake_gdblood, proj_without)? is .NotInstalled
+        assert run_upgrade(fake_gdblood, proj_without, [])? == 0
+        assert !exists(std.path.join(proj_without, ".agents"))
+
+        // Symlinked .agents/skills/gdblood is reported and left untouched.
+        if !std.os.windows() {
+            let proj_link = std.path.join(root, "proj_link")
+            std.sys.Fs.make_dir_all(std.path.join(proj_link, ".agents/skills"))?
+            std.sys.Fs.symlink(std.path.join(fake_gdblood, "skills/gdblood"), std.path.join(proj_link, ".agents/skills/gdblood"))?
+            assert plan_skill_refresh(fake_gdblood, proj_link)? is .Symlinked { .. }
+        }
+    }
+}

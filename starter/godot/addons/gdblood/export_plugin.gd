@@ -20,6 +20,7 @@ const UNKNOWN_SOURCE := "unknown"
 const COPIES := "res://.godot/gdblood_copies.cfg"
 
 var _builder := LibraryBuilder.new()
+var _export_filter := EditorFilesFilter.new()
 var _colours := BloodColours.new()
 var _panel: BuildPanel
 var _setup_dialog: SetupDialog
@@ -56,6 +57,10 @@ static func strip_blood_script(source: String) -> String:
 	return LibraryBuilder.strip_blood_script(source)
 
 
+static func should_skip_export_file(path: String) -> bool:
+	return LibraryBuilder.should_skip_export_file(path)
+
+
 ## Returns true only when the guided SetupDialog should auto-open:
 ## NEVER auto-open when a prebuilt library already exists on disk AND matches the source (`SourceHash.UP_TO_DATE`),
 ## even if Blood/gdblood/compiler are missing or wrong version — playtesters must start Play immediately.
@@ -73,6 +78,7 @@ static func discovered_env(probe: Dictionary) -> Dictionary:
 
 func _enter_tree() -> void:
 	_builder.is_running = _is_running
+	add_export_plugin(_export_filter)
 	add_export_plugin(_builder)
 	var script_editor := EditorInterface.get_script_editor()
 	if script_editor != null:
@@ -103,7 +109,10 @@ func _exit_tree() -> void:
 		_setup_dialog.cancel_install()
 		_setup_dialog.queue_free()
 		_setup_dialog = null
-	remove_export_plugin(_builder)
+	if get("_builder") is LibraryBuilder:
+		remove_export_plugin(_builder)
+	if get("_export_filter") is EditorFilesFilter:
+		remove_export_plugin(_export_filter)
 	var script_editor := EditorInterface.get_script_editor()
 	if script_editor != null:
 		script_editor.unregister_syntax_highlighter(_colours)
@@ -123,6 +132,12 @@ func _ensure_hot_reload_state() -> void:
 	if not (get("_builder") is LibraryBuilder):
 		_builder = LibraryBuilder.new()
 		_builder.is_running = _is_running
+		if is_inside_tree():
+			add_export_plugin(_builder)
+	if not (get("_export_filter") is EditorFilesFilter):
+		_export_filter = EditorFilesFilter.new()
+		if is_inside_tree():
+			add_export_plugin(_export_filter)
 	_builder.ensure_hot_reload_state()
 	if not (get("_last_setup_context") is Dictionary):
 		_last_setup_context = {}
@@ -713,6 +728,19 @@ func _reopen(is_told := false) -> void:
 		make_bottom_panel_item_visible(_panel)
 
 
+## Runs before Godot's built-in `GDScript` export plugin (alphabetically by `_get_name()`) so
+## editor-only `res://addons/gdblood/*.gd` scripts are skipped before Godot compiles them into `.gdc` + `.gd.remap`.
+class EditorFilesFilter:
+	extends EditorExportPlugin
+
+	func _get_name() -> String:
+		return "00_gdblood_filter"
+
+	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
+		if LibraryBuilder.should_skip_export_file(path):
+			skip()
+
+
 class LibraryBuilder:
 	extends EditorExportPlugin
 
@@ -810,14 +838,34 @@ class LibraryBuilder:
 		add_shared_object(MISSING, [], "")
 		_fail(reason)
 
+	## Returns true for files that should never be packaged into exported builds:
+	## generated/internal Blood artifacts and editor-only plugin scripts/metadata under `res://addons/gdblood/`.
+	## Never skips runtime libraries or `.gdextension` manifests (e.g. `res://addons/gdblood/bin/*`,
+	## `res://addons/gdblood/blood_host.gdextension`).
+	static func should_skip_export_file(path: String) -> bool:
+		var norm := path.replace("\\", "/")
+		if norm.contains("/gdblood_generated/") or norm.contains("/.gdblood/") or norm.ends_with("/package.blood") or norm == "res://package.blood":
+			return true
+		const PLUGIN_PREFIX := "res://addons/gdblood/"
+		if norm.begins_with(PLUGIN_PREFIX):
+			var rel := norm.substr(PLUGIN_PREFIX.length())
+			if rel.begins_with("bin/") or rel.ends_with(".gdextension") or rel.ends_with(".gdextension.uid"):
+				return false
+			var file_name := rel.get_file()
+			if file_name == "plugin.cfg" or file_name == ".made-by-gdblood" or file_name.to_upper().begins_with("README"):
+				return true
+			if file_name.ends_with(".gd") or file_name.ends_with(".gd.uid"):
+				return true
+		return false
+
 	# Godot's own plugin has just named the library in the project for this file. Any command may replace that one before
 	# Godot copies it, even with a debug build. Godot copies in the order of the names, so this one replaces it.
-	# For `.blood` files inside the project, strip implementation source code and skip generated/manifest files.
+	# For `.blood` files inside the project, strip implementation source code and skip generated/manifest/editor-plugin files.
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 		if path in _libraries:
 			add_shared_object(_libraries[path], [], "")
 			return
-		if path.contains("/gdblood_generated/") or path.contains("/.gdblood/") or path.ends_with("/package.blood") or path == "res://package.blood":
+		if LibraryBuilder.should_skip_export_file(path):
 			skip()
 			return
 		if path.ends_with(".blood"):

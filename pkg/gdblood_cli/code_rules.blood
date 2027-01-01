@@ -369,3 +369,61 @@ priv fn first_letters(line: str, most: u64) -> str {
     }
     out
 }
+
+/// Warns of `Theme.set_type_variation("<GodotClassName>", ...)` where the variation name is a built-in Godot class.
+/// Godot rejects built-in class names as theme type variation names at runtime.
+pub fn find_theme_type_variations(files: Vec<SourceFile>, bindings: Bindings) -> Vec<Problem> {
+    let found: Vec<Problem> = []
+    for file in files {
+        if file.fault != "" { return [] }
+        for at in 0..file.tokens.len() {
+            if !file.token_is(at, "fn") { continue }
+            let (path, _) = read_path(file, at + 1)
+            let (_, name) = split_owner(path)
+            if plain_name(name) == "set_type_variation" { return [] }
+        }
+    }
+    for file in files {
+        for at in 1..file.tokens.len() {
+            if !file.token_is(at, "set_type_variation") || !file.token_is(at - 1, ".") || !file.token_is(at + 1, "(") { continue }
+            let is_static_theme = at >= 2
+                && file.token_is(at - 2, "Theme")
+                && (at == 2 || !file.token_is(at - 3, ".") || (at >= 4 && file.token_is(at - 4, "gdblood")))
+            let arg = if is_static_theme {
+                second_argument_start(file, at + 1) ?? continue
+            } else {
+                at + 2
+            }
+            if !(file.kind_at(arg) is .Some(.Text)) { continue }
+            if !file.token_is(arg + 1, ",") && !file.token_is(arg + 1, ")") { continue }
+            let variation = unquoted(file.token_text(arg))
+            if variation == "" || !bindings.has_class(variation) { continue }
+            let line = file.tokens[at].line
+            let sample = if variation == "Label" { "ScoreLabel" } else { "Custom$variation" }
+            found.push(Problem {
+                file: file.path.clone()
+                line
+                message: "`set_type_variation(\"$variation\", ..)` uses Godot's built-in class name `$variation` as the variation name, which Godot rejects at runtime"
+                fix: "use a custom variation name that is not a Godot built-in class (for example `\"$sample\"`), and pass `\"$variation\"` as the second argument (base type)"
+                kind: "warning"
+                stage: "rules"
+                source: file.text.lines()[line - 1].trim()
+            })
+        }
+    }
+    found
+}
+
+/// First token of the second top-level argument inside the `(...)` starting at `opening`, or `.None`.
+priv fn second_argument_start(file: SourceFile, opening: u64) -> Option<u64> {
+    let end = after_brackets(file, opening)
+    let at = opening + 1
+    while at < end - 1 {
+        if file.token_is(at, ",") {
+            return if at + 1 < end - 1 { .Some(at + 1) } else { .None }
+        }
+        let is_bracket = file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{")
+        at = if is_bracket { after_brackets(file, at) } else { at + 1 }
+    }
+    .None
+}

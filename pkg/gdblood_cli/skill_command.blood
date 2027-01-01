@@ -243,3 +243,53 @@ pub fn random_hex_nonce() -> str needs { std.sys.Process, std.sys.Random } {
     let suffix = if rand_bytes.is_empty() { "0" } else { std.enc.hex_str(rand_bytes.view_of()) }
     "$pid-$suffix"
 }
+
+/// Planned refresh of a project's existing `.agents/skills/gdblood/` bundle during `gdblood upgrade`.
+pub struct SkillRefresh {
+    pub source: str
+    pub target: str
+    pub changed_files: Vec<str> = []
+    pub removed_files: Vec<str> = []
+}
+
+pub enum SkillRefreshPlan {
+    NotInstalled
+    UpToDate
+    Refresh { refresh: SkillRefresh }
+    Symlinked { note: str }
+}
+
+/// Checks whether `<root>/.agents/skills/gdblood/SKILL.md` is already present and differs from `gdblood`'s
+/// `skills/gdblood/` bundle. Leaves projects without `.agents/skills/gdblood/SKILL.md` untouched.
+pub fn plan_skill_refresh(gdblood: str, root: str) -> SkillRefreshPlan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let target = std.path.join(root, ".agents/skills/gdblood")
+    let skill_md = std.path.join(target, "SKILL.md")
+    if !exists(skill_md) { return .NotInstalled }
+
+    let parent = parent_folder(target)
+    let grandparent = parent_folder(parent)
+    if is_link(grandparent) || is_link(parent) || is_link(target) {
+        return .Symlinked { note: ".agents/skills/gdblood is behind a symlink, so `upgrade` left it untouched. Remove the symlink and run `gdblood skill install --project` if you want a managed copy" }
+    }
+
+    let .Some(source) = (try find_skill_source(gdblood, root)).ok() else { return .UpToDate }
+    let real_source = (try resolved(source)).ok() ?? with_slashes(source)
+    let real_target = (try resolved(target)).ok() ?? with_slashes(target)
+    if real_source == real_target { return .UpToDate }
+
+    let src_files = collect_relative_files(source, "")?
+    let dst_files = collect_relative_files(target, "")?
+    let changed: Vec<str> = []
+    for rel in src_files {
+        let src_bytes = std.sys.Fs.read(std.path.join(source, rel))?
+        let dst_bytes = (try std.sys.Fs.read(std.path.join(target, rel))).ok()
+        let is_same = if dst_bytes is .Some(b) { b == src_bytes } else { false }
+        if !is_same { changed.push(rel.clone()) }
+    }
+    let removed: Vec<str> = []
+    for rel in dst_files {
+        if !src_files.contains(rel) { removed.push(rel.clone()) }
+    }
+    if changed.is_empty() && removed.is_empty() { return .UpToDate }
+    .Refresh { refresh: SkillRefresh { source, target, changed_files: changed, removed_files: removed } }
+}

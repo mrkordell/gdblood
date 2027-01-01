@@ -5,7 +5,7 @@ write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build sys
 
 **Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.29,
 and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
-or `-Version v0.6.0` to pin a release):
+or `-Version v0.6.1` to pin a release):
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.6.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.6.1`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ### Create your first game
 
@@ -205,7 +205,7 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`, which `==` allows in a `Map` or a `Set`. `std.BTreeMap` (sorted by key) and `std.OrderedMap` (preserving insertion order across `.remove()`) are supported alongside `Map` in both `gdblood_state.Difference` and live-reload state saving. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
-For structured logging inside pure rules without Godot, ask for `needs { std.Log }` (which defaults to `std.Log.Null` at zero cost) and assert captured records in unit tests with `provide { std.Log.Sim } { ...; let events = std.sim.Log.events(); ... }`.
+For structured logging inside pure rules without Godot, ask for `needs { std.Log }` (which defaults to `std.Log.Null` at zero cost), route records into Godot from node callbacks with `provide { gdblood.GodotLog } { ... }` (outside `me.edit { ... }`, since logging calls into Godot's sink), and assert captured records in unit tests with `provide { std.Log.Sim } { ...; let events = std.sim.Log.events(); ... }`.
 
 When an error ends a test, Blood names only its type: `returned error std.sys.IoError (tag 1)`. For now, write `dbg(path.clone())` where
 the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path above that, and

@@ -41,7 +41,7 @@ pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } 
 pub fn is_rules_project(members: Vec<str>) -> bool { members.contains(STATE_PACKAGE) }
 
 /// Brings gdblood_state and the manifests up to date. Returns the exit status.
-pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
     upgrade.change("workspace.blood", before, with_blood(before, wanted_blood(gdblood)?))
@@ -56,10 +56,19 @@ pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { st
     upgrade.leave_links(root)?
     let files = state_files(gdblood)?
     let is_older = !has_state(root, files)?
+    match plan_skill_refresh(gdblood, root)? {
+        .Refresh { refresh } => { upgrade.skill_refresh = .Some(refresh) }
+        .Symlinked { note } => { upgrade.by_hand.push(note) }
+        .NotInstalled | .UpToDate => {}
+    }
 
     let changes: Vec<str> = []
     if is_older { changes.push("$STATE_PACKAGE/, all of it\n") }
     for file in upgrade.files { changes.push(upgrade.show(file)) }
+    if upgrade.skill_refresh is .Some(refresh) {
+        for rel in refresh.changed_files { changes.push(".agents/skills/gdblood/$rel: update agent skill\n") }
+        for rel in refresh.removed_files { changes.push(".agents/skills/gdblood/$rel: remove outdated agent skill file\n") }
+    }
     for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
     let status: u8 = if upgrade.by_hand.is_empty() { 0 } else { 1 }
     if changes.is_empty() {
@@ -72,8 +81,10 @@ pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { st
     }
     let paths: Vec<str> = [file.path.clone() for file in upgrade.files]
     if is_older { paths.push(STATE_PACKAGE.clone()) }
-    let unsaved = files_not_in_git(root, paths)?
-    if unsaved != "" { fail Stopped { reason: unsaved } }
+    if !paths.is_empty() {
+        let unsaved = files_not_in_git(root, paths)?
+        if unsaved != "" { fail Stopped { reason: unsaved } }
+    }
     if is_older {
         // Whole before the old one goes.
         let next = own_folder(root, ".blood/next-state")?
@@ -85,6 +96,7 @@ pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { st
         std.sys.Fs.remove_tree(next)?
     }
     if write_all(root, upgrade.files)? is .Some(failure) { fail Stopped { reason: "${failure.reason}. Run this again" } }
+    if upgrade.skill_refresh is .Some(refresh) { let _ = install_skill_bundle(refresh.source, refresh.target)? }
     std.sys.Stdio.write_out("Changed:\n${std.text.join(changes, "")}Now run `blood test`.\n")?
     status
 }
