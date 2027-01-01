@@ -53,7 +53,7 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
         if line.verb == "start" || line.verb == "stop" || line.verb == "again" || line.verb == "run" || line.verb == "log" {
             fail Stopped { reason: "$path:$number: `${line.verb}` has no place in a session. Each file is one game, from its start to its end" }
         }
-        if line.verb == "expect" || line.verb == "audit" { checks += 1 }
+        if line.verb == "expect" || line.verb == "audit" || line.verb == "shot" { checks += 1 }
         if line.verb == "keep" && !is_name(kept_name(line.command)) { fail Stopped { reason: "$path:$number: write it as: keep before = $$Player.score" } }
         if has_pixel(line) && !line.is_anywhere {
             fail Stopped { reason: "$path:$number: a place in the window is another thing as soon as something moves. Name what is there (`look` lists the names), or end the line with `anywhere` if any spot will do" }
@@ -211,6 +211,7 @@ priv fn is_name_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <
 pub struct ScriptScore {
     pub checks: u64 = 0
     pub still: u64 = 0
+    pub shots: u64 = 0
     pub inputs: u64 = 0
     pub quiet: u64 = 0
 }
@@ -218,7 +219,11 @@ pub struct ScriptScore {
 pub fn ScriptScore.show(score: ScriptScore) -> str {
     let still = if score.still == 0 { "" } else { ", ${score.still} of them `still`" }
     let did = if score.inputs == 0 { "no input" } else if score.quiet == 0 { "${score.inputs} ${plural("input", score.inputs)}, all did something" } else { "${score.inputs} ${plural("input", score.inputs)}, ${score.quiet} of them quiet" }
-    "${score.checks} ${plural("check", score.checks)}$still, $did"
+    if score.checks == 0 && score.shots > 0 {
+        return "${score.shots} ${plural("shot", score.shots)}, $did"
+    }
+    let shot_note = if score.shots == 0 { "" } else { ", ${score.shots} ${plural("shot", score.shots)}" }
+    "${score.checks} ${plural("check", score.checks)}$still$shot_note, $did"
 }
 
 priv fn plural(word: str, count: u64) -> str { if count == 1 { word.clone() } else { "${word}s" } }

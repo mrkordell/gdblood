@@ -196,7 +196,7 @@ func on_screen(top: Node = null, interactive_only := false, filter_text := "", m
 			for tl in thing_lines:
 				if tl.to_lower().contains(filter_low):
 					lines.append(tl)
-	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
+	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree() and not _in_overlay(node)).size()
 	if world and not top and not is_filtered:
 		lines.append("and %d visible nodes in the 3D world, for `places`, `shot` and `tree`" % world)
 	return lines

@@ -4,10 +4,24 @@ namespace gdblood_cli
 priv const RUNS_DIR: str = ".gdblood/play/runs"
 priv const DEFAULT_MAX_JOBS: u64 = 4
 
+/// A single screenshot captured during `play run` (used by `--sheet` and `diff-shots`).
+@derive(std.Json)
+pub struct CapturedShot {
+    pub name: str
+    pub path: str
+    pub frame: u64 = 0
+}
+
 pub struct RunOptions {
     pub files: Vec<str> = []
     /// Where a picture goes when a session fails.
     pub shots: str = ""
+    /// Optional contact sheet PNG composed from all captured `shot` frames in this run (`--sheet PATH`).
+    pub sheet: str = ""
+    /// Optional directory where captured `shot` PNGs are persisted (`--shots-dir DIR`, used by `diff-shots`).
+    pub shots_dir: str = ""
+    /// Force headless execution regardless of script `shot` lines (used by `diff-shots --headless`).
+    pub force_headless: bool = false
     pub max_fps: Option<u64> = .None
     /// Opt-in flag to enable automatic Turn Deltas during `.play` script runs (off by default).
     pub turn_deltas: bool = false
@@ -37,6 +51,10 @@ pub struct ScriptResult {
     @std.Json(omit_empty) pub did: Vec<str> = []
     @std.Json(omit_empty) pub problems: Vec<Problem> = []
     @std.Json(omit_empty) pub shot: str = ""
+    /// Captured `shot` frames from this script run (named or file-path).
+    @std.Json(omit_empty) pub captured_shots: Vec<CapturedShot> = []
+    /// Contact sheet PNG written when `--sheet PATH` is passed to `play run`.
+    @std.Json(omit_empty) pub sheet: str = ""
     /// CPU frame-time summary attached when `--perf` is passed to `gdblood play run`.
     @std.Json(omit_empty, raw: true) pub perf: str = ""
 }
@@ -55,6 +73,8 @@ pub struct RunWorkerSpec {
     pub place: str
     pub user_data_dir: str
     pub shots: str = ""
+    pub shots_dir: str = ""
+    pub force_headless: bool = false
     @std.Json(omit_empty) pub max_fps: Option<u64> = .None
     pub turn_deltas: bool = false
     pub show_perf: bool = false
@@ -79,6 +99,7 @@ priv fn ScriptResult.show(result: ScriptResult) -> str {
         let perf_line = format_perf_summary(result.perf)
         if perf_line != "" { out.push("    $perf_line\n") }
     }
+    if result.sheet != "" { out.push("    sheet: ${result.sheet}\n") }
     if result.is_passed { return out }
     if result.input != "" { out.push("    the last input was `${result.input}`. It ${if result.did.is_empty() { "did nothing that `play` can see" } else { "did this:" }}\n") }
     for line in result.did { out.push("      $line\n") }
@@ -134,6 +155,10 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             options.is_ui_only = true
             continue
         }
+        if word == "--headless" {
+            options.force_headless = true
+            continue
+        }
         if word.starts_with("--jobs=") {
             let raw = word["--jobs=".len()..].clone()
             let count = number_in(raw) ?? 0
@@ -155,6 +180,8 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
         if i == words.len() { fail Stopped { reason: "$word needs a value" } }
         match word {
             "--shot-on-fail" => { options.shots = words[i].clone() }
+            "--sheet" => { options.sheet = words[i].clone() }
+            "--shots-dir" => { options.shots_dir = words[i].clone() }
             "--max-fps" => { options.max_fps = .Some(std.num.max(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }, 1)) }
             "--jobs" | "-j" => {
                 let count = number_in(words[i]) ?? 0
@@ -254,7 +281,9 @@ priv fn session_of_at(script: PlayScript, script_file_for_save: str, options: Ru
         if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
     }
     // Preserve explicit `start --headless`; otherwise open a screen for shots, filmstrips, and rendered scene audits.
-    if !session.is_headless {
+    if options.force_headless {
+        session.is_headless = true
+    } else if !session.is_headless {
         session.is_headless = options.shots == "" && !script_needs_screen(script)
     }
     session
@@ -269,8 +298,9 @@ priv fn audit_needs_screen(line: ScriptLine) -> bool {
     if line.verb != "audit" { return false }
     let tokens = split_quoted(line.command)
     if tokens.contains("--scene") { return true }
-    // Bare `audit` runs UI + scene + errors (including rendered viewport check); `--ui` / `--errors` alone skip Xvfb.
-    !tokens.contains("--ui") && !tokens.contains("--errors")
+    // Bare `audit` runs UI + scene + errors (including rendered viewport check);
+    // `--ui`, `--errors`, `--geometry`, and `--clearance` alone skip Xvfb.
+    !tokens.contains("--ui") && !tokens.contains("--errors") && !tokens.contains("--geometry") && !tokens.contains("--clearance")
 }
 
 /// Internal worker entry point invoked by the build-once parent as `gdblood [--gdblood DIR] play _run-worker <spec.json>`.
@@ -288,6 +318,8 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
     let options = RunOptions {
         files: [spec.script_path.clone()]
         shots: spec.shots.clone()
+        shots_dir: spec.shots_dir.clone()
+        force_headless: spec.force_headless
         max_fps: spec.max_fps
         turn_deltas: spec.turn_deltas
         show_perf: spec.show_perf
@@ -299,7 +331,9 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
     player.is_ui_only = spec.is_ui_only || player.session.is_ui_only
     player.tie_to_starter = true
     player.user_data_dir = spec.user_data_dir.clone()
-    let result = player.play_script_prepared(script, spec.godot, spec.shots) catch {
+    player.shot_dir = spec.shots_dir.clone()
+    let persist_shots = spec.shots_dir != ""
+    let result = player.play_script_prepared(script, spec.godot, spec.shots, persist_shots) catch {
         Stopped { reason } => {
             let _: Option<str> = try player.stop()
             ScriptResult { file: spec.script_path.clone(), is_passed: false, line: .Some(1), text: reason }
@@ -332,6 +366,17 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
     if options.shots != "" {
         std.sys.Fs.make_dir_all(options.shots)?
         options.shots = resolved(options.shots)?
+    }
+    if options.shots_dir != "" {
+        std.sys.Fs.make_dir_all(options.shots_dir)?
+        options.shots_dir = resolved(options.shots_dir)?
+    }
+    if options.sheet != "" {
+        let cwd = resolved(".")?
+        options.sheet = path_from(cwd, options.sheet)
+        if (try std.path.parent(options.sheet)).ok() is .Some(sheet_parent) {
+            std.sys.Fs.make_dir_all(sheet_parent)?
+        }
     }
     // A mistake in the last file should not wait for the games before it.
     let scripts: Vec<PlayScript> = []
@@ -373,6 +418,8 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
 
     if jobs <= 1 {
         let failed: u64 = 0
+        let all_shots: Vec<SheetShotEntry> = []
+        let multi = scripts.len() > 1
         for i in 0..scripts.len() {
             let w_place = "$run_rel/w-$i"
             let _ = own_folder(workspace.root, w_place)?
@@ -381,7 +428,12 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
             player.is_ui_only = options.is_ui_only || player.session.is_ui_only
             player.tie_to_starter = true
             player.user_data_dir = std.path.join(workspace.root, "$w_place/user_data")
-            let result = player.play_script_prepared(scripts[i], script_godot[i], options.shots) catch {
+            player.shot_dir = if options.shots_dir != "" {
+                if multi { std.path.join(options.shots_dir, "s-$i") } else { options.shots_dir.clone() }
+            } else {
+                std.path.join(workspace.root, "$w_place/shots")
+            }
+            let result = player.play_script_prepared(scripts[i], script_godot[i], options.shots, options.shots_dir != "") catch {
                 Stopped { reason } => {
                     let _ = player.stop()?
                     fail Stopped { reason }
@@ -396,7 +448,25 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
             if options.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
             if released != "" { result.notes.push("the session ended, and $released") }
             if !result.is_passed { failed += 1 }
+            let prefix = if multi { "${script_stem(scripts[i].path)}:" } else { "" }
+            for cs in result.captured_shots {
+                all_shots.push(SheetShotEntry { label: "$prefix${cs.name}", path: cs.path.clone() })
+            }
+            if !multi && options.sheet != "" && !all_shots.is_empty() {
+                let info = compose_contact_sheet_png(here, script_godot[i], all_shots, options.sheet)?
+                result.sheet = options.sheet.clone()
+                result.notes.push("sheet: ${info.width}x${info.height} (${info.shots} shots, ${info.cols}x${info.rows} grid)")
+            }
             std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
+        }
+        if options.sheet != "" && all_shots.is_empty() && failed == 0 {
+            fail Stopped { reason: "`--sheet ${options.sheet}` needs at least one `shot` command in the `.play` script(s)" }
+        }
+        if multi && options.sheet != "" && !all_shots.is_empty() {
+            let info = compose_contact_sheet_png(here, script_godot[0], all_shots, options.sheet)?
+            if !is_json {
+                std.sys.Stdio.write_out("sheet: ${options.sheet} (${info.width}x${info.height}, ${info.shots} shots)\n")?
+            }
         }
         if failed == 0 { return 0 }
         if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
@@ -498,7 +568,7 @@ priv fn run_scripts_parallel(
     script_godot: Vec<str>,
     jobs: u64,
     run_rel: str,
-) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let self_bin = std.sys.Process.self_path()?
     let cwd = resolved(".")?
     let timeout_ns = worker_timeout_ns()
@@ -509,6 +579,7 @@ priv fn run_scripts_parallel(
     let next_to_launch: u64 = 0
     let next_to_emit: u64 = 0
     let failed: u64 = 0
+    let all_shots: Vec<SheetShotEntry> = []
     let interrupted = false
     let fatal_stop: Option<Stopped> = .None
     let fatal_io: Option<std.sys.IoError> = .None
@@ -533,6 +604,11 @@ priv fn run_scripts_parallel(
             let result_path = std.path.join(w_abs, "result.json")
             let stderr_path = std.path.join(w_abs, "worker.stderr")
             let user_data_dir = std.path.join(w_abs, "user_data")
+            let w_shots_dir = if options.shots_dir != "" {
+                std.path.join(options.shots_dir, "s-$idx")
+            } else {
+                std.path.join(w_abs, "shots")
+            }
             let spec = RunWorkerSpec {
                 workspace_root: workspace.root.clone()
                 plain: plain.clone()
@@ -545,6 +621,8 @@ priv fn run_scripts_parallel(
                 place: w_place.clone()
                 user_data_dir
                 shots: options.shots.clone()
+                shots_dir: w_shots_dir
+                force_headless: options.force_headless
                 max_fps: options.max_fps
                 turn_deltas: options.turn_deltas
                 show_perf: options.show_perf
@@ -636,6 +714,10 @@ priv fn run_scripts_parallel(
         while completed.contains(next_to_emit) {
             let result = completed.remove(next_to_emit) ?? break
             if !result.is_passed { failed += 1 }
+            let prefix = "${script_stem(result.file)}:"
+            for cs in result.captured_shots {
+                all_shots.push(SheetShotEntry { label: "$prefix${cs.name}", path: cs.path.clone() })
+            }
             let line = if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() }
             match try std.sys.Stdio.write_out(line) {
                 .Ok(()) => {}
@@ -658,12 +740,29 @@ priv fn run_scripts_parallel(
     if fatal_stop is .Some(err) { fail err }
     if fatal_io is .Some(err) { fail err }
     if interrupted { return 130 }
+    if options.sheet != "" {
+        if all_shots.is_empty() && failed == 0 {
+            fail Stopped { reason: "`--sheet ${options.sheet}` needs at least one `shot` command in the `.play` script(s)" }
+        }
+        if !all_shots.is_empty() {
+            let info = compose_contact_sheet_png(here, script_godot[0], all_shots, options.sheet)?
+            if !is_json {
+                std.sys.Stdio.write_out("sheet: ${options.sheet} (${info.width}x${info.height}, ${info.shots} shots)\n")?
+            }
+        }
+    }
     if failed == 0 { return 0 }
     if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
     1
 }
 
-priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: str, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn script_stem(path: str) -> str {
+    let fname = file_name(with_slashes(path))
+    if fname.ends_with(".play") && fname.len() > 5 { return fname[0..fname.len() - 5].clone() }
+    fname
+}
+
+priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: str, shots: str, persist_shots: bool) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let result = ScriptResult { file: script.path.clone() }
     let first = p.start_prepared(godot, mut result.waits)?
     if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
@@ -719,6 +818,20 @@ priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: st
             why = line.doubt(before.lookup(at), result.input)
         } else if line.verb == "audit" {
             score.checks += 1
+        } else if line.verb == "shot" {
+            score.shots += 1
+            if p.last_shot is .Some(captured) {
+                let final_shot = captured.clone()
+                if persist_shots && p.shot_dir != "" && !with_slashes(final_shot.path).starts_with("${with_slashes(p.shot_dir)}/") {
+                    std.sys.Fs.make_dir_all(p.shot_dir)?
+                    let copy_dest = std.path.join(p.shot_dir, "${sanitize_shot_name(final_shot.name)}.png")
+                    if exists(final_shot.path) {
+                        std.sys.Fs.write(copy_dest, std.sys.Fs.read(final_shot.path)?)?
+                        final_shot.path = copy_dest
+                    }
+                }
+                result.captured_shots.push(final_shot)
+            }
         }
         at += 1
     }

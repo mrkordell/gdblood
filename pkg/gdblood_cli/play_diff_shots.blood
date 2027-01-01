@@ -1,0 +1,1259 @@
+// Named `shot` resolution, pure-Godot contact-sheet compositor (`play run --sheet`),
+// and `gdblood play diff-shots BASE..HEAD FILE.play [--sheet PATH] [--threshold N] [--headless] [--json]`.
+namespace gdblood_cli
+
+/// Single shot entry fed into the pure-Godot contact sheet compositor.
+@derive(std.Json)
+pub struct SheetShotEntry {
+    pub label: str
+    pub path: str
+}
+
+/// Output metadata reported by the pure-Godot contact sheet compositor.
+@derive(std.Json)
+pub struct ContactSheetInfo {
+    pub path: str
+    pub width: u64 = 0
+    pub height: u64 = 0
+    pub cols: u64 = 0
+    pub rows: u64 = 0
+    pub shots: u64 = 0
+}
+
+/// Parsed CLI arguments for `gdblood play diff-shots`.
+pub struct DiffShotsArgs {
+    pub base_ref: str
+    pub head_ref: str = "HEAD"
+    pub script: str
+    pub sheet: str = ""
+    pub threshold: Option<f64> = .None
+    pub channel_threshold: u64 = 0
+    pub is_headless: bool = false
+    pub is_json: bool = false
+}
+
+/// Matched (or one-sided) shot pair passed to the pure-Godot Before/After/Diff engine.
+@derive(std.Json)
+pub struct ShotPair {
+    pub name: str
+    pub before: str = ""
+    pub after: str = ""
+}
+
+@derive(std.Json)
+pub struct DiffShotEntry {
+    pub name: str
+    pub status: str = ""
+    pub same: bool = false
+    pub changed_pixels: u64 = 0
+    pub total_pixels: u64 = 0
+    pub changed_percent: f64 = 0.0
+    pub max_channel_delta: u64 = 0
+    pub size_mismatch: bool = false
+    @std.Json(omit_empty, raw: true) pub size_a: str = ""
+    @std.Json(omit_empty, raw: true) pub size_b: str = ""
+    @std.Json(omit_empty, raw: true) pub bbox: str = ""
+}
+
+@derive(std.Json)
+pub struct DiffShotsReport {
+    pub base: str
+    pub base_commit: str
+    pub head: str
+    @std.Json(omit_empty) pub head_commit: str = ""
+    pub script: str
+    pub matched: u64 = 0
+    pub changed: u64 = 0
+    pub unmatched: u64 = 0
+    pub max_changed_percent: f64 = 0.0
+    @std.Json(omit_empty) pub threshold_percent: Option<f64> = .None
+    pub exceeded_threshold: bool = false
+    @std.Json(omit_empty) pub sheet: str = ""
+    @std.Json(omit_empty) pub sheet_width: Option<u64> = .None
+    @std.Json(omit_empty) pub sheet_height: Option<u64> = .None
+    pub shots: Vec<DiffShotEntry> = []
+}
+
+// ---------------------------------------------------------------------------
+// Named `shot <name>` resolution helpers
+// ---------------------------------------------------------------------------
+
+/// Strips one pair of matching surrounding single or double quotes.
+pub fn unquote_shot_token(raw: str) -> str {
+    let s = raw.trim()
+    if s.len() >= 2 {
+        let first = s.byte(0)
+        let last = s.byte(s.len() - 1)
+        if (first == '"' && last == '"') || (first == '\'' && last == '\'') {
+            return s[1..s.len() - 1].clone()
+        }
+    }
+    s.clone()
+}
+
+/// Whether `raw` after `shot` is an explicit file path (vs. a bare shot name like `overview`).
+pub fn is_shot_file_path(raw: str) -> bool {
+    let clean = unquote_shot_token(raw)
+    if clean == "" { return false }
+    let low = clean.lower()
+    clean.contains("/") || clean.contains("\\") || low.ends_with(".png")
+}
+
+/// Sanitizes a shot name (`"Main Menu"` -> `"main_menu"`) into a deterministic safe PNG filename stem.
+pub fn sanitize_shot_name(raw: str) -> str {
+    let clean = unquote_shot_token(raw)
+    let out = std.bytes.Bytes.new()
+    let prev_sep = false
+    for i in 0..clean.len() {
+        let b = clean.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' {
+            out.push_byte(b)
+            prev_sep = false
+        } else if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32u8)
+            prev_sep = false
+        } else if b == '_' || b == ' ' || b == '.' || b == ':' || b == '/' || b == '\\' {
+            if !prev_sep && !out.is_empty() {
+                out.push_byte('_')
+                prev_sep = true
+            }
+        }
+    }
+    let s = out.into_str_lossy()
+    while s.ends_with("_") { s = s[0..s.len() - 1].clone() }
+    if s == "" { "shot" } else { s }
+}
+
+/// Extracts a human-readable shot label from either a bare name or a PNG file path.
+pub fn shot_label_for(raw: str, fallback_index: u64) -> str {
+    let clean = unquote_shot_token(raw)
+    if clean == "" { return "shot_$fallback_index" }
+    if !is_shot_file_path(clean) { return clean }
+    let fname = file_name(with_slashes(clean))
+    let low = fname.lower()
+    if low.ends_with(".png") && fname.len() > 4 {
+        return fname[0..fname.len() - 4].clone()
+    }
+    if fname == "" { "shot_$fallback_index" } else { fname }
+}
+
+/// Resolves `(label, abs_path, needs_mkdir)` for `shot [arg]`, preserving full backwards compatibility
+/// for explicit PNG paths while placing bare shot names in `shot_dir` (or `default_named_dir`).
+pub fn resolve_shot_path(
+    raw_arg: str,
+    shot_dir: str,
+    default_file: str,
+    default_named_dir: str,
+    cwd: str,
+    shot_index: u64,
+    mut seen: Map<str, u64>,
+) -> (str, str, bool) {
+    let clean = unquote_shot_token(raw_arg)
+    if clean == "" {
+        if shot_dir != "" {
+            let label = "shot_$shot_index"
+            return (label.clone(), std.path.join(shot_dir, "$label.png"), true)
+        }
+        return ("shot", path_from(cwd, default_file), false)
+    }
+    if is_shot_file_path(clean) {
+        let label = shot_label_for(clean, shot_index)
+        return (label, path_from(cwd, clean), false)
+    }
+    let stem = sanitize_shot_name(clean)
+    let prev = seen.lookup(stem) ?? 0
+    seen.insert(stem.clone(), prev + 1)
+    let unique_stem = if prev == 0 { stem } else { "${stem}_${prev + 1}" }
+    let unique_label = if prev == 0 { clean } else { "${clean}_${prev + 1}" }
+    let dir = if shot_dir != "" { shot_dir } else { default_named_dir }
+    (unique_label, std.path.join(dir, "$unique_stem.png"), true)
+}
+
+// ---------------------------------------------------------------------------
+// `diff-shots` argument parsing, ref-splitting, env & worktree helpers
+// ---------------------------------------------------------------------------
+
+/// Normalizes a quoted single-argument `"diff-shots ..."` invocation into tokens.
+pub fn normalize_single_diff_shots(left: Vec<str>) -> Vec<str> {
+    if left.len() == 1 {
+        let trimmed = left[0].trim()
+        if trimmed == "diff-shots" || trimmed.starts_with("diff-shots ") {
+            return split_quoted(trimmed)
+        }
+    }
+    left.clone()
+}
+
+/// Splits `REF1..REF2` (or `REF1..` with empty right side) into `(base, head)`.
+/// Rejects triple-dot ranges (`...`) and empty base refs.
+pub fn parse_ref_range(raw: str) -> Option<(str, str)> {
+    if raw.contains("...") { return .None }
+    let dot = (try raw.find("..")).ok() ?? return .None
+    let left = raw[0..dot].trim()
+    let right = raw[dot + 2..].trim()
+    if left == "" || right.contains("..") { return .None }
+    .Some((left.clone(), right.clone()))
+}
+
+/// Parses a percentage threshold in `[0, 100]` (accepting optional trailing `%`).
+pub fn parse_percent_threshold(raw: str) -> f64 fails { Stopped } {
+    let s = raw.trim()
+    if s.ends_with("%") { s = s[0..s.len() - 1].trim() }
+    if s == "" { fail Stopped { reason: "`diff-shots --threshold` needs a percentage between 0 and 100" } }
+    let val = (try std.num.parse_f64(s)).ok() ?? fail Stopped {
+        reason: "`diff-shots --threshold` expects a number from 0 to 100, got `$raw`"
+    }
+    if val != val || val < 0.0 || val > 100.0 {
+        fail Stopped { reason: "`diff-shots --threshold` must be between 0 and 100 (percent of changed pixels)" }
+    }
+    val
+}
+
+/// Parses CLI arguments for `gdblood play diff-shots`.
+pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails { Stopped } {
+    let base_flag = ""
+    let sheet = ""
+    let threshold: Option<f64> = .None
+    let channel_threshold: u64 = 0
+    let is_headless = false
+    let is_json = false
+    let positional: Vec<str> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        let tok = tokens[i].clone()
+        if tok == "--headless" {
+            is_headless = true
+            i += 1
+        } else if tok == "--json" {
+            is_json = true
+            i += 1
+        } else if tok == "--base" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --base` needs a git ref" } }
+            base_flag = tokens[i + 1].trim().clone()
+            if base_flag == "" { fail Stopped { reason: "`diff-shots --base` needs a non-empty git ref" } }
+            i += 2
+        } else if tok == "--sheet" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --sheet` needs an output PNG path" } }
+            sheet = tokens[i + 1].clone()
+            i += 2
+        } else if tok == "--threshold" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --threshold` needs a percentage (0..100)" } }
+            threshold = .Some(parse_percent_threshold(tokens[i + 1])?)
+            i += 2
+        } else if tok.starts_with("--threshold=") {
+            threshold = .Some(parse_percent_threshold(tok["--threshold=".len()..])?)
+            i += 1
+        } else if tok == "--channel-threshold" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shots --channel-threshold` needs an integer from 0 to 255" } }
+            let ct = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`diff-shots --channel-threshold` needs an integer from 0 to 255" }
+            if ct > 255 { fail Stopped { reason: "`diff-shots --channel-threshold` must be between 0 and 255" } }
+            channel_threshold = ct
+            i += 2
+        } else if tok.starts_with("--") {
+            fail Stopped { reason: "`diff-shots` has no option `$tok`" }
+        } else {
+            positional.push(tok)
+            i += 1
+        }
+    }
+    let base_ref = ""
+    let head_ref = "HEAD"
+    let script = ""
+    if base_flag != "" {
+        if positional.len() != 1 {
+            fail Stopped { reason: "write it as: `gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N]`" }
+        }
+        base_ref = base_flag
+        head_ref = "HEAD"
+        script = positional[0].clone()
+    } else {
+        if positional.len() != 2 {
+            fail Stopped { reason: "write it as: `gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N]` (or `--base REF FILE.play`)" }
+        }
+        let (left_ref, right_ref) = parse_ref_range(positional[0]) ?? fail Stopped {
+            reason: "expected a git ref range `BASE..HEAD` (or `--base REF`), got `${positional[0]}`"
+        }
+        base_ref = left_ref
+        head_ref = if right_ref == "" { "HEAD" } else { right_ref }
+        script = positional[1].clone()
+    }
+    let sheet_resolved = if sheet == "" || cwd == "" { sheet } else { path_from(cwd, sheet) }
+    DiffShotsArgs { base_ref, head_ref, script, sheet: sheet_resolved, threshold, channel_threshold, is_headless, is_json }
+}
+
+/// Extracts the owning PID from a `diff-shots-<pid>` or `diff-shots-<pid>-<suffix>` directory name.
+pub fn parse_diff_shots_pid(name: str) -> Option<u64> {
+    let prefix = "diff-shots-"
+    if !name.starts_with(prefix) { return .None }
+    let rest = name[prefix.len()..]
+    let pid_part = if (try rest.find("-")).ok() is .Some(dash) { rest[0..dash] } else { rest }
+    let pid = number_in(pid_part) ?? return .None
+    if pid == 0 { return .None }
+    .Some(pid)
+}
+
+/// Builds a child environment for `BASE` worktree builds without leaking `HEAD`'s `BLOOD`,
+/// `GDBLOOD_FOLDER`, or git hook overrides so `select_blood` resolves `BASE`'s own `wanted_blood`.
+pub fn build_base_child_env(vars: Vec<(str, str)>) -> Vec<str> {
+    let stripped: Vec<str> = [
+        "BLOOD", "GDBLOOD_FOLDER",
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
+    ]
+    let out: Vec<str> = []
+    for (name, value) in vars {
+        if !stripped.contains(name) {
+            out.push("$name=$value")
+        }
+    }
+    out
+}
+
+/// Matches captured shots from `BASE` and `HEAD` by shot name, preserving `HEAD` order first
+/// followed by any shots present only in `BASE`.
+pub fn match_captured_shots(base_shots: Vec<CapturedShot>, head_shots: Vec<CapturedShot>) -> Vec<ShotPair> {
+    let base_map: Map<str, str> = Map.new()
+    for s in base_shots {
+        if !base_map.contains(s.name) {
+            base_map.insert(s.name.clone(), s.path.clone())
+        }
+    }
+    let matched_names: Map<str, bool> = Map.new()
+    let pairs: Vec<ShotPair> = []
+    for h in head_shots {
+        if matched_names.contains(h.name) { continue }
+        matched_names.insert(h.name.clone(), true)
+        let before_path = base_map.lookup(h.name) ?? ""
+        pairs.push(ShotPair { name: h.name.clone(), before: before_path, after: h.path.clone() })
+    }
+    for b in base_shots {
+        if matched_names.contains(b.name) { continue }
+        matched_names.insert(b.name.clone(), true)
+        pairs.push(ShotPair { name: b.name.clone(), before: b.path.clone(), after: "" })
+    }
+    pairs
+}
+
+/// Whether `diff-shots` should exit 1 based on `--threshold N` (percent of changed pixels).
+pub fn diff_shots_exceeds_threshold(threshold: Option<f64>, max_changed_percent: f64, has_unmatched: bool) -> bool {
+    match threshold {
+        .Some(limit) => has_unmatched || max_changed_percent > limit
+        .None => false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Stale worktree sweep & git worktree helpers
+// ---------------------------------------------------------------------------
+
+priv fn sweep_stale_diff_shots_worktrees(repo_root: str, git: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let gdblood_dir = std.path.join(repo_root, ".gdblood")
+    let entries = (try std.sys.Fs.list(gdblood_dir)).ok() ?? return
+    let me = std.os.current_pid().to_u64()
+    let removed_any = false
+    for entry in entries {
+        let pid = parse_diff_shots_pid(entry.name) ?? continue
+        if pid == me || is_running(pid) { continue }
+        let full = std.path.join(gdblood_dir, entry.name)
+        let _ = try std.sys.Process.run_status(git_command(repo_root, git, ["worktree", "remove", "--force", full.clone()]))
+        if exists(full) {
+            let _ = try std.sys.Fs.remove_tree(full)
+        }
+        removed_any = true
+    }
+    if removed_any {
+        let _ = try std.sys.Process.run_status(git_command(repo_root, git, ["worktree", "prune"]))
+    }
+}
+
+priv fn remove_temp_worktree(repo_root: str, git: str, wt_path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if wt_path == "" { return }
+    let _ = try std.sys.Process.run_status(git_command(repo_root, git, ["worktree", "remove", "--force", wt_path.clone()]))
+    if exists(wt_path) {
+        let _ = try std.sys.Fs.remove_tree(wt_path)
+    }
+    let _ = try std.sys.Process.run_status(git_command(repo_root, git, ["worktree", "prune"]))
+}
+
+priv fn git_stdout_checked(repo_root: str, git: str, words: Vec<str>, label: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let out = std.sys.Process.run_status(git_command(repo_root, git, words)) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    if !(out.status is .Code { code: 0 }) {
+        let err = out.stderr.trim()
+        fail Stopped { reason: "$label failed: ${if err != "" { err } else { out.stdout.trim() }}" }
+    }
+    out.stdout.trim().clone()
+}
+
+/// Computes the relative path of `child` inside `parent`, or `""` when equal.
+pub fn relative_subpath(parent: str, child: str) -> str {
+    let p = with_slashes(parent)
+    while p.ends_with("/") && p.len() > 1 { p = p[0..p.len() - 1].clone() }
+    let c = with_slashes(child)
+    while c.ends_with("/") && c.len() > 1 { c = c[0..c.len() - 1].clone() }
+    if c == p { return "" }
+    if c.starts_with("$p/") { return c[p.len() + 1..].clone() }
+    ""
+}
+
+// ---------------------------------------------------------------------------
+// End-to-end `gdblood play diff-shots` command
+// ---------------------------------------------------------------------------
+
+pub fn run_diff_shots_command(
+    workspace: GameWorkspace,
+    _plain: Option<str>,
+    here: str,
+    gdblood: str,
+    global_json: bool,
+    args: Vec<str>,
+) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let cwd = resolved(".")?
+    let parsed = parse_diff_shots_args(args, cwd)?
+    let is_json = global_json || parsed.is_json
+
+    // 1. Validate the `.play` script upfront (before touching git worktrees or building BASE).
+    let script_abs = resolved(path_from(cwd, parsed.script)) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let script = read_script(parsed.script, read_file(script_abs)?)?
+    for line in script.lines {
+        check_command(line.command) catch { Stopped { reason } => fail Stopped { reason: "${parsed.script}:${line.number}: $reason" } }
+    }
+    if !script.lines.any({ line => line.verb == "shot" }) {
+        fail Stopped { reason: "${parsed.script} has no `shot` commands to diff" }
+    }
+
+    // 2. Check display/GPU and Godot availability early before wasting time building BASE.
+    if !parsed.is_headless && std.os.linux() {
+        if std.sys.which("Xvfb", .AllowScripts) is .None {
+            fail Stopped { reason: "`diff-shots` needs Xvfb on Linux to render screenshots (install package `xvfb`), or pass `--headless`" }
+        }
+    }
+    let godot = find_godot_for(workspace.godot_api)?
+
+    // 3. Validate git repository and refs early.
+    let git = std.sys.which("git", .AllowScripts) ?? fail Stopped { reason: "`diff-shots` requires `git` on PATH" }
+    let ws_real = resolved(workspace.root)?
+    let repo_root = resolved(git_stdout_checked(ws_real, git, ["rev-parse", "--show-toplevel"], "git rev-parse --show-toplevel")?)?
+    let rel_ws = relative_subpath(repo_root, ws_real)
+    let base_sha = git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "${parsed.base_ref}^{commit}"], "git rev-parse ${parsed.base_ref}")?
+    let head_uses_worktree = parsed.head_ref != "HEAD"
+    let head_sha = if head_uses_worktree {
+        git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "${parsed.head_ref}^{commit}"], "git rev-parse ${parsed.head_ref}")?
+    } else {
+        (try git_stdout_checked(repo_root, git, ["rev-parse", "--verify", "HEAD^{commit}"], "git rev-parse HEAD")).ok() ?? ""
+    }
+
+    // 4. Sweep any stale dead-PID `diff-shots-*` temp worktrees before starting.
+    sweep_stale_diff_shots_worktrees(repo_root, git)
+    let _ = own_folder(repo_root, ".gdblood")?
+    if parsed.sheet != "" {
+        if (try std.path.parent(parsed.sheet)).ok() is .Some(sheet_parent) {
+            std.sys.Fs.make_dir_all(sheet_parent)?
+        }
+    }
+
+    let pid = std.os.current_pid()
+    let tag = random_hex(3)?
+    let wt_base = std.path.join(repo_root, ".gdblood/diff-shots-$pid-$tag")
+    let wt_head = if head_uses_worktree { std.path.join(repo_root, ".gdblood/diff-shots-$pid-$tag-head") } else { "" }
+    let scratch_dir = std.path.join(repo_root, ".gdblood/diff-shots-$pid-$tag-shots")
+    let base_shots_dir = std.path.join(scratch_dir, "base")
+    let head_shots_dir = std.path.join(scratch_dir, "head")
+    std.sys.Fs.make_dir_all(base_shots_dir)?
+    std.sys.Fs.make_dir_all(head_shots_dir)?
+
+    let repo_cleanup = repo_root.clone()
+    let git_cleanup = git.clone()
+    let wt_base_cleanup = wt_base.clone()
+    let wt_head_cleanup = wt_head.clone()
+    let scratch_cleanup = scratch_dir.clone()
+    defer {
+        remove_temp_worktree(repo_cleanup, git_cleanup, wt_base_cleanup)
+        if wt_head_cleanup != "" { remove_temp_worktree(repo_cleanup, git_cleanup, wt_head_cleanup) }
+        let _ = try std.sys.Fs.remove_tree(scratch_cleanup)
+    }
+
+    // 5. Create detached temp worktree for BASE (and optional non-HEAD right ref).
+    let _ = git_stdout_checked(repo_root, git, ["worktree", "add", "--detach", wt_base.clone(), base_sha.clone()], "git worktree add BASE")?
+    if head_uses_worktree {
+        let _ = git_stdout_checked(repo_root, git, ["worktree", "add", "--detach", wt_head.clone(), head_sha.clone()], "git worktree add ${parsed.head_ref}")?
+    }
+
+    let base_ws = if rel_ws == "" { wt_base.clone() } else { std.path.join(wt_base, rel_ws) }
+    let head_ws = if !head_uses_worktree {
+        ws_real.clone()
+    } else if rel_ws == "" {
+        wt_head.clone()
+    } else {
+        std.path.join(wt_head, rel_ws)
+    }
+    if !exists(base_ws) {
+        fail Stopped { reason: "workspace `$rel_ws` does not exist at ${parsed.base_ref} ($base_sha)" }
+    }
+
+    // 6. Run `FILE.play` on BASE (without leaking HEAD's `BLOOD` env var) and on HEAD.
+    let base_t0 = std.sys.Clock.now()
+    if !is_json {
+        std.sys.Stdio.eprintln("gdblood: running ${parsed.script} on BASE (${parsed.base_ref})...")
+    }
+    let base_result = run_play_in_ref(base_ws, gdblood, script_abs, base_shots_dir, parsed.is_headless, true, "BASE (${parsed.base_ref})")?
+    let base_ms = (std.sys.Clock.now() - base_t0) / MILLISECOND
+    if !is_json {
+        std.sys.Stdio.eprintln("gdblood: BASE finished in ${base_ms}ms (${base_result.captured_shots.len()} shots); running on ${parsed.head_ref}...")
+    }
+    let head_result = run_play_in_ref(head_ws, gdblood, script_abs, head_shots_dir, parsed.is_headless, head_uses_worktree, parsed.head_ref)?
+
+    let pairs = match_captured_shots(base_result.captured_shots, head_result.captured_shots)
+    if pairs.is_empty() {
+        fail Stopped { reason: "no screenshots were captured by ${parsed.script}" }
+    }
+
+    // 7. Diff matched shots & compose labeled Before/After/Diff sheet via pure Godot (zero ImageMagick).
+    let raw_report = compose_diff_shots_sheet(here, godot, pairs, parsed.sheet, parsed.channel_threshold)?
+    let report = DiffShotsReport {
+        base: parsed.base_ref.clone()
+        base_commit: base_sha
+        head: parsed.head_ref.clone()
+        head_commit: head_sha
+        script: parsed.script.clone()
+        matched: raw_report.matched
+        changed: raw_report.changed
+        unmatched: raw_report.unmatched
+        max_changed_percent: raw_report.max_changed_percent
+        threshold_percent: parsed.threshold
+        exceeded_threshold: diff_shots_exceeds_threshold(parsed.threshold, raw_report.max_changed_percent, raw_report.unmatched > 0)
+        sheet: raw_report.sheet.clone()
+        sheet_width: if raw_report.sheet != "" { .Some(raw_report.sheet_width) } else { .None }
+        sheet_height: if raw_report.sheet != "" { .Some(raw_report.sheet_height) } else { .None }
+        shots: raw_report.shots
+    }
+
+    if is_json {
+        std.sys.Stdio.write_out("${std.json.encode<DiffShotsReport>(report)}\n")?
+    } else {
+        std.sys.Stdio.write_out(format_diff_shots_report(report))?
+    }
+    if report.exceeded_threshold { 1 } else { 0 }
+}
+
+priv fn run_play_in_ref(
+    target_ws: str,
+    gdblood: str,
+    script_abs: str,
+    shots_dir: str,
+    force_headless: bool,
+    isolate_blood_env: bool,
+    ref_label: str,
+) -> ScriptResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let self_bin = std.sys.Process.self_path()?
+    let args: Vec<str> = []
+    if gdblood != "" {
+        args.push("--gdblood")
+        args.push(gdblood.clone())
+    }
+    args.push("--in")
+    args.push(target_ws.clone())
+    args.push("play")
+    args.push("--json")
+    args.push("run")
+    args.push("--jobs")
+    args.push("1")
+    args.push("--shots-dir")
+    args.push(shots_dir.clone())
+    if force_headless {
+        args.push("--headless")
+    }
+    args.push(script_abs.clone())
+
+    let cmd = command_in(target_ws, self_bin, args)
+    if isolate_blood_env {
+        cmd.env = .Some(build_base_child_env(std.sys.Env.vars()))
+    }
+    let output = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let last_json = ""
+    for line in output.stdout.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with("{") { last_json = trimmed.clone() }
+    }
+    if last_json != "" {
+        if (try std.json.decode<ScriptResult>(last_json)).ok() is .Some(decoded) {
+            if !decoded.is_passed {
+                let line_note = if decoded.line is .Some(ln) { ":$ln" } else { "" }
+                fail Stopped { reason: "$ref_label failed at ${decoded.file}$line_note: ${decoded.text}" }
+            }
+            return decoded
+        }
+    }
+    if !(output.status is .Code { code: 0 }) {
+        let err = output.stderr.trim()
+        let detail = if err != "" { err } else { output.stdout.trim() }
+        fail Stopped { reason: "$ref_label failed (${how_it_ended(output.status)}):\n$detail" }
+    }
+    fail Stopped { reason: "$ref_label produced no JSON result" }
+}
+
+priv fn format_diff_shots_report(report: DiffShotsReport) -> str {
+    let out = "diff-shots ${report.base}..${report.head} (${report.script}): ${report.shots.len()} shot${if report.shots.len() == 1 { "" } else { "s" }} (${report.changed} changed, max ${float_text(report.max_changed_percent)}%)\n"
+    for shot in report.shots {
+        if shot.status == "only_in_base" {
+            out.push("  ${shot.name}  ONLY IN BASE (missing in ${report.head})\n")
+        } else if shot.status == "only_in_head" {
+            out.push("  ${shot.name}  ONLY IN ${report.head} (missing in ${report.base})\n")
+        } else if shot.same {
+            out.push("  ${shot.name}  0%  (identical)\n")
+        } else {
+            out.push("  ${shot.name}  ${float_text(shot.changed_percent)}%  (${shot.changed_pixels}/${shot.total_pixels} px, max_delta=${shot.max_channel_delta})\n")
+        }
+    }
+    if report.sheet != "" {
+        out.push("sheet: ${report.sheet} (${report.sheet_width ?? 0}x${report.sheet_height ?? 0})\n")
+    }
+    if report.exceeded_threshold {
+        if report.threshold_percent is .Some(limit) {
+            out.push("FAILED: visual diff exceeded --threshold ${float_text(limit)}%\n")
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Pure-Godot contact sheet & Before/After/Diff sheet runner (zero ImageMagick)
+// ---------------------------------------------------------------------------
+
+/// Composes captured shots into one labeled contact sheet PNG via headless Godot.
+pub fn compose_contact_sheet_png(
+    here: str,
+    godot: str,
+    shots: Vec<SheetShotEntry>,
+    out_path: str,
+) -> ContactSheetInfo needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    let tmp_base = session_base_dir()
+    let tag = random_hex(6)?
+    let script_path = std.path.join(tmp_base, "gdblood-visual-sheet-$tag.gd")
+    let manifest_path = std.path.join(tmp_base, "gdblood-visual-sheet-$tag.json")
+    write_file(script_path, "$STANDALONE_VISUAL_SHEET_SCRIPT\n")?
+    write_file(manifest_path, std.json.encode<Vec<SheetShotEntry>>(shots))?
+    defer {
+        let _ = try std.sys.Fs.remove(script_path)
+        let _ = try std.sys.Fs.remove(manifest_path)
+    }
+    let godot_args: Vec<str> = ["--headless", "--script", script_path.clone(), "--", "--sheet", manifest_path.clone(), "--out", out_path.clone()]
+    let json_line = run_visual_sheet_godot(here, godot, godot_args, "contact sheet")?
+    let bytes = std.bytes.of_str(json_line)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let err = (try c.str_or("error", "")).ok() ?? ""
+    if err != "" { fail Stopped { reason: err } }
+    std.json.decode<ContactSheetInfo>(json_line) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "contact sheet compositor produced unreadable JSON: $json_line" }
+    }
+}
+
+priv struct RawDiffSheetResult {
+    pub matched: u64 = 0
+    pub changed: u64 = 0
+    pub unmatched: u64 = 0
+    pub max_changed_percent: f64 = 0.0
+    pub sheet: str = ""
+    pub sheet_width: u64 = 0
+    pub sheet_height: u64 = 0
+    pub shots: Vec<DiffShotEntry> = []
+}
+
+priv fn compose_diff_shots_sheet(
+    here: str,
+    godot: str,
+    pairs: Vec<ShotPair>,
+    sheet_path: str,
+    channel_threshold: u64,
+) -> RawDiffSheetResult needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    let tmp_base = session_base_dir()
+    let tag = random_hex(6)?
+    let script_path = std.path.join(tmp_base, "gdblood-diff-sheets-$tag.gd")
+    let manifest_path = std.path.join(tmp_base, "gdblood-diff-sheets-$tag.json")
+    write_file(script_path, "$STANDALONE_VISUAL_SHEET_SCRIPT\n")?
+    write_file(manifest_path, std.json.encode<Vec<ShotPair>>(pairs))?
+    defer {
+        let _ = try std.sys.Fs.remove(script_path)
+        let _ = try std.sys.Fs.remove(manifest_path)
+    }
+    let godot_args: Vec<str> = ["--headless", "--script", script_path.clone(), "--", "--diff-sheet", manifest_path.clone(), "--channel-threshold", "$channel_threshold"]
+    if sheet_path != "" {
+        godot_args.push("--out")
+        godot_args.push(sheet_path.clone())
+    }
+    let json_line = run_visual_sheet_godot(here, godot, godot_args, "diff-shots")?
+    parse_raw_diff_sheet(json_line) catch {
+        Stopped { reason } => fail Stopped { reason }
+        std.json.Bad { .. } => fail Stopped { reason: "diff-shots compositor produced unreadable JSON: $json_line" }
+    }
+}
+
+priv fn parse_raw_diff_sheet(json_line: str) -> RawDiffSheetResult fails { Stopped, std.json.Bad } {
+    let bytes = std.bytes.of_str(json_line)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let err = c.str_or("error", "")?
+    if err != "" { fail Stopped { reason: err } }
+    let shots: Vec<DiffShotEntry> = []
+    if c.get_field("shots")? is .Some(arr) {
+        let list = arr
+        while list.next_elem()? is .Some(item) {
+            let entry = DiffShotEntry {
+                name: item.str_or("name", "")?
+                status: item.str_or("status", "")?
+                same: if item.get_field("same")? is .Some(v) { v.as_bool()? } else { false }
+                changed_pixels: whole(item, "changed_pixels")? ?? 0
+                total_pixels: whole(item, "total_pixels")? ?? 0
+                changed_percent: item.opt_f64("changed_percent")? ?? 0.0
+                max_channel_delta: whole(item, "max_channel_delta")? ?? 0
+                size_mismatch: if item.get_field("size_mismatch")? is .Some(v) { v.as_bool()? } else { false }
+            }
+            if item.get_field("size_a")? is .Some(v) { entry.size_a = std.text.from_utf8_lossy(v.raw()?) }
+            if item.get_field("size_b")? is .Some(v) { entry.size_b = std.text.from_utf8_lossy(v.raw()?) }
+            if item.get_field("bbox")? is .Some(v) {
+                let raw = std.text.from_utf8_lossy(v.raw()?)
+                if raw != "null" { entry.bbox = raw }
+            }
+            shots.push(entry)
+        }
+    }
+    RawDiffSheetResult {
+        matched: whole(c, "matched")? ?? 0
+        changed: whole(c, "changed")? ?? 0
+        unmatched: whole(c, "unmatched")? ?? 0
+        max_changed_percent: c.opt_f64("max_changed_percent")? ?? 0.0
+        sheet: c.str_or("sheet", "")?
+        sheet_width: whole(c, "sheet_width")? ?? 0
+        sheet_height: whole(c, "sheet_height")? ?? 0
+        shots
+    }
+}
+
+priv fn run_visual_sheet_godot(here: str, godot: str, godot_args: Vec<str>, label: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let cmd = quiet_godot(here, godot, godot_args, [])
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output, .. } => output
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let marker = "GDBLOOD_VISUAL_SHEET_JSON:"
+    for line in output.stdout.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with(marker) {
+            return trimmed[marker.len()..].clone()
+        }
+    }
+    let stderr = output.stderr.trim()
+    fail Stopped { reason: "$label did not produce a result. Godot output:\n${if stderr != "" { stderr } else { output.stdout.trim() }}" }
+}
+
+priv const STANDALONE_VISUAL_SHEET_SCRIPT: str = """
+    extends SceneTree
+    @warning_ignore_start('untyped_declaration', 'inferred_declaration', 'unsafe_property_access', 'unsafe_method_access')
+    @warning_ignore_start('unsafe_cast', 'unsafe_call_argument', 'return_value_discarded', 'missing_await', 'integer_division')
+    @warning_ignore_start('narrowing_conversion', 'unused_parameter', 'unused_signal', 'unused_variable', 'standalone_ternary')
+    @warning_ignore_start('shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier')
+    @warning_ignore_start('int_as_enum_without_cast', 'int_as_enum_without_match', 'incompatible_ternary')
+    @warning_ignore_start('redundant_await', 'unused_private_class_variable', 'confusable_local_declaration', 'confusable_local_usage')
+    const MARKER := 'GDBLOOD_VISUAL_SHEET_JSON:'
+    const MAX_TILE_WIDTH := 480
+    const MAX_DIFF_TILE_WIDTH := 420
+    const TILE_PADDING := 8
+    const TILE_HEADER_H := 24
+    const FONT_5X7 := {
+        '0': [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        '1': [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        '2': [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+        '3': [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
+        '4': [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+        '5': [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+        '6': [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+        '7': [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+        '8': [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+        '9': [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        'A': [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'B': [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        'C': [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        'D': [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+        'E': [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        'F': [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        'G': [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        'H': [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'I': [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        'J': [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C],
+        'K': [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        'L': [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        'M': [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        'N': [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        'O': [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'P': [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        'Q': [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+        'R': [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        'S': [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        'T': [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        'U': [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'V': [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        'W': [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        'X': [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        'Y': [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        'Z': [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        '#': [0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A],
+        ':': [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00],
+        '.': [0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C],
+        '-': [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+        '_': [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
+        '+': [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
+        '/': [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
+        '%': [0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13],
+        '(': [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
+        ')': [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
+        '!': [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
+        ' ': [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    }
+    var _exit_code := 1
+
+    func _initialize() -> void:
+        var args := OS.get_cmdline_user_args()
+        var mode := ''
+        var manifest_path := ''
+        var out_path := ''
+        var channel_threshold := 0
+        var i := 0
+        while i < args.size():
+            var tok := args[i]
+            if tok == '--sheet' and i + 1 < args.size():
+                mode = 'sheet'
+                manifest_path = args[i + 1]
+                i += 2
+            elif tok == '--diff-sheet' and i + 1 < args.size():
+                mode = 'diff_sheet'
+                manifest_path = args[i + 1]
+                i += 2
+            elif tok == '--out' and i + 1 < args.size():
+                out_path = args[i + 1]
+                i += 2
+            elif tok == '--channel-threshold' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                channel_threshold = int(args[i + 1])
+                i += 2
+            else:
+                i += 1
+        if mode.is_empty() or manifest_path.is_empty():
+            print(MARKER + JSON.stringify({'error': 'missing --sheet or --diff-sheet manifest'}))
+            quit(1)
+            return
+        if not FileAccess.file_exists(manifest_path):
+            print(MARKER + JSON.stringify({'error': 'cannot read manifest: %s' % manifest_path}))
+            quit(1)
+            return
+        var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+        if not (parsed is Array):
+            print(MARKER + JSON.stringify({'error': 'invalid manifest JSON'}))
+            quit(1)
+            return
+        var res := _run_sheet(parsed, out_path) if mode == 'sheet' else _run_diff_sheet(parsed, out_path, channel_threshold)
+        print(MARKER + JSON.stringify(res))
+        _exit_code = 1 if res.has('error') else 0
+        quit(_exit_code)
+
+    func _process(_delta: float) -> bool:
+        quit(_exit_code)
+        return true
+
+    func _run_sheet(entries: Array, out_path: String) -> Dictionary:
+        if entries.is_empty():
+            return {'error': 'no shots to compose into contact sheet'}
+        if out_path.is_empty():
+            return {'error': 'missing --out PNG path for contact sheet'}
+        var loaded: Array = []
+        for entry in entries:
+            var lbl := str(entry.get('label', 'shot'))
+            var p := str(entry.get('path', ''))
+            if not FileAccess.file_exists(p):
+                return {'error': 'cannot read shot %s: file not found' % p}
+            var img := Image.load_from_file(p)
+            if img == null or img.is_empty():
+                return {'error': 'cannot decode PNG %s' % p}
+            if img.get_format() != Image.FORMAT_RGBA8:
+                img.convert(Image.FORMAT_RGBA8)
+            loaded.append({'label': lbl, 'image': img})
+        var n := loaded.size()
+        var cols := 1
+        if n == 2 or n == 4:
+            cols = 2
+        elif n <= 9:
+            cols = mini(n, 3)
+        elif n <= 16:
+            cols = 4
+        elif n <= 25:
+            cols = 5
+        else:
+            cols = 6
+        var rows := ceili(float(n) / float(cols))
+        var first_img: Image = loaded[0]['image']
+        var src_w := first_img.get_width()
+        var src_h := first_img.get_height()
+        var tile_w := mini(src_w, MAX_TILE_WIDTH)
+        var tile_h := maxi(1, roundi(float(src_h) * float(tile_w) / float(src_w)))
+        var cell_w := tile_w + 2
+        var cell_h := TILE_HEADER_H + tile_h + 2
+        var sheet_w := TILE_PADDING + cols * (cell_w + TILE_PADDING)
+        var sheet_h := TILE_PADDING + rows * (cell_h + TILE_PADDING)
+        var sheet := Image.create_empty(sheet_w, sheet_h, false, Image.FORMAT_RGBA8)
+        sheet.fill(Color(0.094, 0.102, 0.122, 1.0))
+        var border_col := Color(0.24, 0.27, 0.33, 1.0)
+        var header_col := Color(0.06, 0.07, 0.09, 1.0)
+        var text_col := Color(0.95, 0.96, 0.98, 1.0)
+        for idx in range(n):
+            var item: Dictionary = loaded[idx]
+            var img: Image = item['image']
+            if img.get_width() != tile_w or img.get_height() != tile_h:
+                img.resize(tile_w, tile_h, Image.INTERPOLATE_BILINEAR)
+            var col := idx % cols
+            var row := idx / cols
+            var x0 := TILE_PADDING + col * (cell_w + TILE_PADDING)
+            var y0 := TILE_PADDING + row * (cell_h + TILE_PADDING)
+            sheet.fill_rect(Rect2i(x0, y0, cell_w, cell_h), border_col)
+            sheet.fill_rect(Rect2i(x0 + 1, y0 + 1, tile_w, TILE_HEADER_H), header_col)
+            sheet.blit_rect(img, Rect2i(0, 0, tile_w, tile_h), Vector2i(x0 + 1, y0 + 1 + TILE_HEADER_H))
+            var max_chars := maxi(4, (tile_w - 14) / 12)
+            var lbl := str(item['label']).left(max_chars)
+            _draw_text(sheet, x0 + 7, y0 + 6, lbl, text_col, 2)
+        var err := sheet.save_png(out_path)
+        if err != OK:
+            return {'error': 'cannot write %s: %s' % [out_path, error_string(err)]}
+        return {'path': out_path, 'width': sheet_w, 'height': sheet_h, 'cols': cols, 'rows': rows, 'shots': n}
+
+    func _run_diff_sheet(pairs: Array, out_path: String, threshold: int) -> Dictionary:
+        var results: Array = []
+        var matched := 0
+        var changed := 0
+        var unmatched := 0
+        var max_pct := 0.0
+        var ref_w := 640
+        var ref_h := 360
+        var have_ref_size := false
+        for pair in pairs:
+            var name := str(pair.get('name', 'shot'))
+            var before_p := str(pair.get('before', ''))
+            var after_p := str(pair.get('after', ''))
+            if before_p.is_empty() or not FileAccess.file_exists(before_p):
+                unmatched += 1
+                var img_after := _load_rgba(after_p)
+                if img_after != null and not have_ref_size:
+                    ref_w = img_after.get_width()
+                    ref_h = img_after.get_height()
+                    have_ref_size = true
+                results.append({
+                    'name': name,
+                    'status': 'only_in_head',
+                    'same': false,
+                    'changed_pixels': 0,
+                    'total_pixels': 0,
+                    'changed_percent': 100.0,
+                    'max_channel_delta': 255,
+                    'size_mismatch': false,
+                    'bbox': null,
+                    '_img_before': null,
+                    '_img_after': img_after,
+                    '_img_diff': null,
+                })
+                max_pct = 100.0
+                continue
+            if after_p.is_empty() or not FileAccess.file_exists(after_p):
+                unmatched += 1
+                var img_before := _load_rgba(before_p)
+                if img_before != null and not have_ref_size:
+                    ref_w = img_before.get_width()
+                    ref_h = img_before.get_height()
+                    have_ref_size = true
+                results.append({
+                    'name': name,
+                    'status': 'only_in_base',
+                    'same': false,
+                    'changed_pixels': 0,
+                    'total_pixels': 0,
+                    'changed_percent': 100.0,
+                    'max_channel_delta': 255,
+                    'size_mismatch': false,
+                    'bbox': null,
+                    '_img_before': img_before,
+                    '_img_after': null,
+                    '_img_diff': null,
+                })
+                max_pct = 100.0
+                continue
+            var img_a := _load_rgba(before_p)
+            var img_b := _load_rgba(after_p)
+            if img_a == null:
+                return {'error': 'cannot decode BASE PNG %s' % before_p}
+            if img_b == null:
+                return {'error': 'cannot decode HEAD PNG %s' % after_p}
+            if not have_ref_size:
+                ref_w = img_b.get_width()
+                ref_h = img_b.get_height()
+                have_ref_size = true
+            matched += 1
+            var diff := _diff_pair(img_a, img_b, threshold, not out_path.is_empty())
+            var is_same := bool(diff['same'])
+            if not is_same:
+                changed += 1
+            var pct := float(diff['changed_percent'])
+            if pct > max_pct:
+                max_pct = pct
+            results.append({
+                'name': name,
+                'status': 'identical' if is_same else 'changed',
+                'same': is_same,
+                'changed_pixels': int(diff['changed_pixels']),
+                'total_pixels': int(diff['total_pixels']),
+                'changed_percent': pct,
+                'max_channel_delta': int(diff['max_channel_delta']),
+                'size_mismatch': bool(diff['size_mismatch']),
+                'size_a': diff['size_a'],
+                'size_b': diff['size_b'],
+                'bbox': diff['bbox'],
+                '_img_before': img_a,
+                '_img_after': img_b,
+                '_img_diff': diff.get('_diff_img', null),
+            })
+
+        # Sort by largest changed_percent descending, then changed_pixels desc, then name asc.
+        results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+            var pa := float(a['changed_percent'])
+            var pb := float(b['changed_percent'])
+            if not is_equal_approx(pa, pb):
+                return pa > pb
+            var ca := int(a['changed_pixels'])
+            var cb := int(b['changed_pixels'])
+            if ca != cb:
+                return ca > cb
+            return str(a['name']) < str(b['name'])
+        )
+
+        var sheet_w := 0
+        var sheet_h := 0
+        if not out_path.is_empty() and not results.is_empty():
+            var tile_w := mini(ref_w, MAX_DIFF_TILE_WIDTH)
+            var tile_h := maxi(1, roundi(float(ref_h) * float(tile_w) / float(maxi(1, ref_w))))
+            var cell_w := tile_w + 2
+            var cell_h := TILE_HEADER_H + tile_h + 2
+            sheet_w = TILE_PADDING + 3 * (cell_w + TILE_PADDING)
+            sheet_h = TILE_PADDING + results.size() * (cell_h + TILE_PADDING)
+            var sheet := Image.create_empty(sheet_w, sheet_h, false, Image.FORMAT_RGBA8)
+            sheet.fill(Color(0.094, 0.102, 0.122, 1.0))
+            var border_col := Color(0.24, 0.27, 0.33, 1.0)
+            var header_col := Color(0.06, 0.07, 0.09, 1.0)
+            var ok_hdr := Color(0.08, 0.20, 0.12, 1.0)
+            var diff_hdr := Color(0.28, 0.09, 0.12, 1.0)
+            var text_col := Color(0.95, 0.96, 0.98, 1.0)
+            var max_chars := maxi(6, (tile_w - 14) / 12)
+            for row in range(results.size()):
+                var item: Dictionary = results[row]
+                var shot_name := str(item['name'])
+                var pct := float(item['changed_percent'])
+                var is_same := bool(item['same'])
+                var y0 := TILE_PADDING + row * (cell_h + TILE_PADDING)
+                var cols_spec := [
+                    ['BEFORE: ' + shot_name, item['_img_before'], header_col],
+                    ['AFTER: ' + shot_name, item['_img_after'], header_col],
+                    ['DIFF: %.2f%%' % pct, item['_img_diff'], ok_hdr if is_same else diff_hdr],
+                ]
+                for col in range(3):
+                    var x0 := TILE_PADDING + col * (cell_w + TILE_PADDING)
+                    var hdr_lbl := str(cols_spec[col][0]).left(max_chars)
+                    var tile_img: Variant = cols_spec[col][1]
+                    var hdr_bg: Color = cols_spec[col][2]
+                    sheet.fill_rect(Rect2i(x0, y0, cell_w, cell_h), border_col)
+                    sheet.fill_rect(Rect2i(x0 + 1, y0 + 1, tile_w, TILE_HEADER_H), hdr_bg)
+                    if tile_img is Image:
+                        var resized: Image = tile_img.duplicate()
+                        if resized.get_width() != tile_w or resized.get_height() != tile_h:
+                            resized.resize(tile_w, tile_h, Image.INTERPOLATE_BILINEAR)
+                        sheet.blit_rect(resized, Rect2i(0, 0, tile_w, tile_h), Vector2i(x0 + 1, y0 + 1 + TILE_HEADER_H))
+                    else:
+                        sheet.fill_rect(Rect2i(x0 + 1, y0 + 1 + TILE_HEADER_H, tile_w, tile_h), Color(0.14, 0.12, 0.16, 1.0))
+                        _draw_text(sheet, x0 + 12, y0 + TILE_HEADER_H + tile_h / 2 - 7, 'MISSING', Color(0.95, 0.45, 0.45, 1.0), 2)
+                    _draw_text(sheet, x0 + 7, y0 + 6, hdr_lbl, text_col, 2)
+            var save_err := sheet.save_png(out_path)
+            if save_err != OK:
+                return {'error': 'cannot write %s: %s' % [out_path, error_string(save_err)]}
+
+        var clean_shots: Array = []
+        for item in results:
+            var copy: Dictionary = item.duplicate()
+            copy.erase('_img_before')
+            copy.erase('_img_after')
+            copy.erase('_img_diff')
+            clean_shots.append(copy)
+        return {
+            'matched': matched,
+            'changed': changed,
+            'unmatched': unmatched,
+            'max_changed_percent': snappedf(max_pct, 0.0001),
+            'sheet': out_path if (not out_path.is_empty() and sheet_w > 0) else '',
+            'sheet_width': sheet_w,
+            'sheet_height': sheet_h,
+            'shots': clean_shots,
+        }
+
+    func _load_rgba(path: String) -> Image:
+        if path.is_empty() or not FileAccess.file_exists(path):
+            return null
+        var img := Image.load_from_file(path)
+        if img == null or img.is_empty():
+            return null
+        if img.get_format() != Image.FORMAT_RGBA8:
+            img.convert(Image.FORMAT_RGBA8)
+        return img
+
+    func _diff_pair(img_a: Image, img_b: Image, threshold: int, build_img: bool) -> Dictionary:
+        var wa := img_a.get_width()
+        var ha := img_a.get_height()
+        var wb := img_b.get_width()
+        var hb := img_b.get_height()
+        var w := maxi(wa, wb)
+        var h := maxi(ha, hb)
+        var total := w * h
+        var size_mismatch := wa != wb or ha != hb
+        var bytes_a := img_a.get_data()
+        var bytes_b := img_b.get_data()
+        if not size_mismatch and bytes_a == bytes_b:
+            var same_out := {
+                'same': true, 'size_mismatch': false, 'size_a': [wa, ha], 'size_b': [wb, hb],
+                'total_pixels': total, 'changed_pixels': 0, 'changed_percent': 0.0, 'max_channel_delta': 0, 'bbox': null,
+            }
+            if build_img:
+                same_out['_diff_img'] = _dim_image(bytes_b, w, h)
+            return same_out
+        var out_bytes := PackedByteArray()
+        if build_img:
+            out_bytes.resize(total * 4)
+        var changed := 0
+        var max_delta := 0
+        var min_x := w
+        var min_y := h
+        var max_x := -1
+        var max_y := -1
+        for y in range(h):
+            var in_a_y := y < ha
+            var in_b_y := y < hb
+            var row_a := y * wa
+            var row_b := y * wb
+            var row_out := y * w
+            for x in range(w):
+                var in_a := in_a_y and x < wa
+                var in_b := in_b_y and x < wb
+                var is_diff := false
+                var br := 0
+                var bg := 0
+                var bb := 0
+                if in_a and in_b:
+                    var ia := (row_a + x) * 4
+                    var ib := (row_b + x) * 4
+                    var ar := bytes_a[ia]
+                    var ag := bytes_a[ia + 1]
+                    var ab := bytes_a[ia + 2]
+                    var aa := bytes_a[ia + 3]
+                    br = bytes_b[ib]
+                    bg = bytes_b[ib + 1]
+                    bb = bytes_b[ib + 2]
+                    var ba := bytes_b[ib + 3]
+                    if ar != br or ag != bg or ab != bb or aa != ba:
+                        var d := maxi(maxi(absi(ar - br), absi(ag - bg)), maxi(absi(ab - bb), absi(aa - ba)))
+                        if d > threshold:
+                            is_diff = true
+                            if d > max_delta:
+                                max_delta = d
+                else:
+                    is_diff = true
+                    max_delta = 255
+                    if in_b:
+                        var ib2 := (row_b + x) * 4
+                        br = bytes_b[ib2]
+                        bg = bytes_b[ib2 + 1]
+                        bb = bytes_b[ib2 + 2]
+                if is_diff:
+                    changed += 1
+                    if x < min_x: min_x = x
+                    if x > max_x: max_x = x
+                    if y < min_y: min_y = y
+                    if y > max_y: max_y = y
+                    if build_img:
+                        var io := (row_out + x) * 4
+                        out_bytes[io] = 255
+                        out_bytes[io + 1] = 48 if (in_a and in_b) else 220
+                        out_bytes[io + 2] = 96 if (in_a and in_b) else 255
+                        out_bytes[io + 3] = 255
+                elif build_img:
+                    var lum := int((br * 77 + bg * 150 + bb * 29) >> 8)
+                    var dim_v := int(lum * 35 / 100)
+                    var io2 := (row_out + x) * 4
+                    out_bytes[io2] = dim_v
+                    out_bytes[io2 + 1] = dim_v
+                    out_bytes[io2 + 2] = dim_v
+                    out_bytes[io2 + 3] = 255
+        var bbox: Variant = null
+        if changed > 0:
+            bbox = {'x': min_x, 'y': min_y, 'width': max_x - min_x + 1, 'height': max_y - min_y + 1}
+        var diff_img: Variant = null
+        if build_img:
+            diff_img = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out_bytes)
+            if changed > 0:
+                _draw_box(diff_img, min_x, min_y, max_x - min_x + 1, max_y - min_y + 1, Color(1.0, 0.92, 0.15, 1.0), 2)
+        var pct := snappedf((float(changed) / float(total)) * 100.0, 0.0001) if total > 0 else 0.0
+        var out := {
+            'same': changed == 0 and not size_mismatch, 'size_mismatch': size_mismatch, 'size_a': [wa, ha], 'size_b': [wb, hb],
+            'total_pixels': total, 'changed_pixels': changed, 'changed_percent': pct, 'max_channel_delta': max_delta, 'bbox': bbox,
+        }
+        if build_img:
+            out['_diff_img'] = diff_img
+        return out
+
+    func _dim_image(bytes: PackedByteArray, w: int, h: int) -> Image:
+        var n := w * h
+        var out := PackedByteArray()
+        out.resize(n * 4)
+        for i in range(n):
+            var o := i * 4
+            var lum := int((bytes[o] * 77 + bytes[o + 1] * 150 + bytes[o + 2] * 29) >> 8)
+            var v := int(lum * 35 / 100)
+            out[o] = v
+            out[o + 1] = v
+            out[o + 2] = v
+            out[o + 3] = 255
+        return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
+
+    func _draw_box(img: Image, rx: int, ry: int, rw: int, rh: int, color: Color, t: int) -> void:
+        var w := img.get_width()
+        var h := img.get_height()
+        var x0 := clampi(rx, 0, w - 1)
+        var y0 := clampi(ry, 0, h - 1)
+        var x1 := clampi(rx + rw - 1, 0, w - 1)
+        var y1 := clampi(ry + rh - 1, 0, h - 1)
+        var bw := maxi(1, x1 - x0 + 1)
+        var bh := maxi(1, y1 - y0 + 1)
+        img.fill_rect(Rect2i(x0, y0, bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, maxi(y0, y1 - t + 1), bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, y0, mini(t, bw), bh), color)
+        img.fill_rect(Rect2i(maxi(x0, x1 - t + 1), y0, mini(t, bw), bh), color)
+
+    func _draw_text(img: Image, x: int, y: int, text: String, color: Color, scale: int = 2) -> void:
+        var upper := text.to_upper()
+        var cursor_x := x
+        var max_w := img.get_width()
+        var max_h := img.get_height()
+        for i in range(upper.length()):
+            var ch := upper.substr(i, 1)
+            var rows: Array = FONT_5X7.get(ch, FONT_5X7[' '])
+            for r in range(7):
+                var bits: int = rows[r]
+                for c in range(5):
+                    if (bits & (1 << (4 - c))) != 0:
+                        var px := cursor_x + c * scale
+                        var py := y + r * scale
+                        if px >= 0 and py >= 0 and px + scale <= max_w and py + scale <= max_h:
+                            img.fill_rect(Rect2i(px, py, scale, scale), color)
+            cursor_x += 6 * scale
+    """
