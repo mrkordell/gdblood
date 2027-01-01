@@ -14,6 +14,10 @@
 
 Set `GDBLOOD_MAX_FPS=10` on shared machines so `check`/`play`/`run` keep CPU usage polite.
 
+- **Fresh clone / worktree auto-bootstrap:** `check`, `test`, `build`, `play`, and `game` automatically bootstrap `.gdblood/engine` on demand before invoking Blood — no manual `setup` or `generate` step required.
+- **Unified re-entrant locking & K2 contention resilience:** competing `gdblood` invocations in one folder serialize through a re-entrant `.gdblood/turn` lock (nested invocations in the same process tree never deadlock). If concurrent Blood `0.0.30` K2 store writes collide (e.g. from a plain `blood` call), `gdblood` auto-retries with jittered backoff and exits with code `2` + a clear store-contention diagnosis if contention persists.
+- **Embedded library ownership (`GDBLOOD_OWNED_LIBRARY_V1`):** every gdblood-built `.so`/`.dylib`/`.dll` embeds `GDBLOOD_OWNED_LIBRARY_V1`, so `gdblood` never refuses to replace prebuilt libraries pulled via `git pull` while still refusing to overwrite unknown foreign libraries.
+
 ## 2. Pure rules benchmarking & regression diffs (`gdblood game`)
 
 Mark pure entry points with `/// @command` in your rules package, then run release-mode checks without Godot:
@@ -40,7 +44,7 @@ gdblood build --target macos-x86_64
 gdblood build --target all                # builds every target listed in .gdextension
 ```
 
-Each cross-build writes a matching `.made-from` source hash beside the library so Godot's export plugin can ship it without rebuilding on the target OS.
+Each cross-build writes a matching `.made-from` source hash beside the library so Godot's export plugin can ship it without rebuilding on the target OS. For automated GitHub Actions builds that ship playable Linux/Windows/macOS exports on push, see `docs/PLATFORMS.md#ci-playable-builds-on-push`.
 
 ## 4. Godot 4.7 vs 4.8 API bindings
 
@@ -68,5 +72,5 @@ This adds `// @godot 4.8` to `workspace.blood` and sets `compatibility_minimum =
   gdblood skill install --project         # -> .agents/skills/gdblood
   gdblood skill install --global          # -> ~/.agents/skills/gdblood
   ```
-- **Manifest forward-compatibility (`Ffi.links`):** `package.blood` manifests dual-accept both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29` target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks (plus `test_deps`), preserving user `ffi:` entries across `check`, `generate`, `build`, and `upgrade`.
-- **Press-Play editor safety:** Godot's `addons/gdblood` plugin pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, reloads clean open Blood scenes after guided setup builds (protecting stale `MissingNode` tabs from corrupting `.tscn` on save), and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.
+- **Manifest forward-compatibility (`Ffi.links`):** `package.blood` manifests dual-accept both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29+` (pinned `0.0.30`) target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks (plus `test_deps`), preserving user `ffi:` entries across `check`, `generate`, `build`, and `upgrade`.
+- **Press-Play editor safety & first-launch banner:** Godot's `addons/gdblood` plugin shows a first-launch progress banner (**Step 1/2** toolchain probe + **Step 2/2** first compile, live elapsed time, rolling build log tail, and clickable **Cancel** button alongside `Esc`), pre-builds on editor focus, blocks Play on compile errors with clickable `file:line` links in the **Blood** panel, reloads clean open Blood scenes after guided setup builds (protecting stale `MissingNode` tabs from corrupting `.tscn` on save), and three-way merges `.tscn`/`.tres` files (writing `NAME.your-edits.EXT` on conflict) if the editor is behind your source.

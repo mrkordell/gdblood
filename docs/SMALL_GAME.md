@@ -222,5 +222,6 @@ text = "Start"
 gdblood/gdblood play start "press Start" "action ui_left --frames 30" "get Main" "wait $Main.round.lives < 3" "shot now.png"
 ```
 
-Where to look for more: `docs building-a-screen` and `building-a-list` for menus, `waiting` for things that happen later, `load` for scenes and
+New projects also include `tests/smoke.play` — run it with `gdblood/gdblood play run tests/smoke.play --sheet sheet.png`
+and inspect scenes with `audit`. Where to look for more: `docs building-a-screen` and `building-a-list` for menus, `waiting` for things that happen later, `load` for scenes and
 other files, `heavy-work-on-other-threads`, `saving-a-game`, `rules-in-a-package`, `is-it-good` for tests, `when-something-goes-wrong`.

@@ -9,25 +9,27 @@ Native Blood (`0.0.30`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Cl
 
 ## Quick start & golden loop
 
-1. **Before writing code:** never search `gdblood/pkg/` with `rg` (it is `.ignore`d). Look up Godot, Blood stdlib, your own symbols, and guides offline with:
+1. **Fresh clone/worktree?** `.gdblood/engine` bootstraps automatically on demand in `check`, `test`, `build`, `play`, and `game` (no manual `setup` required).
+2. **Before writing code:** never search `gdblood/pkg/` with `rg` (it is `.ignore`d). Look up Godot, Blood stdlib, your own symbols, and guides offline with:
    ```sh
    gdblood docs Button.pressed Vector2.length TweenBuilder FloatBuffer
    gdblood docs --find scroll
    gdblood docs guides
    ```
-2. **After every edit (fast, no Godot):**
+3. **After every edit (fast, no Godot):**
    ```sh
    gdblood check --quick          # markers, rules, blood check, blood test, edit-box & copy checks
    blood test -k "test name"      # single unit test
    ```
-3. **Before finishing (boots Godot headlessly):**
+4. **Before finishing (boots Godot headlessly):**
    ```sh
    gdblood check                  # full build, .tscn/.tres/[sub_resource]/script/signal checks, 120-frame run
    ```
-4. **Drive the game like a player (use `--close` for one-shot runs, or `stop` when done):**
+5. **Drive the game like a player (use `--close` for one-shot runs, or `stop` when done):**
    ```sh
    gdblood play start --close "look --interactive" "click @1" "step 60" "audit" "shot out.png"
-   gdblood play --jobs 4 --perf tests/*.play               # parallel .play scripts + CPU frame-time summary
+   gdblood play --jobs 4 --perf --sheet shots.png tests/*.play     # parallel .play scripts + perf summary + contact sheet
+   gdblood play diff-shots HEAD~1..HEAD tests/smoke.play --sheet diff.png --json
    ```
 
 > Never edit `gdblood/` or `*/gdblood_generated/` — `gdblood` regenerates or replaces them on build and upgrade.
@@ -38,7 +40,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 
 | Command | Purpose |
 |---|---|
-| `gdblood new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game with `.agents/skills/gdblood/` and passing `tests/smoke.play` (`--rules` for pure rules without Godot) |
+| `gdblood --gdblood <clone> new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game with `.agents/skills/gdblood/` and passing `tests/smoke.play` (`--rules` for pure rules without Godot). Standalone release archives omit `pkg/gdblood/` & `starter/`, so pass `--gdblood <clone>` (or run `./gdblood/gdblood new FOLDER` directly from a repo checkout on macOS/Linux) |
 | `gdblood add PROJECT [NAME]` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
 | `gdblood setup [GAME]` | Build library and run initial Godot import in a fresh clone/worktree |
 | `gdblood check [GAME] [--quick] [--targets LIST] [--json]` | Fail-fast verification including `.tscn`/`.tres`/`[sub_resource]` property checks and Linux cross-target compilation (`--targets linux,macos,windows\|all`; `--quick` skips Godot; exit `0`/`1`/`2`) |

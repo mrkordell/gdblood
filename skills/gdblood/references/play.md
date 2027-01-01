@@ -12,7 +12,7 @@ gdblood play "click-world 10,0,5" "camera look-at @place"        # 3D world clic
 gdblood play "get Main"                                          # fields, properties, signal connections
 gdblood play "get \$Player.position.x"                           # evaluate expression on node (use $Node)
 gdblood play "places"                                            # 12x8 spatial map of clickable/drawn things
-gdblood play "shot screen.png"                                   # capture screenshot (omit --headless for shots)
+gdblood play "shot overview"                                     # capture named shot (or `shot screen.png`; omit --headless for shots)
 gdblood play again                                               # rebuild, restart, replay every command so far
 gdblood play log 40                                              # last 40 lines of Godot output
 gdblood play stop                                                # ALWAYS call for non-`--close` sessions
@@ -47,12 +47,13 @@ Modifiers after `click`/`drag`: `right`, `middle`, `shift`, `ctrl`, `alt`, `meta
 ```sh
 gdblood play "audit --fail-on error" --json              # UI hygiene (incl. LineEdit, clip_text, gdblood_text_boxes) + 3D spatial-hash geometry + runtime errors
 gdblood play "audit --geometry --clearance --fail-on error" --json
-                                                         # 10k-mesh duplicate/z-fighting/mirrored_scale/alpha_opaque_clash + CapsuleShape3D clearance along gdblood_clearance_path
+                                                         # 12k-mesh duplicate/z-fighting/mirrored_scale/alpha_opaque_clash + CapsuleShape3D clearance along `gdblood_clearance_path` group / `gdblood_clearance_paths` meta (both run headless automatically!)
 gdblood play "audit Main --ui --fail-on warning" --json  # scope to a subtree or section (--ui / --scene / --geometry / --clearance / --errors)
-gdblood play "overlay collisions,bounds,clearance"       # zero-code overlays (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`, `clearance`, or `gdblood_overlay_provider` custom names; `overlay off` clears)
+gdblood play "overlay collisions,bounds,clearance"       # zero-code overlays (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`, `clearance`, or custom `gdblood_overlay(name, enabled)` on group `gdblood_overlay_provider` / scene root; `overlay off` clears)
 gdblood play "camera2d set 640,360 zoom 1.5"             # 2D camera positioning (counterpart to 3D `camera`)
+gdblood play "shot overview"                             # named shot (composed by `play run --sheet OUT.png` and diffed by `play diff-shots`)
 gdblood play "filmstrip walk.png --frames 60 --shots 6"  # step 60 frames and write one labeled 6-frame contact sheet
-gdblood play run --sheet shots.png tests/smoke.play      # compose all named `shot` frames into one labeled contact sheet PNG
+gdblood play run --sheet shots.png tests/smoke.play      # compose all named `shot <name>` frames into one labeled contact sheet PNG
 gdblood play diff-shots HEAD~1..HEAD tests/smoke.play --sheet diff.png --json
                                                          # build BASE in isolated temp worktree, run FILE.play on both refs, write Before/After/Diff sheet sorted by visual delta
 gdblood play diff-shot before.png after.png --out diff.png --expect-same --json
