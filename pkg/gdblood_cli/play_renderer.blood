@@ -1,0 +1,197 @@
+// Renderer parsing, selection, Vulkan ICD probing, and mismatch reporting for `gdblood play`.
+namespace gdblood_cli
+
+pub const RENDERER_AUTO: str = "auto"
+pub const RENDERER_FORWARD_PLUS: str = "forward_plus"
+pub const RENDERER_MOBILE: str = "mobile"
+pub const RENDERER_GL_COMPATIBILITY: str = "gl_compatibility"
+
+pub const DISPLAY_XVFB: str = "xvfb"
+pub const DISPLAY_INHERIT: str = "inherit"
+
+/// Validates a `--renderer` value (`auto`, `forward_plus`, `mobile`, `gl_compatibility`).
+pub fn parse_renderer_option(raw: str) -> str fails { Stopped } {
+    let val = raw.trim().lower()
+    match val {
+        "auto" | "forward_plus" | "mobile" | "gl_compatibility" => val
+        _ => fail Stopped { reason: "`--renderer` expects `auto`, `forward_plus`, `mobile`, or `gl_compatibility`, got `$raw`" }
+    }
+}
+
+/// Whether `mode` is an explicit non-`auto` renderer choice that must be enforced strictly.
+pub fn is_explicit_renderer(mode: str) -> bool {
+    mode == RENDERER_FORWARD_PLUS || mode == RENDERER_MOBILE || mode == RENDERER_GL_COMPATIBILITY
+}
+
+/// Resolves the effective renderer mode with precedence: CLI flag > script option > `GDBLOOD_PLAY_RENDERER` > `auto`.
+pub fn resolve_renderer_option(cli_opt: str, script_opt: str, env_opt: Option<str>) -> str fails { Stopped } {
+    if cli_opt.trim() != "" { return parse_renderer_option(cli_opt)? }
+    if script_opt.trim() != "" { return parse_renderer_option(script_opt)? }
+    if env_opt is .Some(v) && v.trim() != "" { return parse_renderer_option(v)? }
+    RENDERER_AUTO.clone()
+}
+
+/// Validates a `--display` value (`xvfb` or `inherit`).
+pub fn parse_display_option(raw: str) -> str fails { Stopped } {
+    let val = raw.trim().lower()
+    match val {
+        "xvfb" | "inherit" => val
+        _ => fail Stopped { reason: "`--display` expects `xvfb` or `inherit`, got `$raw`" }
+    }
+}
+
+/// Resolves the effective display mode with precedence: CLI flag > script option > `GDBLOOD_PLAY_DISPLAY` > `xvfb`.
+pub fn resolve_display_option(cli_opt: str, script_opt: str, env_opt: Option<str>) -> str fails { Stopped } {
+    if cli_opt.trim() != "" { return parse_display_option(cli_opt)? }
+    if script_opt.trim() != "" { return parse_display_option(script_opt)? }
+    if env_opt is .Some(v) && v.trim() != "" { return parse_display_option(v)? }
+    DISPLAY_XVFB.clone()
+}
+
+/// Returns an error message when `--headless` is combined with an explicit non-`auto` renderer.
+pub fn headless_renderer_conflict(is_headless: bool, renderer_mode: str) -> Option<str> {
+    if is_headless && is_explicit_renderer(renderer_mode) {
+        return .Some("cannot combine `--headless` with explicit `--renderer $renderer_mode` (headless uses Godot's `dummy` renderer). Drop `--headless` or pass `--renderer auto`.")
+    }
+    .None
+}
+
+/// Parses `[rendering]` `renderer/rendering_method="..."` from `project.godot`.
+/// Ignores `;` comments, CRLF `\r\n`, and feature-tag overrides like `renderer/rendering_method.mobile="..."`.
+/// Defaults to `"forward_plus"` when absent.
+pub fn project_rendering_method(settings: str) -> str {
+    let in_rendering = false
+    let found = ""
+    for raw_line in settings.split("\n") {
+        let line = strip_cr(raw_line).trim()
+        if line == "" || line.starts_with(";") { continue }
+        if line.starts_with("[") {
+            if (try line.find("]")).ok() is .Some(close) {
+                let section = line[0..close + 1].trim()
+                in_rendering = section == "[rendering]"
+            }
+            continue
+        }
+        if !in_rendering { continue }
+        if (try line.find("=")).ok() is .Some(eq) {
+            let key = line[0..eq].trim()
+            if key != "renderer/rendering_method" { continue }
+            let val = parse_ini_quoted_value(line[eq + 1..])
+            if val != "" { found = val }
+        }
+    }
+    if found == "" { RENDERER_FORWARD_PLUS.clone() } else { found }
+}
+
+priv fn strip_cr(line: str) -> str {
+    if line.ends_with("\r") { line[0..line.len() - 1].clone() } else { line.clone() }
+}
+
+priv fn parse_ini_quoted_value(raw: str) -> str {
+    let s = raw.trim()
+    if s.starts_with("\"") {
+        let rest = s[1..]
+        if (try rest.find("\"")).ok() is .Some(end) {
+            return rest[0..end].trim().clone()
+        }
+        return ""
+    }
+    // Unquoted fallback (stripping any trailing `;` comment).
+    let cut = if (try s.find(";")).ok() is .Some(semi) { s[0..semi].trim() } else { s }
+    cut.clone()
+}
+
+/// Checks cheaply whether a usable Vulkan ICD JSON file exists on Linux.
+pub fn has_vulkan_icd() -> bool needs { std.sys.Env, std.sys.Fs } {
+    has_vulkan_icd_in(
+        std.sys.Env.var("VK_ICD_FILENAMES"),
+        std.sys.Env.var("VK_DRIVER_FILES"),
+        ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"],
+    )
+}
+
+/// Testable Vulkan ICD probe across env overrides and standard ICD directories.
+pub fn has_vulkan_icd_in(vk_icd_filenames: Option<str>, vk_driver_files: Option<str>, icd_dirs: Vec<str>) -> bool needs { std.sys.Fs } {
+    if vk_icd_filenames is .Some(raw) && raw.trim() != "" {
+        return any_colon_path_exists(raw)
+    }
+    if vk_driver_files is .Some(raw) && raw.trim() != "" {
+        return any_colon_path_exists(raw)
+    }
+    for dir in icd_dirs {
+        if (try std.sys.Fs.list(dir)).ok() is .Some(entries) {
+            for entry in entries {
+                if entry.name.ends_with(".json") { return true }
+            }
+        }
+    }
+    false
+}
+
+priv fn any_colon_path_exists(list: str) -> bool needs { std.sys.Fs } {
+    for part in list.split(":") {
+        let trimmed = part.trim()
+        if trimmed != "" && exists(trimmed) { return true }
+    }
+    false
+}
+
+/// Launch context for selecting Godot's `--rendering-method` argument.
+pub struct LaunchRendererContext {
+    pub requested: str
+    pub is_strict: bool = false
+    pub is_linux: bool = false
+    pub display_mode: str = DISPLAY_XVFB
+    pub vulkan_icd_present: bool = false
+    pub force_gl_fallback: bool = false
+}
+
+/// Active vs requested renderer telemetry used to format mismatch diagnostics.
+pub struct RendererSummary {
+    pub requested: str
+    pub actual: str = ""
+    pub driver: str = ""
+    pub adapter: str = ""
+}
+
+/// Picks the `--rendering-method` passed to Godot on launch.
+/// Under auto-spawned Linux Xvfb with `--renderer auto`, avoids a crash-and-retry loop when no Vulkan ICD is present
+/// by launching `gl_compatibility` directly while still passing `GDBLOOD_PLAY_REQUESTED_RENDERER` so mismatch is loud.
+pub fn choose_launch_rendering_method(ctx: LaunchRendererContext) -> str {
+    if ctx.force_gl_fallback { return RENDERER_GL_COMPATIBILITY.clone() }
+    if ctx.requested == RENDERER_GL_COMPATIBILITY { return RENDERER_GL_COMPATIBILITY.clone() }
+    if ctx.is_linux && ctx.display_mode != DISPLAY_INHERIT && !ctx.is_strict && !ctx.vulkan_icd_present {
+        return RENDERER_GL_COMPATIBILITY.clone()
+    }
+    ctx.requested.clone()
+}
+
+/// Formats the compact renderer suffix shown on `status`, `shot`, `play run`, and `diff-shots`.
+pub fn format_renderer_badge(renderer: str, driver: str, requested_renderer: str, renderer_mismatch: bool) -> str {
+    if renderer == "" { return "" }
+    if renderer_mismatch && requested_renderer != "" {
+        return "[$renderer != project $requested_renderer!]"
+    }
+    if driver != "" {
+        return "[$renderer / $driver]"
+    }
+    "[$renderer]"
+}
+
+/// Builds a clear error + cure when an explicit `--renderer` cannot be satisfied.
+pub fn format_renderer_mismatch_cure(summary: RendererSummary) -> str {
+    let actual_detail = if summary.actual != "" {
+        let drv = if summary.driver != "" { ", driver: ${summary.driver}" } else { "" }
+        let adp = if summary.adapter != "" { ", adapter: ${summary.adapter}" } else { "" }
+        "Godot started with `${summary.actual}`$drv$adp instead of requested `${summary.requested}`"
+    } else {
+        "Godot failed to start with requested renderer `${summary.requested}`"
+    }
+    "$actual_detail. Pass `--display inherit` (or `GDBLOOD_PLAY_DISPLAY=inherit`) under a GPU display / `godot-stage`, or use `--renderer gl_compatibility` / `--renderer auto`."
+}
+
+/// Formats the loud stderr warning printed when `--renderer auto` falls back from the project's renderer.
+pub fn format_renderer_fallback_warning(actual: str, driver: str, requested: str) -> str {
+    let drv = if driver != "" { " (driver: $driver)" } else { "" }
+    "gdblood: WARNING: renderer fallback [$actual != project $requested!]$drv. Pass `--display inherit` under a GPU display / `godot-stage` for `$requested`, or `--renderer $actual` to silence."
+}

@@ -98,6 +98,12 @@ var command_history: Array[String] = []
 # Pre-last-input snapshots so `play pins --to-test` distinguishes changed (`expect`) from unchanged (`expect still`) fields.
 var last_input_ui_before := {}
 var last_input_state_before := {}
+var renderer_method := ""
+var renderer_driver := ""
+var renderer_adapter := ""
+var requested_renderer := ""
+var renderer_strict := false
+var renderer_mismatch := false
 
 
 func keep_message(message: String) -> void:
@@ -218,6 +224,23 @@ func _initialize() -> void:
 		root.content_scale_size = Vector2i(int(size[0]), int(size[1]))
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+		renderer_method = "dummy"
+		renderer_driver = "dummy"
+		renderer_adapter = ""
+		requested_renderer = OS.get_environment("GDBLOOD_PLAY_REQUESTED_RENDERER").strip_edges()
+		if requested_renderer.is_empty():
+			requested_renderer = "dummy"
+		renderer_strict = false
+		renderer_mismatch = false
+	else:
+		renderer_method = str(RenderingServer.get_current_rendering_method())
+		renderer_driver = str(RenderingServer.get_current_rendering_driver_name())
+		renderer_adapter = str(RenderingServer.get_video_adapter_name())
+		requested_renderer = OS.get_environment("GDBLOOD_PLAY_REQUESTED_RENDERER").strip_edges()
+		if requested_renderer.is_empty():
+			requested_renderer = renderer_method
+		renderer_strict = OS.get_environment("GDBLOOD_PLAY_RENDERER_STRICT").strip_edges() == "1"
+		renderer_mismatch = (not requested_renderer.is_empty()) and (renderer_method != requested_renderer)
 	# The scene exists after one frame, and its containers are laid out after two.
 	await frames(2)
 	if OS.get_environment("GDBLOOD_PLAY_QUIET") != "1" and OS.get_environment("GDBLOOD_PLAY_UI_ONLY") != "1":
@@ -452,6 +475,10 @@ func run(ask: Dictionary) -> void:
 			reply.has_save_state = proofs.has_save_state()
 			reply.has_load_save = proofs.has_load_save()
 			reply.commands = command_history.duplicate()
+			attach_renderer_info(reply)
+			if renderer_strict and renderer_mismatch:
+				reply.error_kind = "renderer_mismatch"
+				reply.error = "requested --renderer %s, but Godot started with %s (driver: %s)" % [requested_renderer, renderer_method, renderer_driver]
 		"stop":
 			reply.stops = true
 			reply.text = player.let_go(player.kept.keys())
@@ -472,6 +499,10 @@ func run(ask: Dictionary) -> void:
 			await proofs.find_clocks()
 		"load":
 			await proofs.load_save(rest)
+			attach_renderer_info(reply)
+			if renderer_strict and renderer_mismatch and not reply.has("error"):
+				reply.error_kind = "renderer_mismatch"
+				reply.error = "requested --renderer %s, but Godot started with %s (driver: %s)" % [requested_renderer, renderer_method, renderer_driver]
 		"save-state":
 			await proofs.save_state_cmd(rest)
 		"wait":
@@ -628,6 +659,24 @@ func draw() -> void:
 	drawn = frame
 
 
+func attach_renderer_info(target: Dictionary) -> void:
+	target.renderer = renderer_method
+	target.driver = renderer_driver
+	target.adapter = renderer_adapter
+	target.requested_renderer = requested_renderer
+	target.renderer_mismatch = renderer_mismatch
+
+
+func renderer_suffix() -> String:
+	if renderer_mismatch and not requested_renderer.is_empty():
+		return " [%s != project %s!]" % [renderer_method, requested_renderer]
+	if not renderer_method.is_empty() and not renderer_driver.is_empty():
+		return " [%s / %s]" % [renderer_method, renderer_driver]
+	if not renderer_method.is_empty():
+		return " [%s]" % renderer_method
+	return ""
+
+
 func shoot(path: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		reply.error = "a game started with --headless draws nothing. Start it without that for pictures"
@@ -646,6 +695,18 @@ func shoot(path: String) -> void:
 		var own := root.get_visible_rect().size
 		if Vector2i(own) != image.get_size():
 			reply.text += ". `click` and `tree` count in the game's own %dx%d" % [own.x, own.y]
+		reply.text += renderer_suffix()
+		reply.value = {
+			"path": path,
+			"width": image.get_width(),
+			"height": image.get_height(),
+			"renderer": renderer_method,
+			"driver": renderer_driver,
+			"adapter": renderer_adapter,
+			"requested_renderer": requested_renderer,
+			"renderer_mismatch": renderer_mismatch,
+		}
+		attach_renderer_info(reply)
 
 
 # Looking

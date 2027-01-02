@@ -3,7 +3,8 @@ namespace gdblood_cli
 priv const USAGE: str = """
     Usage: gdblood COMMAND
 
-      new [--godot 4.7|4.8] FOLDER    make a game in a new folder (defaults to Godot 4.7 bindings)
+      new [--template 2d|3d] [--godot 4.7|4.8] FOLDER
+                                      make a game in a new folder (defaults to 2d, Godot 4.7 bindings)
       new --rules FOLDER              make a project of rules without Godot, whose packages can move into a game later
       add PROJECT [NAME]              give Blood to a Godot project that is there already, whatever its folders
       setup [GAME]                    make a fresh clone or worktree ready: build the library, let Godot import
@@ -109,6 +110,8 @@ priv struct Arguments {
     output: str = ""
     /// Explicit Godot API version from `--godot 4.7|4.8` (empty if not passed).
     godot_api: str = ""
+    /// Starter template from `--template 2d|3d` (empty if not passed).
+    template: str = ""
     is_build_only: bool = false
     /// Whether to do nothing if the editor's library is up to date.
     is_if_needed: bool = false
@@ -192,6 +195,12 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word.starts_with("--godot=") {
             read.godot_api = parse_godot_api(word["--godot=".len()..].clone())?
+        } else if word == "--template" {
+            if i >= words.len() { fail Stopped { reason: "--template needs `2d` or `3d`" } }
+            read.template = words[i].clone()
+            i += 1
+        } else if word.starts_with("--template=") {
+            read.template = word["--template=".len()..].clone()
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word == "--for-debugger" {
@@ -244,6 +253,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if read.is_if_needed && (read.command != "build" || read.output != "" || read.wanted is .Some(_) || read.target is .Some(_)) { fail Stopped { reason: "only a plain `build` takes --if-needed" } }
     if read.is_rules && read.command != "new" { fail Stopped { reason: "only `new` takes --rules" } }
     if read.is_rules && read.godot_api != "" { fail Stopped { reason: "`new --rules` has no Godot project and does not take --godot" } }
+    if read.template != "" && read.command != "new" { fail Stopped { reason: "only `new` takes --template" } }
     if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.godot_api != "" && read.command != "generate" && read.command != "new" { fail Stopped { reason: "only `generate` and `new` take --godot" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
@@ -265,6 +275,19 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.tasks.Tasks
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
+    if arguments.template != "" {
+        let parsed_template = parse_template(arguments.template) catch {
+            Stopped { reason } => {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+        }
+        if arguments.is_rules {
+            std.sys.Stdio.eprintln("gdblood: `new --rules` has no Godot project and cannot be combined with `--template $parsed_template`")
+            return 2
+        }
+        arguments.template = parsed_template
+    }
     if arguments.gdblood == "" {
         arguments.gdblood = std.sys.Env.var("GDBLOOD_FOLDER") ?? ""
     }
@@ -413,7 +436,8 @@ priv fn run_in_folder_checked(move arguments: Arguments, here: str) -> u8 needs 
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
             let target = if arguments.godot_api == "" { DEFAULT_GODOT_API.clone() } else { arguments.godot_api.clone() }
-            if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name, target)? }
+            let template = if arguments.template == "" { DEFAULT_TEMPLATE.clone() } else { arguments.template.clone() }
+            if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name, target, template)? }
             0
         }
         "add" => run_add(arguments.gdblood, here, arguments.root, arguments.passed_on)?
