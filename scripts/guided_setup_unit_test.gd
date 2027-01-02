@@ -225,6 +225,24 @@ func _initialize() -> void:
 	]:
 		_expect(not plugin_script.should_skip_export_file(keep_path), "should_skip_export_file keeps " + keep_path)
 
+	# 8c. Runtime overlay export gating: skipped by default / pure release exports, kept when debug or `playtest`.
+	var rel_include: bool = plugin_script.should_include_runtime_export(PackedStringArray(["linux"]), false)
+	var playtest_include: bool = plugin_script.should_include_runtime_export(PackedStringArray(["linux", "playtest"]), false)
+	var debug_flag_include: bool = plugin_script.should_include_runtime_export(PackedStringArray(["linux"]), true)
+	var debug_feat_include: bool = plugin_script.should_include_runtime_export(PackedStringArray(["linux", "debug"]), false)
+	_expect(not rel_include, "should_include_runtime_export is false on pure release export")
+	_expect(playtest_include, "should_include_runtime_export is true when playtest feature is set")
+	_expect(debug_flag_include, "should_include_runtime_export is true when is_debug is true")
+	_expect(debug_feat_include, "should_include_runtime_export is true when debug feature is set")
+	for rt_path: String in [
+		"res://addons/gdblood/runtime/playtest_pins.gd",
+		"res://addons/gdblood/runtime/playtest_pins.gd.uid",
+	]:
+		_expect(plugin_script.should_skip_export_file(rt_path), "should_skip_export_file skips runtime file by default: " + rt_path)
+		_expect(plugin_script.should_skip_export_file(rt_path, rel_include), "should_skip_export_file skips runtime file on release: " + rt_path)
+		_expect(not plugin_script.should_skip_export_file(rt_path, playtest_include), "should_skip_export_file keeps runtime file on playtest export: " + rt_path)
+		_expect(not plugin_script.should_skip_export_file(rt_path, debug_flag_include), "should_skip_export_file keeps runtime file on debug export: " + rt_path)
+
 	# 9. SetupDialog instantiation, transparent install preview, live checklist updates, prebuilt button gating, and signals.
 	var dialog: AcceptDialog = dialog_script.new()
 	root.add_child(dialog)

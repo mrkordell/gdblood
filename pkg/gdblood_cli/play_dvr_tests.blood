@@ -406,10 +406,10 @@ test "pins --to-test and --from-file sanitize notes, scope expects to pinned nod
 
 test "pins --from-file rejects absolute save_path, symlink save_path, and leading-dash scene/save options" {
     for bad_save in ["/etc/passwd", "\\windows\\system32\\cmd.exe", "C:/secret.save", "C:rel.save", "../escape.save", "-evil.save", "a//b.save", "./a.save"] {
-        assert (try validate_pin_save_path(bad_save)).is_err()
+        assert (try validate_pin_rel_path(bad_save, "save_path")).is_err()
     }
-    validate_pin_save_path(".gdblood/pins/pin_1.save")?
-    validate_pin_save_path("repro.save")?
+    validate_pin_rel_path(".gdblood/pins/pin_1.save", "save_path")?
+    validate_pin_rel_path("repro.save", "save_path")?
 
     let dash_scene = PinRecord { id: "pin_dash", scene: "--headless", seed: 1, node_path: "Hero" }
     assert (try generate_pin_play_script(dash_scene)).is_err()
@@ -502,4 +502,137 @@ test "pins --to-test without @save_state distinguishes changed (expect) vs uncha
     let cscript = generate_pin_play_script(cpin)?
     assert cscript.contains("expect $$Hud/ScoreLabel.text == \"score: 1\"\n")
     assert cscript.contains("expect still $$Hud/ScoreLabel.visible == true\n")
+}
+
+test "pin.json v1 playtest parsing, bare filenames, comment injection sanitization, and shot/annotated traversal & symlink rejection" {
+    // 1. Full v1 playtest pin with bare filenames, world_hit, renderer, build, and unknown future keys.
+    let v1_json = """
+    {
+      "schema_version": 1,
+      "id": "pin_5000_001",
+      "source": "playtest",
+      "timestamp_ms": 5000,
+      "scene": "res://scenes/level.tscn",
+      "seed": 11,
+      "frame": 420,
+      "viewport_size": [1280.0, 720.0],
+      "commands": [],
+      "screen_pos": { "x": 640.0, "y": 360.0 },
+      "node_path": "Level/WallPillar",
+      "node_type": "StaticBody3D",
+      "node_text": "",
+      "node_visible": true,
+      "handle": "",
+      "rect": [520.0, 210.0, 180.0, 340.0],
+      "world_hit": {
+        "node_path": "Level/WallPillar\\nclick 1,1 anywhere",
+        "position": [14.25, 1.4, -8.3],
+        "normal": [-1.0, 0.0, 0.0]
+      },
+      "note": "Player clips pillar",
+      "shot_path": "pin_5000_001.png",
+      "annotated_shot_path": "pin_5000_001.annotated.png",
+      "save_path": "pin_5000_001.save",
+      "strokes": [{ "tool": "box", "color": "#f24759", "points": [[510.0, 200.0], [710.0, 560.0]] }],
+      "renderer": {
+        "method": "forward_plus",
+        "driver": "metal\\nset $$Evil.hp = 0",
+        "adapter": "GPU Adapter"
+      },
+      "build": {
+        "gdblood_build": "debug",
+        "source_id": "abc123",
+        "game": "demo\\npress Quit",
+        "channel": "main",
+        "build_id": "bld_01",
+        "version": "1.2.3",
+        "git_commit": "deadbeef",
+        "os": "macOS"
+      },
+      "state_snapshot": {
+        "Level/WallPillar": { "solid": true }
+      },
+      "traces": [],
+      "log_tail": "",
+      "future_extension_field": { "ignored": true }
+    }
+    """
+    let pin = parse_pin_full("v1.json", v1_json)?
+    assert pin.schema_version == 1
+    assert pin.source == "playtest"
+    assert pin.annotated_shot_path == "pin_5000_001.annotated.png"
+    assert pin.viewport_size is .Some((vw, vh)) && vw == 1280.0 && vh == 720.0
+    assert pin.world_hit_pos is .Some((wx, _, _)) && wx == 14.25
+    assert pin.renderer_method == "forward_plus"
+    assert pin.build_kind == "debug" && pin.build_version == "1.2.3" && pin.build_os == "macOS"
+
+    // Comment injection in world_hit / renderer / build must stay inside `#` comments and never emit commands.
+    let script = generate_pin_play_script(pin, "repro.save")?
+    assert script.contains("# Generated from pin pin_5000_001 (playtest)\n")
+    assert script.contains("# Annotated shot: pin_5000_001.annotated.png\n")
+    assert !script.contains("\nclick 1,1 anywhere")
+    assert !script.contains("\nset $$Evil.hp = 0")
+    assert !script.contains("\npress Quit")
+    let parsed_play = read_script("v1.play", script)?
+    assert parsed_play.lines.len() >= 1
+
+    // 2. validate_pin_rel_path rejects traversal, absolute, drive, leading-dash, and control chars on all fields.
+    for field in ["save_path", "shot_path", "annotated_shot_path"] {
+        validate_pin_rel_path("pin_1.png", field)?
+        validate_pin_rel_path(".gdblood/pins/pin_1.annotated.png", field)?
+        for bad in ["../escape.png", "/etc/passwd", "C:/bad.png", "-flag.png", "a//b.png", "./a.png", "bad\nshot.png"] {
+            assert (try validate_pin_rel_path(bad, field)).is_err()
+        }
+    }
+
+    // 3. Offline CLI: `--from-file` with bare filenames copies sibling `.save`, rejects symlinked `shot_path` & `annotated_shot_path`,
+    //    and `--clear` removes `.annotated.png` and `.json.tmp` artifacts.
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-pins-v1-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let ws = GameWorkspace { root: root.clone() }
+
+        let outbox = std.path.join(root, "outbox")
+        std.sys.Fs.make_dir_all(outbox)?
+        let pin_path = std.path.join(outbox, "pin_5000_001.json")
+        write_file(pin_path, v1_json)?
+        write_file(std.path.join(outbox, "pin_5000_001.png"), "clean-png")?
+        write_file(std.path.join(outbox, "pin_5000_001.annotated.png"), "ann-png")?
+        write_file(std.path.join(outbox, "pin_5000_001.save"), "bare-save-bytes")?
+
+        let out_play = std.path.join(root, "tests/playtest_repro.play")
+        assert run_pins_command(ws, true, ["--from-file", pin_path, out_play.clone()])? == 0
+        assert exists(out_play)
+        assert read_file(std.path.join(root, "tests/playtest_repro.save"))? == "bare-save-bytes"
+        assert read_file(out_play)?.contains("start res://scenes/level.tscn --seed 11 --save playtest_repro.save\n")
+
+        // Traversal in annotated_shot_path or shot_path must fail `--from-file`.
+        let bad_ann_pin = std.path.join(outbox, "bad_ann.json")
+        write_file(bad_ann_pin, "{\"schema_version\":1,\"id\":\"pin_bad\",\"scene\":\"res://main.tscn\",\"annotated_shot_path\":\"../secret.png\",\"node_path\":\"Hero\"}\n")?
+        let bad_ann_res: Option<u8> = try run_pins_command(ws, false, ["--from-file", bad_ann_pin, std.path.join(root, "tests/bad_ann.play")])
+        assert bad_ann_res is .None
+
+        // Symlinked annotated_shot_path or shot_path beside pin file must be rejected.
+        let secret = std.path.join(root, "secret.png")
+        write_file(secret, "secret")?
+        std.sys.Fs.symlink(secret, std.path.join(outbox, "sym.annotated.png"))?
+        let sym_ann_pin = std.path.join(outbox, "sym_ann.json")
+        write_file(sym_ann_pin, "{\"schema_version\":1,\"id\":\"pin_sym_ann\",\"scene\":\"res://main.tscn\",\"annotated_shot_path\":\"sym.annotated.png\",\"node_path\":\"Hero\"}\n")?
+        let sym_ann_res: Option<u8> = try run_pins_command(ws, false, ["--from-file", sym_ann_pin, std.path.join(root, "tests/sym_ann.play")])
+        assert sym_ann_res is .None
+
+        // `--clear` removes `.annotated.png` and `.json.tmp` alongside `.json`, `.png`, `.save`.
+        let pins_dir = std.path.join(root, ".gdblood/pins")
+        std.sys.Fs.make_dir_all(pins_dir)?
+        write_file(std.path.join(pins_dir, "pin_6000_001.json"), "{\"schema_version\":1,\"id\":\"pin_6000_001\",\"note\":\"x\"}\n")?
+        write_file(std.path.join(pins_dir, "pin_6000_001.png"), "p")?
+        write_file(std.path.join(pins_dir, "pin_6000_001.annotated.png"), "a")?
+        write_file(std.path.join(pins_dir, "pin_6000_002.json.tmp"), "partial")?
+        assert run_pins_command(ws, true, ["--clear"])? == 0
+        assert !exists(std.path.join(pins_dir, "pin_6000_001.json"))
+        assert !exists(std.path.join(pins_dir, "pin_6000_001.png"))
+        assert !exists(std.path.join(pins_dir, "pin_6000_001.annotated.png"))
+        assert !exists(std.path.join(pins_dir, "pin_6000_002.json.tmp"))
+    }
 }

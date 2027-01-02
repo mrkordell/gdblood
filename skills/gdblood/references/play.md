@@ -91,6 +91,8 @@ gdblood play "trace --tag ai --actor 1" --json           # query debug-only gdbl
 gdblood play "trace --clear"                             # reset ring buffer
 ```
 
+**Native Human-to-Agent Pins (`pin.json` v1):** In any interactive debug or `playtest`-tagged run (Godot `F5`, `gdblood run`, `gdblood watch`, or local/exported playtest builds — with zero `project.godot` edits), gdblood auto-attaches a lightweight runtime overlay (`addons/gdblood/runtime/playtest_pins.gd`; stripped from pure release exports and skipped in headless/editor/`gdblood play` runs, or disabled via `GDBLOOD_PINS=0`). Press `F9`, `Cmd+Shift+P` (macOS), or `Ctrl+Shift+P` (Windows/Linux) — configurable via `GDBLOOD_PIN_HOTKEY` — to pause the game, capture a clean screenshot, sketch pen/arrow/box markup, enter a note, and atomically write `<pin_id>.json` (+ `.png`, optional `.annotated.png`, optional `_play_save_state` `.save`) to `<workspace>/.gdblood/pins/` locally, `user://gdblood_pins/` in standalone exports, or `GDBLOOD_PIN_OUTBOX` for external playtest launchers (configured with optional `GDBLOOD_PIN_GAME`/`CHANNEL`/`BUILD_ID`/`VERSION`/`COMMIT`). Convert any pin file directly into a regression test via `gdblood play pins --from-file <pin.json> tests/repro.play`.
+
 ## Reusable `.play` regression scripts (parallel, 1-line `audit`, frame-time gates)
 
 Save a sequence to `tests/shop.play`:

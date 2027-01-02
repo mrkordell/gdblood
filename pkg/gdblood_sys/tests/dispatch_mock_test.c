@@ -550,6 +550,21 @@ static int64_t mock_find_key(const mock_variant_t *self, GDExtensionConstVariant
     return -1;
 }
 static uint8_t g_has_main_loop = 0;
+static GDExtensionBool g_mock_is_editor = 1;
+static const char *g_mock_display_name = "x11";
+static GDExtensionBool g_mock_has_play_server = 0;
+static GDExtensionBool g_mock_has_pins_attached = 0;
+static GDExtensionBool g_mock_is_scene_tree = 1;
+static GDExtensionBool g_mock_root_has_pins_node = 0;
+static GDExtensionBool g_mock_os_is_debug = 1;
+static GDExtensionBool g_mock_os_has_playtest = 0;
+static GDExtensionBool g_mock_res_exists = 1;
+static int g_mock_res_exists_calls = 0;
+static int g_mock_res_load_calls = 0;
+static int g_mock_overlay_new_calls = 0;
+static int g_mock_overlay_set_name_calls = 0;
+static int g_mock_root_add_child_calls = 0;
+static char g_mock_overlay_name[64] = {0};
 static void mock_variant_call(
     GDExtensionVariantPtr p_self, GDExtensionConstStringNamePtr p_method,
     const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
@@ -580,12 +595,30 @@ static void mock_variant_call(
         g_told_kind = strcmp(kind->data.str, "debug") == 0;
 #endif
         mock_variant_new_nil(r_return);
-    } else if ((strcmp(method, "set_meta") == 0 || strcmp(method, "get_meta") == 0 || strcmp(method, "remove_meta") == 0) &&
+    } else if ((strcmp(method, "has_meta") == 0 || strcmp(method, "set_meta") == 0 || strcmp(method, "get_meta") == 0 || strcmp(method, "remove_meta") == 0) &&
                argc >= 1 && mock_variant_get_type(args[0]) == GDEXTENSION_VARIANT_TYPE_STRING_NAME) {
         const mock_variant_t *key = NULL;
         memcpy(&key, args[0], sizeof(key));
         const char *kname = key && key->data.str ? key->data.str : "";
-        if (strcmp(kname, "gdblood_script_behaviour") == 0 || strcmp(kname, "gdblood_script_generation") == 0) {
+        if (strcmp(kname, "gdblood_play_server") == 0) {
+            if (strcmp(method, "has_meta") == 0) {
+                mock_from_bool(r_return, &g_mock_has_play_server);
+            } else {
+                mock_variant_new_nil(r_return);
+            }
+        } else if (strcmp(kname, "gdblood_playtest_pins_attached") == 0) {
+            if (strcmp(method, "has_meta") == 0) {
+                mock_from_bool(r_return, &g_mock_has_pins_attached);
+            } else if (strcmp(method, "set_meta") == 0 && argc == 2) {
+                const mock_variant_t *val = NULL;
+                memcpy(&val, args[1], sizeof(val));
+                g_mock_has_pins_attached = val ? val->data.b : 0;
+                mock_variant_new_nil(r_return);
+            } else {
+                g_mock_has_pins_attached = 0;
+                mock_variant_new_nil(r_return);
+            }
+        } else if (strcmp(kname, "gdblood_script_behaviour") == 0 || strcmp(kname, "gdblood_script_generation") == 0) {
             static int64_t s_script_meta[2];
             const int slot = strcmp(kname, "gdblood_script_generation") == 0 ? 1 : 0;
             if (strcmp(method, "set_meta") == 0 && argc == 2) {
@@ -599,6 +632,8 @@ static void mock_variant_call(
                 s_script_meta[slot] = 0;
                 mock_variant_new_nil(r_return);
             }
+        } else if (strcmp(method, "has_meta") == 0) {
+            mock_from_bool(r_return, &g_has_engine_meta);
         } else if (strcmp(method, "set_meta") == 0) {
             assert(argc == 2 && !g_has_engine_meta);
             g_has_engine_meta = 1;
@@ -611,6 +646,39 @@ static void mock_variant_call(
             mock_variant_destroy(&g_engine_meta);
             mock_variant_new_nil(r_return);
         }
+    } else if (strcmp(method, "get_name") == 0) {
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_STRING)->data.str = strdup(g_mock_display_name);
+    } else if (strcmp(method, "is_class") == 0) {
+        mock_from_bool(r_return, &g_mock_is_scene_tree);
+    } else if (strcmp(method, "get_root") == 0) {
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_OBJECT)->data.obj = (void *)(uintptr_t)0x3100;
+    } else if (strcmp(method, "has_node") == 0) {
+        mock_from_bool(r_return, &g_mock_root_has_pins_node);
+    } else if (strcmp(method, "is_debug_build") == 0) {
+        mock_from_bool(r_return, &g_mock_os_is_debug);
+    } else if (strcmp(method, "has_feature") == 0) {
+        const mock_variant_t *feat = NULL;
+        memcpy(&feat, args[0], sizeof(feat));
+        GDExtensionBool ok = feat && feat->data.str && strcmp(feat->data.str, "playtest") == 0 && g_mock_os_has_playtest;
+        mock_from_bool(r_return, &ok);
+    } else if (strcmp(method, "exists") == 0) {
+        g_mock_res_exists_calls++;
+        mock_from_bool(r_return, &g_mock_res_exists);
+    } else if (strcmp(method, "load") == 0) {
+        g_mock_res_load_calls++;
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_OBJECT)->data.obj = (void *)(uintptr_t)0x3200;
+    } else if (strcmp(method, "new") == 0) {
+        g_mock_overlay_new_calls++;
+        mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_OBJECT)->data.obj = (void *)(uintptr_t)0x3300;
+    } else if (strcmp(method, "set_name") == 0) {
+        g_mock_overlay_set_name_calls++;
+        const mock_variant_t *nm = NULL;
+        memcpy(&nm, args[0], sizeof(nm));
+        snprintf(g_mock_overlay_name, sizeof(g_mock_overlay_name), "%s", nm && nm->data.str ? nm->data.str : "");
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "add_child") == 0) {
+        g_mock_root_add_child_calls++;
+        mock_variant_new_nil(r_return);
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
@@ -1012,7 +1080,7 @@ static void mock_object_ptrcall(
     } else if (tag == (0x2000 + (GDBLOOD_TEST_UNREFERENCE_HASH & 0xff))) {
         mock_reference(obj, -1);
     } else if (tag == (0x2000 + (GDBLOOD_TEST_IS_EDITOR_HINT_HASH & 0xff)) && ret) {
-        const GDExtensionBool is_editor = 1;
+        const GDExtensionBool is_editor = g_mock_is_editor;
         memcpy(ret, &is_editor, sizeof(is_editor));
     } else if (tag == (0x2000 + (GDBLOOD_TEST_CLASS_EXISTS_HASH & 0xff)) && ret) {
         const char *name = NULL;
@@ -1134,9 +1202,11 @@ static void mock_variant_evaluate(
     (void)op; (void)a; (void)b; (void)r_return; (void)r_valid;
     assert(!"no test compares Variants");
 }
+static GDExtensionMainLoopStartupCallback g_main_loop_startup = NULL;
 static GDExtensionMainLoopFrameCallback g_after_frame = NULL;
 static void mock_register_main_loop(GDExtensionClassLibraryPtr library, const GDExtensionMainLoopCallbacks *callbacks) {
     (void)library;
+    g_main_loop_startup = callbacks->startup_func;
     g_after_frame = callbacks->frame_func;
 }
 
@@ -4381,6 +4451,148 @@ static void test_plain_state_slab(void) {
     gdblood_sys_plain_block_free(h2);
 }
 
+static void reset_pins_mock(void) {
+    g_mock_is_editor = 0;
+    g_has_main_loop = 1;
+    g_mock_display_name = "x11";
+    g_mock_has_play_server = 0;
+    g_mock_has_pins_attached = 0;
+    g_mock_is_scene_tree = 1;
+    g_mock_root_has_pins_node = 0;
+    g_mock_os_is_debug = 1;
+    g_mock_os_has_playtest = 0;
+    g_mock_res_exists = 1;
+    g_mock_res_exists_calls = 0;
+    g_mock_res_load_calls = 0;
+    g_mock_overlay_new_calls = 0;
+    g_mock_overlay_set_name_calls = 0;
+    g_mock_root_add_child_calls = 0;
+    g_mock_overlay_name[0] = '\0';
+    unsetenv("GDBLOOD_PINS");
+    unsetenv("GDBLOOD_PLAY_SOCKET");
+    unsetenv("GDBLOOD_CHECK_REPORT");
+    unsetenv("GDBLOOD_PIN_OUTBOX");
+    unsetenv("GDBLOOD_SAY_BUILD");
+}
+
+static void test_playtest_pins_startup(void) {
+    // 1. gdblood_tell_kind() ALWAYS sets Engine.set_meta("gdblood_build", ...) even without GDBLOOD_SAY_BUILD.
+    unsetenv("GDBLOOD_SAY_BUILD");
+    g_told_kind = 0;
+    g_main_loop_startup = NULL;
+    GDExtensionInitialization init;
+    memset(&init, 0, sizeof(init));
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, (void *)(uintptr_t)0x5555, &init) == 1);
+    init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(g_told_kind == 1);
+    assert(g_main_loop_startup != NULL);
+
+    // 2. Guard: editor mode short-circuits before ResourceLoader.
+    reset_pins_mock();
+    g_mock_is_editor = 1;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 3. Guard: GDBLOOD_PINS=0.
+    reset_pins_mock();
+    assert(setenv("GDBLOOD_PINS", "0", 1) == 0);
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 4. Guard: GDBLOOD_PLAY_SOCKET non-empty (prevents double-binding F9 in `gdblood play`).
+    reset_pins_mock();
+    assert(setenv("GDBLOOD_PLAY_SOCKET", "/tmp/gdblood-play.sock", 1) == 0);
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 5. Guard: GDBLOOD_CHECK_REPORT non-empty.
+    reset_pins_mock();
+    assert(setenv("GDBLOOD_CHECK_REPORT", "/tmp/gdblood-check.json", 1) == 0);
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 6. Guard: DisplayServer.get_name() == "headless" (zero GDScript compile cost in check/test/CI).
+    reset_pins_mock();
+    g_mock_display_name = "headless";
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 7. Guard: Engine.has_meta("gdblood_play_server") and Engine.has_meta("gdblood_playtest_pins_attached").
+    reset_pins_mock();
+    g_mock_has_play_server = 1;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    reset_pins_mock();
+    g_mock_has_pins_attached = 1;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 8. Guard: non-SceneTree MainLoop and already-attached root node.
+    reset_pins_mock();
+    g_mock_is_scene_tree = 0;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_root_add_child_calls == 0);
+    reset_pins_mock();
+    g_mock_root_has_pins_node = 1;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 9. Guard: pure release build without playtest feature or outbox.
+    reset_pins_mock();
+    g_mock_os_is_debug = 0;
+    g_mock_os_has_playtest = 0;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 0 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 10. Guard: ResourceLoader.exists == false (stripped shipping PCK).
+    reset_pins_mock();
+    g_mock_res_exists = 0;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 1 && g_mock_res_load_calls == 0 && g_mock_root_add_child_calls == 0);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 11. Happy path via OS.has_feature("playtest") on release build + idempotent second startup call.
+    reset_pins_mock();
+    g_mock_os_is_debug = 0;
+    g_mock_os_has_playtest = 1;
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 1 && g_mock_res_load_calls == 1);
+    assert(g_mock_overlay_new_calls == 1 && g_mock_overlay_set_name_calls == 1 && g_mock_root_add_child_calls == 1);
+    assert(strcmp(g_mock_overlay_name, "_GdBloodPlaytestPins") == 0);
+    assert(g_mock_has_pins_attached == 1);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // Second invocation (e.g. second GDExtension in same process) must short-circuit cleanly.
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 1 && g_mock_res_load_calls == 1 && g_mock_root_add_child_calls == 1);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // 12. Happy path via explicit GDBLOOD_PIN_OUTBOX even on non-debug / non-playtest build.
+    reset_pins_mock();
+    g_mock_os_is_debug = 0;
+    g_mock_os_has_playtest = 0;
+    assert(setenv("GDBLOOD_PIN_OUTBOX", "/tmp/gdblood-outbox", 1) == 0);
+    g_main_loop_startup();
+    assert(g_mock_res_exists_calls == 1 && g_mock_res_load_calls == 1 && g_mock_root_add_child_calls == 1);
+    assert(g_mock_has_pins_attached == 1);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+
+    // Clean up and restore mock defaults.
+    reset_pins_mock();
+    g_mock_is_editor = 1;
+    g_has_main_loop = 0;
+    init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(g_live_variants == 0 && g_live_strings == 0);
+}
+
 int main(void) {
     g_main = pthread_self();
     GDExtensionInitialization init;
@@ -4614,6 +4826,7 @@ int main(void) {
     test_plain_state_slab();
     test_trace_ring_buffer();
     test_fast_signals_and_packed_scratch();
+    test_playtest_pins_startup();
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();
     assert(g_live_variants == 0 && g_live_lists == 0);

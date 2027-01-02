@@ -25,7 +25,7 @@ if [[ "${BLOOD_SCRIPTS_SKIP_BUILD:-0}" != "1" ]]; then
 rm -rf "$WORK"
 mkdir -p "$WORK/godot/blood" "$WORK/godot/addons/gdblood" "$WORK/godot/addons/script_editor_checks" "$WORK/gdblood"
 cp -a "$ROOT/gdblood" "$ROOT/pkg" "$ROOT/scripts" "$ROOT/third_party" "$ROOT/starter" "$ROOT/starter_existing" "$WORK/gdblood/"
-cp "$ROOT/starter/godot/addons/gdblood/"* "$WORK/godot/addons/gdblood/"
+cp -R "$ROOT/starter/godot/addons/gdblood/"* "$WORK/godot/addons/gdblood/"
 
 cat >"$WORK/workspace.blood" <<'EOF'
 Workspace {

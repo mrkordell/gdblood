@@ -294,13 +294,17 @@ func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 
 	var seed_str := OS.get_environment("GDBLOOD_PLAY_SEED")
 	var seed_val := int(seed_str) if seed_str.is_valid_int() else 1
+	var vp_size := play.root.get_visible_rect().size
 	var state_snap: Dictionary = play.dvr.capture_snapshot().get("nodes", {})
 	var record := {
+		"schema_version": 1,
 		"id": pin_id,
+		"source": "gdblood_play",
 		"timestamp_ms": ts_ms,
 		"scene": play.dvr._current_scene_path(),
 		"seed": seed_val,
 		"frame": play.frame,
+		"viewport_size": [snappedf(vp_size.x, 0.1), snappedf(vp_size.y, 0.1)],
 		"camera": _capture_camera_state(),
 		"commands": play.command_history.duplicate(),
 		"screen_pos": {"x": snappedf(screen_pos.x, 0.1), "y": snappedf(screen_pos.y, 0.1)},
@@ -432,7 +436,7 @@ func cmd_pins(rest: String) -> void:
 				d.list_dir_begin()
 				var fname := d.get_next()
 				while not fname.is_empty():
-					if not d.current_is_dir() and fname.begins_with("pin_") and (fname.ends_with(".json") or fname.ends_with(".png") or fname.ends_with(".save") or fname.ends_with(".json.new")):
+					if not d.current_is_dir() and fname.begins_with("pin_") and (fname.ends_with(".json") or fname.ends_with(".annotated.png") or fname.ends_with(".png") or fname.ends_with(".save") or fname.ends_with(".json.new") or fname.ends_with(".json.tmp")):
 						if DirAccess.remove_absolute(pins_dir.path_join(fname)) == OK and fname.ends_with(".json"):
 							removed += 1
 					fname = d.get_next()

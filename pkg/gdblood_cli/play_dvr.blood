@@ -683,11 +683,13 @@ priv fn record_divergence(mut result: ReplayResult, step: u64, command: str, dif
 
 pub struct PinSummary {
     pub id: str = ""
+    pub source: str = ""
     pub node_path: str = ""
     pub node_type: str = ""
     pub handle: str = ""
     pub note: str = ""
     pub shot_path: str = ""
+    pub annotated_shot_path: str = ""
     pub pos_x: f64 = 0.0
     pub pos_y: f64 = 0.0
     pub state_nodes: u64 = 0
@@ -698,7 +700,7 @@ priv fn is_pin_json_name(name: str) -> bool {
 }
 
 priv fn is_pin_artifact_name(name: str) -> bool {
-    name.starts_with("pin_") && (name.ends_with(".json") || name.ends_with(".png") || name.ends_with(".save") || name.ends_with(".json.new"))
+    name.starts_with("pin_") && (name.ends_with(".json") || name.ends_with(".annotated.png") || name.ends_with(".png") || name.ends_with(".save") || name.ends_with(".json.new") || name.ends_with(".json.tmp"))
 }
 
 priv const MAX_PIN_EXPECT_FIELDS: u64 = 10
@@ -721,10 +723,13 @@ pub struct PinExpectField {
 
 /// Full pin record parsed for `gdblood play pins --to-test` / `--from-file`.
 pub struct PinRecord {
+    pub schema_version: u64 = 1
     pub id: str = ""
+    pub source: str = ""
     pub scene: str = ""
     pub seed: u64 = 1
     pub frame: u64 = 0
+    pub viewport_size: Option<(f64, f64)> = .None
     pub node_path: str = ""
     pub node_type: str = ""
     pub node_text: str = ""
@@ -732,7 +737,22 @@ pub struct PinRecord {
     pub handle: str = ""
     pub note: str = ""
     pub shot_path: str = ""
+    pub annotated_shot_path: str = ""
     pub save_path: str = ""
+    pub world_hit_node_path: str = ""
+    pub world_hit_pos: Option<(f64, f64, f64)> = .None
+    pub world_hit_normal: Option<(f64, f64, f64)> = .None
+    pub renderer_method: str = ""
+    pub renderer_driver: str = ""
+    pub renderer_adapter: str = ""
+    pub build_kind: str = ""
+    pub build_source_id: str = ""
+    pub build_game: str = ""
+    pub build_channel: str = ""
+    pub build_id: str = ""
+    pub build_version: str = ""
+    pub build_git_commit: str = ""
+    pub build_os: str = ""
     pub commands: Vec<str> = []
     pub pinned_fields: Vec<PinExpectField> = []
     /// True when the pin recorded which fields of the pinned node changed on the last input.
@@ -955,6 +975,34 @@ pub fn parse_pin_full(path: str, text: str) -> PinRecord fails { Stopped } {
     }
 }
 
+priv fn read_pin_vec2(c: std.json.Cursor, field: str) -> Option<(f64, f64)> fails { std.json.Bad } {
+    if c.get_field(field)? is .Some(arr) && arr.kind()? is .Array {
+        let cur = arr
+        let vals: Vec<f64> = []
+        while cur.next_elem()? is .Some(item) {
+            if item.kind()? is .Number {
+                if (try item.as_f64()).ok() is .Some(v) && v.is_finite() { vals.push(v) }
+            }
+        }
+        if vals.len() >= 2 { return .Some((vals[0], vals[1])) }
+    }
+    .None
+}
+
+priv fn read_pin_vec3(c: std.json.Cursor, field: str) -> Option<(f64, f64, f64)> fails { std.json.Bad } {
+    if c.get_field(field)? is .Some(arr) && arr.kind()? is .Array {
+        let cur = arr
+        let vals: Vec<f64> = []
+        while cur.next_elem()? is .Some(item) {
+            if item.kind()? is .Number {
+                if (try item.as_f64()).ok() is .Some(v) && v.is_finite() { vals.push(v) }
+            }
+        }
+        if vals.len() >= 3 { return .Some((vals[0], vals[1], vals[2])) }
+    }
+    .None
+}
+
 priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecord fails { std.json.Bad, Stopped } {
     if !(c.kind()? is .Object) { fail Stopped { reason: "$path must be a JSON object" } }
     if c.raw()?.len() != total_len { fail Stopped { reason: "$path has unexpected trailing content" } }
@@ -962,6 +1010,41 @@ priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecor
     let node_visible: Option<bool> = if c.get_field("node_visible")? is .Some(vc) && vc.kind()? is .Bool {
         .Some(vc.as_bool()?)
     } else { .None }
+    let viewport_size = read_pin_vec2(c, "viewport_size")?
+    let world_hit_node_path = ""
+    let world_hit_pos: Option<(f64, f64, f64)> = .None
+    let world_hit_normal: Option<(f64, f64, f64)> = .None
+    if c.get_field("world_hit")? is .Some(wh) && wh.kind()? is .Object {
+        world_hit_node_path = wh.str_or("node_path", "")?
+        world_hit_pos = read_pin_vec3(wh, "position")?
+        world_hit_normal = read_pin_vec3(wh, "normal")?
+    }
+    let renderer_method = ""
+    let renderer_driver = ""
+    let renderer_adapter = ""
+    if c.get_field("renderer")? is .Some(ren) && ren.kind()? is .Object {
+        renderer_method = ren.str_or("method", "")?
+        renderer_driver = ren.str_or("driver", "")?
+        renderer_adapter = ren.str_or("adapter", "")?
+    }
+    let build_kind = ""
+    let build_source_id = ""
+    let build_game = ""
+    let build_channel = ""
+    let build_id = ""
+    let build_version = ""
+    let build_git_commit = ""
+    let build_os = ""
+    if c.get_field("build")? is .Some(bld) && bld.kind()? is .Object {
+        build_kind = bld.str_or("gdblood_build", "")?
+        build_source_id = bld.str_or("source_id", "")?
+        build_game = bld.str_or("game", "")?
+        build_channel = bld.str_or("channel", "")?
+        build_id = bld.str_or("build_id", "")?
+        build_version = bld.str_or("version", "")?
+        build_git_commit = bld.str_or("git_commit", "")?
+        build_os = bld.str_or("os", "")?
+    }
     let commands: Vec<str> = []
     if c.get_field("commands")? is .Some(cmds_cur) && cmds_cur.kind()? is .Array {
         let list = cmds_cur
@@ -1004,10 +1087,13 @@ priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecor
         }
     }
     PinRecord {
+        schema_version: whole(c, "schema_version")? ?? 1
         id: c.str_or("id", "")?
+        source: c.str_or("source", "")?
         scene: c.str_or("scene", "")?
         seed: whole(c, "seed")? ?? 1
         frame: whole(c, "frame")? ?? 0
+        viewport_size
         node_path
         node_type: c.str_or("node_type", "")?
         node_text: c.str_or("node_text", "")?
@@ -1015,7 +1101,22 @@ priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecor
         handle: c.str_or("handle", "")?
         note: c.str_or("note", "")?
         shot_path: c.str_or("shot_path", "")?
+        annotated_shot_path: c.str_or("annotated_shot_path", "")?
         save_path: c.str_or("save_path", "")?
+        world_hit_node_path
+        world_hit_pos
+        world_hit_normal
+        renderer_method
+        renderer_driver
+        renderer_adapter
+        build_kind
+        build_source_id
+        build_game
+        build_channel
+        build_id
+        build_version
+        build_git_commit
+        build_os
         commands
         pinned_fields
         has_changed_fields
@@ -1036,10 +1137,17 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
     if pin.scene.trim().starts_with("-") {
         fail Stopped { reason: "pin `scene` cannot start with `-`: `${pin.scene}`" }
     }
-    validate_pin_save_path(emitted_save_arg)?
+    validate_pin_rel_path(emitted_save_arg, "save_path")?
+    validate_pin_rel_path(pin.shot_path, "shot_path")?
+    validate_pin_rel_path(pin.annotated_shot_path, "annotated_shot_path")?
     let lines: Vec<str> = []
     let safe_id = sanitize_pin_comment(if pin.id == "" { "exported_pin" } else { pin.id.clone() })
-    lines.push("# Generated from pin $safe_id")
+    let safe_source = sanitize_pin_comment(pin.source)
+    if safe_source != "" {
+        lines.push("# Generated from pin $safe_id ($safe_source)")
+    } else {
+        lines.push("# Generated from pin $safe_id")
+    }
     let safe_note = sanitize_pin_comment(pin.note)
     if safe_note != "" { lines.push("# Note: $safe_note") }
     if pin.node_path != "" {
@@ -1050,6 +1158,42 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
         } else {
             lines.push("# Target: $safe_target")
         }
+    }
+    let safe_world = sanitize_pin_comment(pin.world_hit_node_path)
+    if safe_world != "" {
+        lines.push("# World hit: $safe_world")
+    }
+    let safe_ann = sanitize_pin_comment(pin.annotated_shot_path)
+    if safe_ann != "" {
+        lines.push("# Annotated shot: $safe_ann")
+    }
+    let ren_parts: Vec<str> = []
+    let safe_rm = sanitize_pin_comment(pin.renderer_method)
+    let safe_rd = sanitize_pin_comment(pin.renderer_driver)
+    let safe_ra = sanitize_pin_comment(pin.renderer_adapter)
+    if safe_rm != "" { ren_parts.push(safe_rm) }
+    if safe_rd != "" { ren_parts.push(safe_rd) }
+    if safe_ra != "" { ren_parts.push(safe_ra) }
+    if !ren_parts.is_empty() {
+        lines.push("# Renderer: ${std.text.join(ren_parts, " / ")}")
+    }
+    let build_parts: Vec<str> = []
+    let sb_kind = sanitize_pin_comment(pin.build_kind)
+    let sb_game = sanitize_pin_comment(pin.build_game)
+    let sb_chan = sanitize_pin_comment(pin.build_channel)
+    let sb_id = sanitize_pin_comment(pin.build_id)
+    let sb_ver = sanitize_pin_comment(pin.build_version)
+    let sb_git = sanitize_pin_comment(pin.build_git_commit)
+    let sb_os = sanitize_pin_comment(pin.build_os)
+    if sb_game != "" { build_parts.push("game=$sb_game") }
+    if sb_chan != "" { build_parts.push("channel=$sb_chan") }
+    if sb_ver != "" { build_parts.push("version=$sb_ver") }
+    if sb_id != "" { build_parts.push("build_id=$sb_id") }
+    if sb_git != "" { build_parts.push("commit=$sb_git") }
+    if sb_kind != "" { build_parts.push("gdblood=$sb_kind") }
+    if sb_os != "" { build_parts.push("os=$sb_os") }
+    if !build_parts.is_empty() {
+        lines.push("# Build: ${std.text.join(build_parts, " ")}")
     }
 
     let start_line = "start"
@@ -1104,48 +1248,56 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
     "${std.text.join(lines, "\n")}\n"
 }
 
-/// Validates that a pin's `save_path` is a safe relative path (no control chars, no leading `-`,
-/// no absolute path or Windows drive prefix, and no empty/`.`/`..` segments).
-pub fn validate_pin_save_path(save_path: str) fails { Stopped } {
-    if save_path == "" { return }
-    if has_control_chars(save_path) {
-        fail Stopped { reason: "invalid `save_path` in pin JSON: control characters are not allowed" }
+/// Validates that a pin sibling path (`save_path`, `shot_path`, `annotated_shot_path`) is a safe relative
+/// path (no control chars, no leading `-`, no absolute path or Windows drive prefix, and no empty/`.`/`..` segments).
+pub fn validate_pin_rel_path(path: str, field_name: str) fails { Stopped } {
+    if path == "" { return }
+    if has_control_chars(path) {
+        fail Stopped { reason: "invalid `$field_name` in pin JSON: control characters are not allowed" }
     }
-    if save_path.trim().starts_with("-") {
-        fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: cannot start with `-`" }
+    if path.trim().starts_with("-") {
+        fail Stopped { reason: "invalid `$field_name` `$path` in pin JSON: cannot start with `-`" }
     }
-    if is_absolute(save_path) || save_path.starts_with("/") || save_path.starts_with("\\") || save_path.contains(":") {
-        fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: must be a relative path" }
+    if is_absolute(path) || path.starts_with("/") || path.starts_with("\\") || path.contains(":") {
+        fail Stopped { reason: "invalid `$field_name` `$path` in pin JSON: must be a relative path" }
     }
-    for seg in with_slashes(save_path).split("/") {
+    for seg in with_slashes(path).split("/") {
         if seg == "" || seg == "." || seg == ".." {
-            fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: path traversal or empty segments are not allowed" }
+            fail Stopped { reason: "invalid `$field_name` `$path` in pin JSON: path traversal or empty segments are not allowed" }
         }
     }
 }
 
-priv fn reject_symlink_path(base_dir: str, rel_path: str, label: str) needs { std.sys.Fs } fails { Stopped } {
+priv fn reject_symlink_path(base_dir: str, rel_path: str, field_name: str, label: str) needs { std.sys.Fs } fails { Stopped } {
     if is_link(base_dir) {
-        fail Stopped { reason: "invalid `save_path` `$label`: symlinks are not allowed" }
+        fail Stopped { reason: "invalid `$field_name` `$label`: symlinks are not allowed" }
     }
     let cur = base_dir.clone()
     for seg in with_slashes(rel_path).split("/") {
         if seg == "" { continue }
         cur = std.path.join(cur, seg)
         if is_link(cur) {
-            fail Stopped { reason: "invalid `save_path` `$label`: symlinks are not allowed" }
+            fail Stopped { reason: "invalid `$field_name` `$label`: symlinks are not allowed" }
         }
     }
 }
 
+priv fn validate_pin_sibling_symlinks(workspace_root: str, pin_file_path: str, rel_path: str, field_name: str) needs { std.sys.Fs } fails { Stopped } {
+    if rel_path == "" { return }
+    validate_pin_rel_path(rel_path, field_name)?
+    reject_symlink_path(workspace_root, rel_path, field_name, rel_path)?
+    let pin_dir = std.path.parent(with_slashes(pin_file_path)) catch { NotFound { .. } => "." }
+    reject_symlink_path(pin_dir, rel_path, field_name, rel_path)?
+}
+
 priv fn resolve_pin_source_save(workspace_root: str, pin_file_path: str, save_path: str) -> str needs { std.sys.Fs } fails { Stopped } {
     if save_path == "" { return "" }
-    validate_pin_save_path(save_path)?
-    reject_symlink_path(workspace_root, save_path, save_path)?
+    validate_pin_rel_path(save_path, "save_path")?
+    reject_symlink_path(workspace_root, save_path, "save_path", save_path)?
     let in_ws = std.path.join(workspace_root, save_path)
     if exists(in_ws) { return in_ws }
     let pin_dir = std.path.parent(with_slashes(pin_file_path)) catch { NotFound { .. } => "." }
-    reject_symlink_path(pin_dir, save_path, save_path)?
+    reject_symlink_path(pin_dir, save_path, "save_path", save_path)?
     let beside_pin = std.path.join(pin_dir, save_path)
     if exists(beside_pin) { return beside_pin }
     ""
@@ -1186,7 +1338,9 @@ priv fn write_pin_to_test(
     }
 
     let pin = parse_pin_full(pin_file, read_file(pin_file)?)?
-    validate_pin_save_path(pin.save_path)?
+    validate_pin_rel_path(pin.save_path, "save_path")?
+    validate_pin_sibling_symlinks(workspace_root, pin_file, pin.shot_path, "shot_path")?
+    validate_pin_sibling_symlinks(workspace_root, pin_file, pin.annotated_shot_path, "annotated_shot_path")?
 
     let emitted_save = ""
     let copied_save_dest = ""
@@ -1266,11 +1420,13 @@ priv fn read_pin_record(c: std.json.Cursor, total_len: u64) -> Option<(PinSummar
     }
     .Some((PinSummary {
         id: c.str_or("id", "")?
+        source: c.str_or("source", "")?
         node_path: c.str_or("node_path", "")?
         node_type: c.str_or("node_type", "")?
         handle: c.str_or("handle", "")?
         note: c.str_or("note", "")?
         shot_path: c.str_or("shot_path", "")?
+        annotated_shot_path: c.str_or("annotated_shot_path", "")?
         pos_x
         pos_y
         state_nodes
@@ -1353,6 +1509,7 @@ pub fn run_pins_command(
         let type_note = if p.node_type != "" { " (${p.node_type})" } else { "" }
         out.push("[${p.id}] $where$handle_note$type_note: ${p.note}\n")
         if p.shot_path != "" { out.push("  shot: ${p.shot_path}\n") }
+        if p.annotated_shot_path != "" { out.push("  annotated: ${p.annotated_shot_path}\n") }
         if p.state_nodes > 0 { out.push("  state: ${p.state_nodes} Blood ${if p.state_nodes == 1 { "node" } else { "nodes" }}\n") }
     }
     std.sys.Stdio.write_out(out)?
