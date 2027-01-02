@@ -222,7 +222,7 @@ pub fn Guard.decide(me: Guard, tick: i64, actor_id: i64, dist: f64) needs { gdbl
 }
 ```
 
-In a game package (not just a rules package), add `Dep { name: "gdblood_state" }` to `package.blood`. In pure `State._process` ticks, keep ticks effect-free with `provide { gdblood_state.Trace.Off }`.
+In a game package (not just a rules package), add `Dep { name: "gdblood_state" }` to `package.blood`. In pure `State._process` or hot simulation ticks, wrap the outer boundary once with `provide { gdblood_state.Trace.Off } { w.tick_traced() }` instead of re-providing inside inner loops. For release simulation and benchmark builds, pass `--lto full` so cross-shard inlining stays uniform (`anomalyco/blood#15138`); treat `@inline` on hot leaf math helpers as something to measure rather than assuming a win under `--lto off`.
 
 For quick Godot-side node events that already have `needs { gdblood.Godot }`, you can also write directly to the same debug-only ring buffer (`gdblood.trace` / `gdblood.trace_decision` compile to no-ops in release builds):
 

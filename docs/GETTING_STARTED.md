@@ -39,7 +39,8 @@ automatically, and `gdblood new` works standalone with zero manual cloning.
 ### Create your first game
 
 ```sh
-gdblood new my-game
+gdblood new my-game                    # 2D starter (default)
+gdblood new --template 3d my-3d-game   # 3D Forward+ starter (Node3D, CharacterBody3D, Camera3D, HUD)
 cd my-game && gdblood check && gdblood play run tests/smoke.play
 ```
 
@@ -328,6 +329,8 @@ the number. So it misses:
 - a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds
 
 There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
+
+Untyped integer range literals like `for i in 1..=3` or `for i in 0..8` default to unsigned `u64` in Blood. Subtracting below zero (such as `i - 1` when `i == 0`) traps on underflow, and passing the loop variable to Godot APIs expecting `i64` or `i32` produces a type mismatch. Type the start bound explicitly (`for i in 1i64..=3` or `for i in 0i32..8`) whenever you need signed arithmetic.
 
 ### Angles in rules
 
@@ -853,7 +856,9 @@ gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
 
 Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
 `look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release`
-and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`.
+and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`. Note that holding a mouse button with explicit coordinates (`hold x,y right anywhere`) moves the cursor to `(x, y)` before pressing, which produces a large synthetic mouse-motion delta when the game uses `MOUSE_MODE_CAPTURED` (such as 3D freelook cameras); omit coordinates (`hold right`) when mouse capture is active.
+
+`play` honors `[rendering]` `renderer/rendering_method` from `project.godot` (defaulting to `forward_plus` when omitted) and reports the active `renderer`, `driver`, `adapter`, `requested_renderer`, and `renderer_mismatch` on `status`, every `shot`, `play run --json`, and `diff-shots`. Override with `--renderer auto|forward_plus|mobile|gl_compatibility` (or `GDBLOOD_PLAY_RENDERER`): `--renderer auto` falls back loudly with `[gl_compatibility != project forward_plus!]` if Vulkan is unavailable under Linux Xvfb, while an explicit `--renderer` exits `2` on launch failure or mismatch (and cannot be combined with `--headless`). Linux keeps Xvfb as the default so windows never hijack your desktop; pass `--display inherit` (or `GDBLOOD_PLAY_DISPLAY=inherit`) to opt in to a GPU display or wrapper such as `godot-stage`.
 
 `play` turns vsync off, and the game reads it like that. A settings screen shows it as off, and may save that.
 
@@ -1281,7 +1286,9 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
 
 - **Signals.** A handler's constant knows its class and its arguments. A misspelled one, one for other
   arguments, and one of another class do not compile. The handler of a Blood class's signal gets the
-  signal's struct.
+  signal's struct. Never call `reload_current_scene()` synchronously inside a `Button` `pressed` handler — tearing down
+  the scene tree mid-signal dispatch can error or trap when the handler unwinds; defer it instead (for example via
+  `me.after(0.0, ...)` or `tree.as_object().call_deferred("reload_current_scene", [])`).
 - **Other Blood classes.** `RatingsChart.new()` creates one, and its functions are called as they are, without going
   through Godot: `chart.show(ratings)`. `RatingsChart.none()` is no object yet. `RatingsChart.downcast(object)` finds
   the Blood object behind an engine object, and `chart.as_object()` goes the other way. Where the engine wants a node, a

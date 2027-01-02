@@ -302,11 +302,16 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
     if parent != "" && !shows_all { for name in docs.api.method_names(docs.workspace, parent)? { inherited.insert(name.clone()) } }
     let own: Vec<FunctionDeclaration> = []
     let names: Set<str> = Set.new()
+    let synthesized: Vec<str> = []
     let is_singleton = docs.api.is_singleton(docs.workspace, class_name)?
     // A method has the object as its first parameter, and one of a singleton does not.
     let object: u64 = if is_singleton { 0 } else { 1 }
     for function in docs.api.api.functions_of(class_name) {
-        if function.name != "new" && (is_per_class(function.name) || inherited.contains(function.name)) { continue }
+        if function.name != "new" && is_per_class(function.name) {
+            if !synthesized.contains(function.name) { synthesized.push(function.name.clone()) }
+            continue
+        }
+        if inherited.contains(function.name) { continue }
         own.push(function.clone())
         names.insert(function.name.clone())
     }
@@ -332,6 +337,7 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
     }
     let lines: Vec<str> = [std.text.join(line, " extends ")]
     if is_singleton { lines.push("  there is only one: gdblood.$class_name.method(..). For its signals, and as an object: gdblood.$class_name.singleton()") }
+    if !synthesized.is_empty() { lines.push("  gdblood helpers: ${std.text.join(synthesized, ", ")}") }
     if !pairs.is_empty() { lines.push("  pairs: ${std.text.join(pairs, "; ")}") }
     for shown in methods { lines.push(shown.clone()) }
     for shown in signals { lines.push(shown.clone()) }
@@ -605,14 +611,43 @@ priv fn DocsReader.find_names(docs: DocsReader, part: str) -> Vec<str> {
     for name in docs.api.api.constants { if name.lower().contains(part) { found.push(name.clone()) } }
     for name in docs.api.bindings.enums.enums.keys() { if name.contains(".") && name.lower().contains(part) { found.push(name.clone()) } }
     for path in docs.api.bindings.enums.find(part) { if !found.contains(path) { found.push(path.clone()) } }
+    rank_find_names(found, part)
+}
+
+/// Ranks `--find` results: exact habit matches first, then exact symbol matches,
+/// then deduplicated substring habit matches (1 primary name per habit), then remaining partial symbols.
+pub fn rank_find_names(found: Vec<str>, part: str) -> Vec<str> {
     let best: Vec<str> = []
-    for habit in habits() { for name in habit.names { if name == part { best.push(name.clone()) } } }
+    let exact_habits: Set<str> = Set.new()
+    for habit in habits() {
+        let primary = if habit.names.is_empty() { "" } else { habit.names[0].clone() }
+        for name in habit.names {
+            if name == part {
+                if !best.contains(name) { best.push(name.clone()) }
+                if primary != "" { exact_habits.insert(primary.clone()) }
+            }
+        }
+    }
     let rest: Vec<str> = []
     for name in found {
         let (_, last) = split_owner(name)
-        if last.lower() == part { best.push(name.clone()) } else { rest.push(name.clone()) }
+        if last.lower() == part {
+            if !best.contains(name) { best.push(name.clone()) }
+        } else if !rest.contains(name) {
+            rest.push(name.clone())
+        }
     }
-    for name in rest { best.push(name.clone()) }
+    for habit in habits() {
+        if habit.names.is_empty() { continue }
+        let primary = habit.names[0].clone()
+        if exact_habits.contains(primary) || best.contains(primary) { continue }
+        if habit.names.any({ alias => alias.contains(part) }) {
+            best.push(primary)
+        }
+    }
+    for name in rest {
+        if !best.contains(name) { best.push(name.clone()) }
+    }
     best
 }
 

@@ -1,0 +1,91 @@
+namespace my_game
+
+/// The root of `godot/main.tscn` for the 3D starter: moves a `CharacterBody3D` player with WASD
+/// and updates the HUD when the player moves or reaches the target.
+@derive(gdblood.Class)
+pub struct Main.State {
+    pub node: gdblood.Node3D
+    @gdblood.Class(export) pub move_speed: f64 = 6.0
+    pub steps: i64 = 0
+    pub player_x: f64 = 0.0
+    pub player_z: f64 = 0.0
+    pub reached_target: bool = false
+    @gdblood.Class(node: "Player") pub player: gdblood.CharacterBody3D
+    @gdblood.Class(node: "Target") pub target: gdblood.StaticBody3D
+    @gdblood.Class(node: "Hud/Label") pub hud_label: gdblood.Label
+}
+
+/// Pure horizontal velocity computation for WASD movement (unit-testable without Godot).
+pub fn horizontal_velocity(input_x: f64, input_z: f64, speed: f64) -> (f64, f64) {
+    let sq = input_x * input_x + input_z * input_z
+    if sq <= 0.0001 { return (0.0, 0.0) }
+    let inv = if sq > 1.0 { 1.0 / std.f64.sqrt(sq) } else { 1.0 }
+    (input_x * inv * speed, input_z * inv * speed)
+}
+
+/// Pure state update recording the player's latest position and target proximity.
+pub fn Main.State.record_position(mut s: Main.State, x: f64, z: f64, target_x: f64, target_z: f64) {
+    let dx = x - s.player_x
+    let dz = z - s.player_z
+    if dx * dx + dz * dz > 0.000001 {
+        s.steps += 1
+        s.player_x = x
+        s.player_z = z
+    }
+    let tx = x - target_x
+    let tz = z - target_z
+    if tx * tx + tz * tz <= 4.0 {
+        s.reached_target = true
+    }
+}
+
+pub fn hud_text(steps: i64, reached_target: bool) -> str {
+    if reached_target {
+        "My Game — Target reached ($steps steps)"
+    } else if steps == 0 {
+        "My Game — WASD to move"
+    } else {
+        "My Game — Moved ($steps steps)"
+    }
+}
+
+pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
+    s.hud_label.set_text(hud_text(s.steps, s.reached_target))
+}
+
+pub fn Main._physics_process(me: Main, _delta: f64) needs { gdblood.Godot } {
+    let input_x = gdblood.Input.get_axis("move_left", "move_right")
+    let input_z = gdblood.Input.get_axis("move_forward", "move_back")
+    let (vx, vz) = horizontal_velocity(input_x, input_z, me.move_speed())
+    let player = me.player()
+    player.set_velocity(gdblood.Vector3.new(vx.to_f32(), 0.0f32, vz.to_f32()))
+    let _ = player.move_and_slide()
+    if vx != 0.0 || vz != 0.0 {
+        let pos = player.get_position()
+        let target_pos = me.target().get_position()
+        me.edit() { mut s =>
+            s.record_position(pos.x.to_f64(), pos.z.to_f64(), target_pos.x.to_f64(), target_pos.z.to_f64())
+        }
+    }
+}
+
+test "horizontal_velocity normalizes diagonal input and scales by speed" {
+    let (zx, zz) = horizontal_velocity(0.0, 0.0, 6.0)
+    assert zx == 0.0 && zz == 0.0
+    let (fx, fz) = horizontal_velocity(0.0, -1.0, 6.0)
+    assert fx == 0.0 && fz == -6.0
+    let (dx, dz) = horizontal_velocity(1.0, 1.0, 10.0)
+    let mag_sq = dx * dx + dz * dz
+    assert mag_sq > 99.0 && mag_sq < 101.0
+}
+
+test "record_position counts movement steps and detects target proximity" {
+    let s = Main.State.blank()
+    assert hud_text(s.steps, s.reached_target) == "My Game — WASD to move"
+    s.record_position(0.0, -1.5, 0.0, -4.0)
+    assert s.steps == 1 && !s.reached_target
+    assert hud_text(s.steps, s.reached_target) == "My Game — Moved (1 steps)"
+    s.record_position(0.0, -3.0, 0.0, -4.0)
+    assert s.steps == 2 && s.reached_target
+    assert hud_text(s.steps, s.reached_target) == "My Game — Target reached (2 steps)"
+}

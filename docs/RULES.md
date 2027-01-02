@@ -12,7 +12,10 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   in `changed`, or in a function with `me`. Blood's own error advises `needs`; the line gdblood prints above it says what to do. A
   rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`. Helper functions in pure packages can still ask for
   `needs { gdblood_state.Trace }` or `needs { std.Log }` — both carry zero-cost defaults (`gdblood_state.Trace.Off` and
-  `std.Log.Null`), so pure rules can call them with no `needs` of their own.
+  `std.Log.Null`), so pure rules can call them with no `needs` of their own. For hot traced simulations, wrap the outer tick
+  boundary once with `provide { gdblood_state.Trace.Off } { w.tick_traced() }` instead of re-providing inside inner loops, and
+  build release simulation or benchmark runs with `--lto full` so cross-module inlining does not depend on codegen shard luck
+  (`anomalyco/blood#15138`; measure `@inline` on hot leaf math helpers rather than assuming it speeds up `--lto off` builds).
 - **A mistake in a rule changes nothing**: the object keeps the state from before it.
 - **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
   `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
@@ -221,6 +224,11 @@ type. It calls this a trap.
   defaults. The log names the object that lost them. Other objects keep theirs.
 - **A trap ends everything up to the call from Godot.** If one Blood object calls another and an `assert`
   fails in the second, both stop.
+- **Untyped range loops default to unsigned `u64`.** `for i in 1..=3` and `for i in 0..n` iterate over `u64`, so
+  subtracting below zero traps on underflow. Write `for i in 1i64..=3` (or `0i32..n`) when signed arithmetic is needed.
+- **Defer `reload_current_scene()` from UI signals.** Calling `reload_current_scene()` directly inside a `Button`
+  `pressed` handler destroys the emitting node mid-dispatch; defer it via `me.after(0.0, ...)` or
+  `tree.as_object().call_deferred("reload_current_scene", [])`.
 - **Endless recursion inside Blood does end the game**, also in a background job. Running out of stack is not a trap. If
   the calls go through Godot, as in a `_set` that sets its own property by name, only the innermost one fails, with
   "Stack overflow" in the log.

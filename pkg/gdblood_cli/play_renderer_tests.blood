@@ -1,0 +1,129 @@
+namespace gdblood_cli
+
+test "project_rendering_method parses rendering section and ignores comments, CRLF, and feature overrides" {
+    // Absent -> default forward_plus.
+    assert project_rendering_method("[application]\nconfig/name=\"Demo\"\n") == "forward_plus"
+
+    // Exact match in [rendering].
+    let gl = "[application]\r\nconfig/name=\"Demo\"\r\n\r\n[rendering]\r\nrenderer/rendering_method=\"gl_compatibility\"\r\n"
+    assert project_rendering_method(gl) == "gl_compatibility"
+
+    // Ignores feature-tag overrides like `.mobile` and `;` comments.
+    let overrides = """
+        [application]
+        config/name="Demo"
+        renderer/rendering_method="gl_compatibility"
+
+        [rendering]
+        ; renderer/rendering_method="gl_compatibility"
+        renderer/rendering_method.mobile="mobile"
+        renderer/rendering_method.gl_compatibility="gl_compatibility"
+        """
+    assert project_rendering_method(overrides) == "forward_plus"
+
+    // Explicit mobile with trailing comment and CRLF.
+    let mob = "[rendering]\r\nrenderer/rendering_method=\"mobile\" ; comment\r\nrenderer/rendering_method.web=\"gl_compatibility\"\r\n"
+    assert project_rendering_method(mob) == "mobile"
+
+    // Feature override before exact key does not shadow exact key.
+    let mixed = "[rendering]\nrenderer/rendering_method.mobile=\"gl_compatibility\"\nrenderer/rendering_method=\"forward_plus\"\n"
+    assert project_rendering_method(mixed) == "forward_plus"
+}
+
+test "renderer and display option parsing, precedence, and headless conflict detection" {
+    assert parse_renderer_option("auto")? == "auto"
+    assert parse_renderer_option("forward_plus")? == "forward_plus"
+    assert parse_renderer_option("MOBILE")? == "mobile"
+    assert parse_renderer_option("gl_compatibility")? == "gl_compatibility"
+    assert (try parse_renderer_option("vulkan")).is_err()
+    assert (try parse_renderer_option("")).is_err()
+
+    assert !is_explicit_renderer("auto")
+    assert is_explicit_renderer("forward_plus")
+    assert is_explicit_renderer("mobile")
+    assert is_explicit_renderer("gl_compatibility")
+
+    // Precedence: CLI > script > env > auto.
+    assert resolve_renderer_option("mobile", "gl_compatibility", .Some("forward_plus"))? == "mobile"
+    assert resolve_renderer_option("", "gl_compatibility", .Some("forward_plus"))? == "gl_compatibility"
+    assert resolve_renderer_option("", "", .Some("forward_plus"))? == "forward_plus"
+    assert resolve_renderer_option("auto", "", .Some("forward_plus"))? == "auto"
+    assert resolve_renderer_option("", "", .None)? == "auto"
+
+    // Display option precedence.
+    assert parse_display_option("xvfb")? == "xvfb"
+    assert parse_display_option("inherit")? == "inherit"
+    assert (try parse_display_option("wayland")).is_err()
+    assert resolve_display_option("inherit", "xvfb", .Some("xvfb"))? == "inherit"
+    assert resolve_display_option("", "inherit", .None)? == "inherit"
+    assert resolve_display_option("", "", .Some("inherit"))? == "inherit"
+    assert resolve_display_option("", "", .None)? == "xvfb"
+
+    // Headless conflicts only with explicit renderers.
+    assert headless_renderer_conflict(true, "auto") is .None
+    assert headless_renderer_conflict(false, "forward_plus") is .None
+    assert headless_renderer_conflict(true, "forward_plus") is .Some(_)
+    assert headless_renderer_conflict(true, "mobile") is .Some(_)
+    assert headless_renderer_conflict(true, "gl_compatibility") is .Some(_)
+}
+
+test "choose_launch_rendering_method and Vulkan ICD probing behave cleanly across platforms" {
+    // Under Linux Xvfb + auto without Vulkan ICD -> skip straight to gl_compatibility.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: false }) == "gl_compatibility"
+    // Under Linux Xvfb + auto WITH Vulkan ICD -> attempt forward_plus.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: true }) == "forward_plus"
+    // Under Linux Xvfb + strict -> always attempt requested even without ICD so failure is explicit.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_strict: true, is_linux: true, display_mode: "xvfb", vulkan_icd_present: false }) == "forward_plus"
+    // Under Linux --display inherit -> always pass requested.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "inherit", vulkan_icd_present: false }) == "forward_plus"
+    // Under non-Linux -> always pass requested.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: false, display_mode: "xvfb", vulkan_icd_present: false }) == "forward_plus"
+    // Forced GL fallback after Vulkan crash in auto mode -> gl_compatibility.
+    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: true, force_gl_fallback: true }) == "gl_compatibility"
+
+    assert format_renderer_badge("forward_plus", "vulkan", "forward_plus", false) == "[forward_plus / vulkan]"
+    assert format_renderer_badge("gl_compatibility", "opengl3", "forward_plus", true) == "[gl_compatibility != project forward_plus!]"
+    assert format_renderer_badge("dummy", "dummy", "forward_plus", false) == "[dummy / dummy]"
+
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-icd-")?
+        defer { let _ = try dir.close() }
+        let empty_dir = std.path.join(dir.path(), "empty")
+        let icd_dir = std.path.join(dir.path(), "icd")
+        std.sys.Fs.make_dir_all(empty_dir)?
+        std.sys.Fs.make_dir_all(icd_dir)?
+        assert !has_vulkan_icd_in(.None, .None, [empty_dir.clone()])
+        let icd_json = std.path.join(icd_dir, "lvp_icd.json")
+        write_file(icd_json, "{}\n")?
+        assert has_vulkan_icd_in(.None, .None, [empty_dir.clone(), icd_dir.clone()])
+        assert has_vulkan_icd_in(.Some(icd_json.clone()), .None, [empty_dir.clone()])
+        assert !has_vulkan_icd_in(.Some(std.path.join(dir.path(), "missing.json")), .None, [icd_dir.clone()])
+        assert has_vulkan_icd_in(.None, .Some(icd_json.clone()), [empty_dir.clone()])
+    } catch { _ => { assert false } }
+}
+
+test "PLAY_USAGE stays concise and CLI parsers accept --renderer and --display" {
+    let lines = PLAY_USAGE.lines()
+    assert lines.len() <= 30
+    assert lines[0].starts_with("Usage: gdblood play start")
+
+    let gf = parse_global_play_flags(["--renderer", "forward_plus", "--display", "inherit", "start", "look"])
+    assert gf.error == "" && gf.renderer == "forward_plus" && gf.display == "inherit" && gf.words == ["start", "look"]
+
+    let gf_eq = parse_global_play_flags(["--renderer=mobile", "--display=xvfb", "status"])
+    assert gf_eq.error == "" && gf_eq.renderer == "mobile" && gf_eq.display == "xvfb" && gf_eq.words == ["status"]
+
+    let (sess, is_close, rest) = provide { std.sys.Host } {
+        read_cli_start_options(["--renderer", "forward_plus", "--display", "inherit", "--close", "look"])?
+    }
+    assert sess.renderer == "forward_plus" && sess.display == "inherit" && is_close && rest == ["look"]
+
+    let ro = read_run_options(["--renderer", "gl_compatibility", "--display=inherit", "tests/smoke.play"])?
+    assert ro.renderer == "gl_compatibility" && ro.display == "inherit" && ro.files == ["tests/smoke.play"]
+
+    assert is_direct_play_script(["--renderer", "forward_plus", "--display", "inherit", "tests/smoke.play"])
+    assert is_direct_play_script(["--renderer=mobile", "--display=inherit", "tests/smoke.play"])
+
+    let ds = parse_diff_shots_args(["HEAD~1..HEAD", "tests/smoke.play", "--renderer", "forward_plus", "--display", "inherit"], "")?
+    assert ds.renderer == "forward_plus" && ds.display == "inherit"
+}

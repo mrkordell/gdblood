@@ -135,7 +135,9 @@ def check_pictures(path: str) -> None:
     if not HAS_SCREEN:
         refuses("draws nothing", "shot", path)
         return
-    expect("the picture", ask("shot", path).get("text"), f"{path}, 1152x648")
+    shot_ans = ask("shot", path)
+    expect("the picture", shot_ans.get("text", "").startswith(f"{path}, 1152x648 ["), True)
+    expect("the picture renderer field", bool(shot_ans.get("value", {}).get("renderer")), True)
     expect("a viewport's texture in the first picture", value(f"pixel('{path}', 1050, 350)"), "00ff00")
     expect("the patch at first", value(f"pixel('{path}', 20, 310)"), "ffffff")
     ask("press", "Paint")

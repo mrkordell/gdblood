@@ -57,3 +57,61 @@ test "new_game installs starter smoke.play and project agent skill refreshed by 
         }
     }
 }
+
+test "new_game --template 3d overlays 4 pure-text files and 2d skips templates directory" {
+    assert parse_template("2d")? == "2d"
+    assert parse_template("3D")? == "3d"
+    assert (try parse_template("fps")).is_err()
+
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-new-3d-test-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let fake_gd = std.path.join(root, "fake_gdblood")
+        for dir in [
+            "pkg/gdblood", "pkg/gdblood_sys", "pkg/gdblood_state"
+            "starter/my_game", "starter/godot", "starter/tests"
+            "starter/templates/3d/my_game", "starter/templates/3d/godot", "starter/templates/3d/tests"
+            "starter_existing"
+        ] {
+            std.sys.Fs.make_dir_all(std.path.join(fake_gd, dir))?
+        }
+        for (rel, body) in [
+            ("workspace.blood", "Workspace { members: [\"pkg/gdblood\"] }\n")
+            ("LICENSE", "MIT\n")
+            ("NOTICE", "NOTICE\n")
+            ("THIRD_PARTY_LICENSES.md", "# Third party\n")
+            ("starter/workspace.blood", "Workspace { members: [\".gdblood/engine/gdblood\", \"my_game\"] }\n")
+            ("starter/my_game/package.blood", "Package { name: \"my_game\" }\n")
+            ("starter/my_game/main.blood", "namespace my_game // 2d\n")
+            ("starter/godot/project.godot", "config/name=\"My Game\"\n")
+            ("starter/godot/main.tscn", "[gd_scene format=3]\n[node name=\"Main\" type=\"Main\"]\n")
+            ("starter/godot/my_game.gdextension", "[configuration]\ncompatibility_minimum = \"4.7\"\n")
+            ("starter/tests/smoke.play", "start res://main.tscn\n")
+            ("starter/templates/3d/my_game/main.blood", "namespace my_game // 3d My Game\n")
+            ("starter/templates/3d/godot/project.godot", "config/name=\"My Game\"\n[rendering]\nrenderer/rendering_method=\"forward_plus\"\n")
+            ("starter/templates/3d/godot/main.tscn", "[gd_scene format=3]\n[node name=\"Player\" type=\"CharacterBody3D\"]\n")
+            ("starter/templates/3d/tests/smoke.play", "start res://main.tscn --seed 1\naudit --geometry --fail-on error\n")
+        ] {
+            std.sys.Fs.write_atomic(std.path.join(fake_gd, rel), std.bytes.of_str(body).view_of())?
+        }
+
+        // Default 2d skips templates/ directory completely.
+        let target_2d = std.path.join(root, "orbit-2d")
+        new_game(fake_gd, target_2d)?
+        assert !exists(std.path.join(target_2d, "templates"))
+        assert std.sys.Fs.read_text(std.path.join(target_2d, "orbit_2d/main.blood"))?.contains("// 2d")
+
+        // 3d overlays the 4 files with name/title substitution and keeps shared base files.
+        let target_3d = std.path.join(root, "orbit-3d")
+        new_game(fake_gd, target_3d, DEFAULT_GODOT_API, "3d")?
+        assert !exists(std.path.join(target_3d, "templates"))
+        assert exists(std.path.join(target_3d, "orbit_3d/package.blood"))
+        assert exists(std.path.join(target_3d, "godot/orbit_3d.gdextension"))
+        assert std.sys.Fs.read_text(std.path.join(target_3d, "orbit_3d/main.blood"))?.contains("namespace orbit_3d // 3d Orbit 3d")
+        assert std.sys.Fs.read_text(std.path.join(target_3d, "godot/project.godot"))?.contains("renderer/rendering_method=\"forward_plus\"")
+        assert std.sys.Fs.read_text(std.path.join(target_3d, "godot/main.tscn"))?.contains("CharacterBody3D")
+        assert std.sys.Fs.read_text(std.path.join(target_3d, "tests/smoke.play"))?.contains("audit --geometry")
+    }
+}

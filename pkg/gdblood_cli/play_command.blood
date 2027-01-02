@@ -11,7 +11,8 @@ pub const PLAY_USAGE: str = """
            gdblood play help more
 
     Plays a Godot game with nobody at the screen (frozen between commands).
-    Global flags: `--json`, `--quiet` (no turn delta), `--ui-only` (skip Blood state reads), `--in DIR`.
+    Global flags: `--json`, `--quiet` (no turn delta), `--ui-only` (skip Blood state reads),
+                  `--renderer auto|forward_plus|mobile|gl_compatibility`, `--display inherit`, `--in DIR`.
 
     Core commands
       "look [NODE] [--interactive] [--filter TEXT]"  what is on screen (words, place, [@N] handle)
@@ -37,11 +38,12 @@ pub const PLAY_USAGE: str = """
 
 pub const PLAY_USAGE_MORE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only]
+                              [--renderer auto|forward_plus|mobile|gl_compatibility] [--display xvfb|inherit]
                               [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
                               [--game GAME] [--save FILE] [COMMAND ..]
-           gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
-           gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--channel-threshold N] [--headless] [--json]
-           gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N] [--headless] [--json]
+           gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--renderer MODE] [--display xvfb|inherit] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--channel-threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
+           gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
            gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
            gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
@@ -148,6 +150,10 @@ pub struct PlaySession {
     pub is_headless: bool = false
     /// Sticky `--ui-only` mode: skips Blood FFI state reads in turn deltas while keeping UI changes, modals, errors, and traces.
     pub is_ui_only: bool = false
+    /// Requested renderer mode (`""`/`"auto"`, `"forward_plus"`, `"mobile"`, `"gl_compatibility"`).
+    pub renderer: str = ""
+    /// Display mode on Linux (`""`/`"xvfb"`, or `"inherit"` to reuse caller's DISPLAY/WAYLAND_DISPLAY).
+    pub display: str = ""
     /// A save of the game to begin with. The game gets a copy.
     pub save: str = ""
     /// Ended by `stop`, and not by itself.
@@ -191,6 +197,12 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub hint: str = ""
     /// `debug` or `release`, as the library that runs says itself. In the answers to `start` and `status`.
     @std.Json(omit_empty) pub build: str = ""
+    /// Actual rendering method, driver, adapter, requested renderer, and mismatch flag (in `status` and `shot`).
+    @std.Json(omit_empty) pub renderer: str = ""
+    @std.Json(omit_empty) pub driver: str = ""
+    @std.Json(omit_empty) pub adapter: str = ""
+    @std.Json(omit_empty) pub requested_renderer: str = ""
+    @std.Json(omit_empty) pub renderer_mismatch: Option<bool> = .None
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -260,6 +272,26 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_quiet = flags.is_quiet
     let is_ui_only = flags.is_ui_only
     let is_close = flags.is_close
+    if flags.error != "" {
+        std.sys.Stdio.eprintln("gdblood: ${flags.error}")
+        return 2
+    }
+    let global_renderer = if flags.renderer != "" {
+        parse_renderer_option(flags.renderer) catch {
+            Stopped { reason } => {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+        }
+    } else { "" }
+    let global_display = if flags.display != "" {
+        parse_display_option(flags.display) catch {
+            Stopped { reason } => {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+        }
+    } else { "" }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
     left = normalize_single_diff_shots(left)
@@ -286,15 +318,15 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
     if left[0] == "diff-shots" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_diff_shots_command(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))?
+        return run_diff_shots_command(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()), global_renderer, global_display)?
     }
     if left[0] == "run" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only }, left.slice(1, left.len()))?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone() }, left.slice(1, left.len()))?
     }
     if is_direct_play_script(left) {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only }, left)?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone() }, left)?
     }
     if left[0] == "replay" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
@@ -322,9 +354,39 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let was_said: u64 = 0
     let place = PLAYED.clone()
     if verb == "start" {
-        let (started, start_close, rest) = read_cli_start_options(left.slice(1, left.len()))?
+        let (started, start_close, rest) = read_cli_start_options(left.slice(1, left.len())) catch {
+            Stopped { reason } => {
+                if reason.contains("`--renderer`") || reason.contains("`--display`") {
+                    std.sys.Stdio.eprintln("gdblood: $reason")
+                    return 2
+                }
+                fail Stopped { reason }
+            }
+        }
         is_close = is_close || start_close
         if is_ui_only { started.is_ui_only = true }
+        if started.renderer == "" && global_renderer != "" { started.renderer = global_renderer.clone() }
+        if started.display == "" && global_display != "" { started.display = global_display.clone() }
+        let resolved_renderer = resolve_renderer_option(started.renderer, "", std.sys.Env.var("GDBLOOD_PLAY_RENDERER")) catch {
+            Stopped { reason } => {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+        }
+        let _ = resolve_display_option(started.display, "", std.sys.Env.var("GDBLOOD_PLAY_DISPLAY")) catch {
+            Stopped { reason } => {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+        }
+        if headless_renderer_conflict(started.is_headless, resolved_renderer) is .Some(msg) {
+            if is_json {
+                show_answer(true, PlayAnswer { command: "start", error: msg.clone(), error_kind: "renderer_mismatch", ended: .Some(true) })?
+            } else {
+                std.sys.Stdio.eprintln("gdblood: $msg")
+            }
+            return 2
+        }
         if is_close {
             sweep_dead_oneshot_dirs(workspace.root)
             place = "$PLAYED/oneshot-${std.os.current_pid()}-${random_hex(3)?}"
@@ -343,10 +405,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         raw_commands = rest
     } else if verb == "again" {
         if !was_started { fail Stopped { reason: "there is no session to repeat" } }
+        if global_renderer != "" { session.renderer = global_renderer.clone() }
+        if global_display != "" { session.display = global_display.clone() }
         raw_commands = session.said.clone()
         was_said = raw_commands.len()
         for word in left.slice(1, left.len()) { raw_commands.push(word.clone()) }
     } else if verb != "stop" && !is_log {
+        if global_renderer != "" { session.renderer = global_renderer.clone() }
+        if global_display != "" { session.display = global_display.clone() }
         raw_commands = split_commands(left)
     }
     let commands: Vec<str> = []
@@ -403,7 +469,9 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         }
         first.waits = waits
         player.show(first)?
-        if first.error != "" || first.ended == .Some(true) { return 1 }
+        if first.error != "" || first.ended == .Some(true) {
+            return if first.error_kind == "renderer_mismatch" { 2 } else { 1 }
+        }
     } else if player.knowledge.project_state()? != player.session.state {
         std.sys.Stdio.eprintln("gdblood: files changed after this game started. `play again` and `play start` run the new ones.")
     }
@@ -510,11 +578,11 @@ pub fn is_direct_play_script(left: Vec<str>) -> bool {
     let i: u64 = 0
     while i < left.len() {
         let word = left[i]
-        if word == "--turn-deltas" || word == "--ui-only" || word == "--perf" || word.starts_with("--jobs=") || (word.starts_with("-j") && word.len() > 2) {
+        if word == "--turn-deltas" || word == "--ui-only" || word == "--perf" || word == "--headless" || word.starts_with("--jobs=") || word.starts_with("--renderer=") || word.starts_with("--display=") || (word.starts_with("-j") && word.len() > 2) {
             i += 1
             continue
         }
-        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" || word == "--sheet" || word == "--shots-dir" {
+        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" || word == "--sheet" || word == "--shots-dir" || word == "--renderer" || word == "--display" {
             if i + 1 >= left.len() { return false }
             i += 2
             continue
@@ -589,6 +657,14 @@ priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySe
             is_close = true
             continue
         }
+        if option.starts_with("--renderer=") {
+            session.renderer = parse_renderer_option(option["--renderer=".len()..])?
+            continue
+        }
+        if option.starts_with("--display=") {
+            session.display = parse_display_option(option["--display=".len()..])?
+            continue
+        }
         if i == words.len() { fail Stopped { reason: "$option needs a value" } }
         let value = words[i].clone()
         i += 1
@@ -597,6 +673,8 @@ priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySe
             "--save" => { session.save = value }
             "--scene" => { session.scene = value }
             "--size" => { session.size = value }
+            "--renderer" => { session.renderer = parse_renderer_option(value)? }
+            "--display" => { session.display = parse_display_option(value)? }
             "--max-fps" => { session.max_fps = std.num.max(number_in(value) ?? fail Stopped { reason: "--max-fps needs a number" }, 1) }
             "--patience" => { session.patience = number_in(value) ?? fail Stopped { reason: "--patience needs a number of seconds" } }
             "--seed" => { session.seed = number_in(value) ?? fail Stopped { reason: "--seed needs a number" } }
@@ -1145,26 +1223,85 @@ pub fn Player.prepare_game(p: Player, mut waits: Vec<Wait>) -> str needs { std.s
 /// Starts a game whose library and Godot import are already prepared.
 pub fn Player.start_prepared(mut p: Player, godot: str, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let project = std.path.join(p.root(), p.knowledge.game.project_folder)
-    p.launch(godot, project)?
-    let left = START_TIMEOUT_MS / PAUSE_MS
-    // `_play-session` gives a launcher this file via `GDBLOOD_WAITING`.
-    let line = LauncherLine { file: "${p.session.folder}/waiting" }
-    while left > 0 {
-        if p.is_running() {
-            line.note_start(mut waits)
-            return p.load_save()?
+    let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
+    let project_renderer = project_rendering_method(settings)
+    let renderer_mode = resolve_renderer_option(p.session.renderer, "", std.sys.Env.var("GDBLOOD_PLAY_RENDERER"))?
+    if headless_renderer_conflict(p.session.is_headless, renderer_mode) is .Some(msg) {
+        return PlayAnswer {
+            command: "start"
+            requested_renderer: renderer_mode
+            renderer_mismatch: .Some(true)
+            error_kind: "renderer_mismatch"
+            error: msg
+            ended: .Some(true)
         }
-        if is_session_over(p.session.folder) {
-            line.note_wait(mut waits)
-            if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
-            fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
-        }
-        pause()
-        if !line.is_waiting(PAUSE_MS * MILLISECOND, mut waits) { left -= 1 }
     }
-    line.note_wait(mut waits)
-    let _ = p.stop()?
-    fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
+    let is_strict = is_explicit_renderer(renderer_mode)
+    let requested_renderer = if is_strict { renderer_mode.clone() } else { project_renderer }
+    let display_mode = resolve_display_option(p.session.display, "", std.sys.Env.var("GDBLOOD_PLAY_DISPLAY"))?
+
+    let attempt: u64 = 0
+    while attempt < 2 {
+        let force_gl = attempt == 1
+        let launch_method = p.launch_with(godot, project, settings, requested_renderer, is_strict, display_mode, force_gl)?
+        let left = START_TIMEOUT_MS / PAUSE_MS
+        // `_play-session` gives a launcher this file via `GDBLOOD_WAITING`.
+        let line = LauncherLine { file: "${p.session.folder}/waiting" }
+        let failed_early = false
+        while left > 0 {
+            if p.is_running() {
+                line.note_start(mut waits)
+                let first = p.load_save()?
+                if !p.session.is_headless && first.renderer_mismatch == .Some(true) {
+                    if is_strict {
+                        let _ = p.stop()?
+                        first.error_kind = "renderer_mismatch"
+                        first.error = format_renderer_mismatch_cure(RendererSummary {
+                            requested: requested_renderer.clone()
+                            actual: first.renderer.clone()
+                            driver: first.driver.clone()
+                            adapter: first.adapter.clone()
+                        })
+                        first.ended = .Some(true)
+                        return first
+                    }
+                    std.sys.Stdio.eprintln(format_renderer_fallback_warning(first.renderer, first.driver, first.requested_renderer))
+                }
+                return first
+            }
+            if is_session_over(p.session.folder) {
+                line.note_wait(mut waits)
+                if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
+                failed_early = true
+                break
+            }
+            pause()
+            if !line.is_waiting(PAUSE_MS * MILLISECOND, mut waits) { left -= 1 }
+        }
+        if !failed_early {
+            line.note_wait(mut waits)
+            let _ = p.stop()?
+            fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
+        }
+        // Under `--renderer auto`, if Vulkan launch crashed before publishing the socket, retry once with gl_compatibility
+        // while keeping GDBLOOD_PLAY_REQUESTED_RENDERER so Stage 2 reports the mismatch loudly.
+        if attempt == 0 && !p.session.is_headless && !is_strict && launch_method != RENDERER_GL_COMPATIBILITY {
+            attempt += 1
+            continue
+        }
+        if !p.session.is_headless && is_strict {
+            return PlayAnswer {
+                command: "start"
+                requested_renderer: requested_renderer.clone()
+                renderer_mismatch: .Some(true)
+                error_kind: "renderer_mismatch"
+                error: "${format_renderer_mismatch_cure(RendererSummary { requested: requested_renderer.clone() })}\nIts last lines:\n${p.log(15)?}"
+                ended: .Some(true)
+            }
+        }
+        fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
+    }
+    fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
 }
 
 /// Builds the game and starts it over.
@@ -1182,7 +1319,17 @@ priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std
 }
 
 /// Ends the game that runs and starts the next, as one step that no other command can come between.
-priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// Returns the `--rendering-method` passed to Godot (empty when `--headless`).
+priv fn Player.launch_with(
+    mut p: Player,
+    godot: str,
+    project: str,
+    settings: str,
+    requested_renderer: str,
+    is_strict: bool,
+    display_mode: str,
+    force_gl_fallback: bool,
+) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let lock = p.lock()?
     defer lock.release()
     p.session.folder = p.saved_folder()?
@@ -1190,13 +1337,26 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     let tools = std.path.join(p.gdblood, GODOT_TOOLS)
     // Frames of one length, as many as there are steps of the physics, and none while nobody asks. On Wayland, Godot with
     // vsync waits a whole second now and then for a window that draws nothing.
-    let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
     let ticks = text_between(settings, "common/physics_ticks_per_second=", "\n") ?? "60"
     let size = if p.session.size == "" { own_size(settings, p.session.is_headless) } else { p.session.size.clone() }
     let godot_args: Vec<str> = [
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
-    if p.session.is_headless { godot_args.push("--headless") }
+    let launch_method = ""
+    if p.session.is_headless {
+        godot_args.push("--headless")
+    } else {
+        launch_method = choose_launch_rendering_method(LaunchRendererContext {
+            requested: requested_renderer.clone()
+            is_strict
+            is_linux: std.os.linux()
+            display_mode: display_mode.clone()
+            vulkan_icd_present: has_vulkan_icd()
+            force_gl_fallback
+        })
+        godot_args.push("--rendering-method")
+        godot_args.push(launch_method.clone())
+    }
     // Only sticky session `--ui-only` (e.g. `play start --ui-only` or `.play` `start --ui-only`) is baked into
     // the background Godot server process; one-shot `--ui-only` and `GDBLOOD_PLAY_UI_ONLY=1` apply per request.
     let env_changes: Vec<(str, str)> = [
@@ -1210,6 +1370,9 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
         ("GDBLOOD_PLAY_ROOT", p.root())
         ("GDBLOOD_PLAY_QUIET", if p.is_quiet { "1" } else { "0" })
         ("GDBLOOD_PLAY_UI_ONLY", if p.session.is_ui_only { "1" } else { "0" })
+        ("GDBLOOD_PLAY_REQUESTED_RENDERER", requested_renderer.clone())
+        ("GDBLOOD_PLAY_RENDERER_STRICT", if is_strict { "1" } else { "0" })
+        ("GDBLOOD_PLAY_DISPLAY", display_mode.clone())
     ]
     if p.user_data_dir != "" {
         std.sys.Fs.make_dir_all(p.user_data_dir)?
@@ -1225,6 +1388,7 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.session.said = []
     p.session.state = p.knowledge.project_state()?
     p.save()?
+    launch_method
 }
 
 /// The window that the project itself opens. One that is larger than the game stretches it, and without a window
@@ -1443,6 +1607,9 @@ pub struct GlobalPlayFlags {
     pub is_quiet: bool = false
     pub is_ui_only: bool = false
     pub is_close: bool = false
+    pub renderer: str = ""
+    pub display: str = ""
+    pub error: str = ""
 }
 
 /// Whether `GDBLOOD_PLAY_UI_ONLY=1` is set in the environment.
@@ -1450,14 +1617,17 @@ pub fn is_env_ui_only() -> bool needs { std.sys.Env } {
     (std.sys.Env.var("GDBLOOD_PLAY_UI_ONLY") ?? "").trim() == "1"
 }
 
-/// Extracts global `--json`, `--quiet`, `--ui-only`, and `--close` flags without stripping them from `type`, `say`, or after `--`.
+/// Extracts global `--json`, `--quiet`, `--ui-only`, `--close`, `--renderer`, and `--display` flags without stripping them from `type`, `say`, or after `--`.
 pub fn parse_global_play_flags(words: Vec<str>) -> GlobalPlayFlags {
     let out = GlobalPlayFlags {}
     let after_sep = false
-    for word in words {
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
         if word == "--" {
             after_sep = true
-            out.words.push(word.clone())
+            out.words.push(word)
             continue
         }
         let is_literal_verb = !out.words.is_empty() && (out.words[0] == "type" || out.words[0] == "say")
@@ -1478,7 +1648,33 @@ pub fn parse_global_play_flags(words: Vec<str>) -> GlobalPlayFlags {
             out.is_close = true
             continue
         }
-        out.words.push(word.clone())
+        if allow_global_flag && word == "--renderer" {
+            if i >= words.len() {
+                out.error = "`--renderer` needs a value (`auto`, `forward_plus`, `mobile`, or `gl_compatibility`)"
+                return out
+            }
+            out.renderer = words[i].clone()
+            i += 1
+            continue
+        }
+        if allow_global_flag && word.starts_with("--renderer=") {
+            out.renderer = word["--renderer=".len()..].clone()
+            continue
+        }
+        if allow_global_flag && word == "--display" {
+            if i >= words.len() {
+                out.error = "`--display` needs a value (`xvfb` or `inherit`)"
+                return out
+            }
+            out.display = words[i].clone()
+            i += 1
+            continue
+        }
+        if allow_global_flag && word.starts_with("--display=") {
+            out.display = word["--display=".len()..].clone()
+            continue
+        }
+        out.words.push(word)
     }
     out
 }
@@ -1562,6 +1758,11 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         held: c.str_or("held", "")?
         hint: c.str_or("hint", "")?
         build: c.str_or("build", "")?
+        renderer: c.str_or("renderer", "")?
+        driver: c.str_or("driver", "")?
+        adapter: c.str_or("adapter", "")?
+        requested_renderer: c.str_or("requested_renderer", "")?
+        renderer_mismatch: if c.get_field("renderer_mismatch")? is .Some(v) { .Some(v.as_bool()?) } else { .None }
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         error_kind: c.str_or("error_kind", "")?
@@ -1627,6 +1828,11 @@ priv fn show_answer(is_json: bool, answer: PlayAnswer) needs { std.sys.Stdio } f
     let out = "> ${answer.command}${if answer.frame is .Some(frame) { "   [frame $frame]" } else { "" }}\n"
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
     if answer.build != "" { out.push("${answer.build} build\n") }
+    if answer.renderer != "" && !answer.command.starts_with("shot") {
+        let badge = format_renderer_badge(answer.renderer, answer.driver, answer.requested_renderer, answer.renderer_mismatch == .Some(true))
+        let adapter_note = if answer.adapter != "" { " (${answer.adapter})" } else { "" }
+        out.push("renderer: $badge$adapter_note\n")
+    }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
