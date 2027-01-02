@@ -35,7 +35,7 @@ irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 
 - Installs `gdblood.exe`, `gdblood-clang.exe`, Blood `0.0.30` (with restored `std-store` proof timestamps), and
   `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` (or `-ToolsDir` / `GDBLOOD_TOOLS`).
 - Adds the tools and Blood directories to User `PATH` without duplicates (pass `-NoPath` or `GDBLOOD_NO_PATH=1` to skip).
-- Pin a release with `.\scripts\install.ps1 -Version v0.8.2` (or `$env:GDBLOOD_VERSION = 'v0.8.2'`).
+- Pin a release with `.\scripts\install.ps1 -Version v0.8.3` (or `$env:GDBLOOD_VERSION = 'v0.8.3'`).
 
 **macOS (`arm64`) and Linux (`x86_64`) (POSIX `sh`):**
 
@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
   no extra environment variables, and checks for Apple's Command Line Tools (`xcode-select --install`, Apple Clang 17+
   required on `arm64`).
 - On Linux, checks for Clang 16+ (`x86_64`) or Clang 18+ (`arm64`) and mentions `lld` when absent.
-- Pin a release with `| sh -s -- --version v0.8.2` (or `GDBLOOD_VERSION=v0.8.2`).
+- Pin a release with `| sh -s -- --version v0.8.3` (or `GDBLOOD_VERSION=v0.8.3`).
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -140,8 +140,10 @@ that looks finished.
   the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
   variables. To go back to a plain one, delete it and its `.made-from`.
 - **For another platform than this one**, the library has to be there with its `.made-from`, or the export fails.
-- **To keep the editor plugin scripts out of exported `.pck` archives**, set `exclude_filter="addons/gdblood/*"` in your
-  export preset (exported games only need the compiled extension library, not the editor plugin scripts).
+- **Editor plugin scripts are stripped automatically on export** by the gdblood export plugin (while keeping
+  `addons/gdblood/runtime/playtest_pins.gd` in debug and `playtest` exports for native F9 playtest pins, and stripping
+  it too in pure release exports). Do **not** set `exclude_filter="addons/gdblood/*"` in `export_presets.cfg`, or Godot
+  will drop `runtime/playtest_pins.gd` before the export plugin runs and silently disable playtest pins.
 - **Godot started from a desktop icon** may not have Blood on its PATH. gdblood then takes the Blood it used last.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
   library named in the message is the cause, whichever extension it belongs to.
@@ -155,8 +157,9 @@ compiles the native extension on each runner, exports with Godot 4.7.2, and uplo
 Prerequisites in your game repository:
 
 - Configure export presets named `"Linux"`, `"Windows Desktop"`, and `"macOS"` in `godot/export_presets.cfg`.
-- Set `exclude_filter="addons/gdblood/*"` on each preset so editor-only plugin scripts are left out of exported `.pck`
-  archives.
+- Do **not** add `addons/gdblood/*` to `exclude_filter` on your export presets — the gdblood export plugin already
+  excludes editor-only plugin scripts automatically while keeping `addons/gdblood/runtime/playtest_pins.gd` in debug and
+  `playtest` exports.
 - For macOS Apple Silicon exports, enable `textures/vram_compression/import_etc2_astc=true` under `[rendering]` in
   `godot/project.godot`.
 
@@ -169,7 +172,7 @@ on:
   pull_request:
 
 env:
-  GDBLOOD_VERSION: v0.8.2
+  GDBLOOD_VERSION: v0.8.3
   GODOT_VERSION: 4.7.2-stable
 
 jobs:

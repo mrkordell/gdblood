@@ -319,3 +319,112 @@ pub fn ensure_blood_host_for(
         std.sys.Fs.write_atomic(lib_path, built.view_of())?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
+
+/// Returns true if a Godot `export_presets.cfg` comma-separated `exclude_filter` matches
+/// `addons/gdblood/runtime/playtest_pins.gd` (case-insensitive `*`/`?` glob, matching Godot's `String.matchn()`).
+pub fn exclude_filter_blocks_runtime(exclude_filter: str) -> bool {
+    let rel_target = "addons/gdblood/runtime/playtest_pins.gd"
+    let res_target = "res://addons/gdblood/runtime/playtest_pins.gd"
+    for raw in exclude_filter.split(",") {
+        let pat = raw.trim().replace("\\", "/")
+        if pat == "" { continue }
+        if glob_match_ci(pat, rel_target) || glob_match_ci(pat, res_target) { return true }
+    }
+    false
+}
+
+/// Iterative case-insensitive `*`/`?` glob matcher matching Godot's `String.matchn()`.
+priv fn glob_match_ci(pattern: str, text: str) -> bool {
+    let q_byte: u8 = 63 // '?'
+    let star_byte: u8 = 42 // '*'
+    let p = std.bytes.of_str(std.text.ascii_lower_str(pattern))
+    let t = std.bytes.of_str(std.text.ascii_lower_str(text))
+    let pi: u64 = 0
+    let ti: u64 = 0
+    let star_pi: Option<u64> = .None
+    let star_ti: u64 = 0
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == q_byte || p[pi] == t[ti]) {
+            pi += 1
+            ti += 1
+        } else if pi < p.len() && p[pi] == star_byte {
+            star_pi = .Some(pi)
+            star_ti = ti
+            pi += 1
+        } else if star_pi is .Some(sp) {
+            pi = sp + 1
+            star_ti += 1
+            ti = star_ti
+        } else {
+            return false
+        }
+    }
+    while pi < p.len() && p[pi] == star_byte { pi += 1 }
+    pi == p.len()
+}
+
+priv fn parse_cfg_quoted_value(raw: str) -> str {
+    let trimmed = raw.trim()
+    if trimmed.len() >= 2 && trimmed.starts_with("\"") && trimmed.ends_with("\"") {
+        let inner = trimmed[1..trimmed.len() - 1].clone()
+        return inner.replace("\\\"", "\"").replace("\\\\", "\\")
+    }
+    trimmed
+}
+
+priv struct ExportPresetFilter {
+    section: str
+    line: u64
+    filter: str
+}
+
+/// Inspects `export_presets.cfg` text for presets whose `exclude_filter` strips `addons/gdblood/runtime/playtest_pins.gd`.
+pub fn check_export_presets_text(project_folder: str, text: str) -> Vec<Problem> {
+    let cfg_path = std.path.join(project_folder, "export_presets.cfg")
+    let section = ""
+    let preset_names: Vec<(str, str)> = []
+    let bad_filters: Vec<ExportPresetFilter> = []
+    let line_no: u64 = 0
+    for raw_line in without_returns(text).split("\n") {
+        line_no += 1
+        let line = raw_line.trim()
+        if line == "" || line.starts_with(";") || line.starts_with("#") { continue }
+        if line.starts_with("[") && line.ends_with("]") {
+            section = line[1..line.len() - 1].trim()
+            continue
+        }
+        if !section.starts_with("preset.") || section.contains(".options") { continue }
+        if line.starts_with("name=") {
+            let name = parse_cfg_quoted_value(line["name=".len()..].clone())
+            preset_names.push((section.clone(), name))
+        } else if line.starts_with("exclude_filter=") {
+            let filter = parse_cfg_quoted_value(line["exclude_filter=".len()..].clone())
+            if exclude_filter_blocks_runtime(filter) {
+                bad_filters.push(ExportPresetFilter { section: section.clone(), line: line_no, filter })
+            }
+        }
+    }
+    let problems: Vec<Problem> = []
+    for item in bad_filters {
+        let label = item.section.clone()
+        for (sec, name) in preset_names {
+            if sec == item.section && name != "" { label = name.clone() }
+        }
+        problems.push(Problem {
+            file: cfg_path.clone()
+            line: item.line
+            message: "export preset '$label' sets exclude_filter=\"${item.filter}\", which strips addons/gdblood/runtime/playtest_pins.gd before export plugins run and disables F9 playtest pins in debug/playtest exports. Remove addons/gdblood/* from exclude_filter (gdblood's export plugin already excludes editor-only plugin scripts automatically)"
+            kind: "warning"
+            stage: "scenes"
+        })
+    }
+    problems
+}
+
+/// Non-fatal check on `<project_folder>/export_presets.cfg` if present.
+pub fn check_export_presets(root: str, project_folder: str) -> Vec<Problem> needs { std.sys.Fs } {
+    let abs_path = std.path.join(std.path.join(root, project_folder), "export_presets.cfg")
+    if !exists(abs_path) { return [] }
+    let text = (try std.sys.Fs.read_text(abs_path)).ok() ?? return []
+    check_export_presets_text(project_folder, text)
+}

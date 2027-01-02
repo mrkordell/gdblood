@@ -508,7 +508,12 @@ func open_overlay(override_screen_pos := Vector2(-1.0, -1.0)) -> void:
 	_was_paused = tree.paused
 	_prev_mouse_mode = Input.mouse_mode
 	_captured_vp_size = vp.get_visible_rect().size
-	_captured_screen_pos = override_screen_pos if override_screen_pos.x >= 0.0 else vp.get_mouse_position()
+	if override_screen_pos.x >= 0.0:
+		_captured_screen_pos = override_screen_pos
+	elif _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_captured_screen_pos = _captured_vp_size * 0.5
+	else:
+		_captured_screen_pos = vp.get_mouse_position()
 	_captured_frame = Engine.get_process_frames()
 
 	tree.paused = true
@@ -723,7 +728,20 @@ func _control_text(node: Node) -> String:
 	return ""
 
 
-func _hit_test_control(root: Node, screen_pos: Vector2) -> Control:
+static func _is_fullscreen_passthrough_control(ctrl: Control, rect: Rect2, vp_rect: Rect2, text: String) -> bool:
+	if ctrl.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return false
+	if not text.strip_edges().is_empty():
+		return false
+	var vp_area := vp_rect.size.x * vp_rect.size.y
+	if vp_area <= 0.0:
+		return false
+	var clipped := rect.intersection(vp_rect)
+	return (clipped.size.x * clipped.size.y) >= vp_area * 0.5
+
+
+func _hit_test_control(root: Node, vp: Viewport, screen_pos: Vector2) -> Control:
+	var vp_rect := vp.get_visible_rect()
 	var best: Control = null
 	var best_area := INF
 	var best_depth := -1
@@ -738,11 +756,12 @@ func _hit_test_control(root: Node, screen_pos: Vector2) -> Control:
 			var ctrl: Control = node
 			var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
 			if rect.size.x > 0.0 and rect.size.y > 0.0 and rect.has_point(screen_pos):
-				var area := rect.size.x * rect.size.y
-				if depth > best_depth or (depth == best_depth and area <= best_area):
-					best = ctrl
-					best_depth = depth
-					best_area = area
+				if not _is_fullscreen_passthrough_control(ctrl, rect, vp_rect, _control_text(ctrl)):
+					var area := rect.size.x * rect.size.y
+					if depth > best_depth or (depth == best_depth and area <= best_area):
+						best = ctrl
+						best_depth = depth
+						best_area = area
 		var children := node.get_children()
 		for i in range(children.size() - 1, -1, -1):
 			stack.append([children[i], depth + 1])
@@ -790,12 +809,20 @@ func _capture_target_info(tree: SceneTree, vp: Viewport, screen_pos: Vector2) ->
 	_hit_rect = null
 	_hit_world = null
 
-	var ctrl := _hit_test_control(tree.root, screen_pos)
+	var ctrl := _hit_test_control(tree.root, vp, screen_pos)
 	var wh := _capture_world_hit(tree.root, vp, screen_pos)
 	if not wh.is_empty():
 		_hit_world = wh["data"]
 
-	if ctrl != null:
+	var prefer_world := _prev_mouse_mode == Input.MOUSE_MODE_CAPTURED and not wh.is_empty() and wh.get("collider", null) is Node
+	if prefer_world:
+		var col_node: Node = wh["collider"]
+		_hit_node = col_node
+		_hit_node_path = _short_path(tree.root, col_node)
+		_hit_node_type = col_node.get_class()
+		if col_node is Node3D:
+			_hit_node_visible = col_node.is_visible_in_tree()
+	elif ctrl != null:
 		_hit_node = ctrl
 		_hit_node_path = _short_path(tree.root, ctrl)
 		_hit_node_type = ctrl.get_class()

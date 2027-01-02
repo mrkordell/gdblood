@@ -5,7 +5,7 @@
 
 **The fastest, agent-first way to build Godot 4 games in [Blood](https://github.com/anomalyco/blood).**
 
-`gdblood` (`v0.8.2`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
+`gdblood` (`v0.8.3`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
 agent-ready game studio built around three pillars:
 
 1. **The best way to build a Godot game** — `@derive(gdblood.Class)` `ClassDB` classes, attachable `.blood` scripts

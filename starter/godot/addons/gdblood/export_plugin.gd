@@ -82,6 +82,10 @@ static func should_skip_export_file(path: String, include_runtime := false) -> b
 	return LibraryBuilder.should_skip_export_file(path, include_runtime)
 
 
+static func exclude_filter_blocks_runtime(exclude_filter: String) -> bool:
+	return LibraryBuilder.exclude_filter_blocks_runtime(exclude_filter)
+
+
 ## Returns true only when the guided SetupDialog should auto-open:
 ## NEVER auto-open when a prebuilt library already exists on disk AND matches the source (`SourceHash.UP_TO_DATE`),
 ## even if Blood/gdblood/compiler are missing or wrong version — playtesters must start Play immediately.
@@ -990,6 +994,10 @@ class LibraryBuilder:
 		_began = int(Time.get_unix_time_from_system())
 		_has_old_editor = false
 		_folder = ""
+		if _include_runtime:
+			var preset := get_export_preset()
+			if preset != null and LibraryBuilder.exclude_filter_blocks_runtime(preset.get_exclude_filter()):
+				push_warning("gdblood: export preset '%s' has exclude_filter='%s', which matches addons/gdblood/runtime/playtest_pins.gd. Godot applies exclude_filter before export plugins, silently stripping native F9 playtest pins from this build. Remove addons/gdblood/* from exclude_filter (gdblood already strips editor-only plugin scripts automatically)." % [preset.get_preset_name(), preset.get_exclude_filter()])
 		var configs := find_extensions()
 		if configs.is_empty():
 			return
@@ -1044,6 +1052,20 @@ class LibraryBuilder:
 
 	static func should_include_runtime_export(features: PackedStringArray, is_debug: bool) -> bool:
 		return is_debug or features.has("debug") or features.has("playtest")
+
+	## Returns true if a Godot export preset's comma-separated `exclude_filter` matches
+	## `addons/gdblood/runtime/playtest_pins.gd` (which Godot evaluates before export plugins,
+	## silently stripping native playtest pins from debug/`playtest` exports).
+	static func exclude_filter_blocks_runtime(exclude_filter: String) -> bool:
+		const REL_TARGET := "addons/gdblood/runtime/playtest_pins.gd"
+		const RES_TARGET := "res://addons/gdblood/runtime/playtest_pins.gd"
+		for raw_pat: String in exclude_filter.split(","):
+			var pat := raw_pat.strip_edges().replace("\\", "/")
+			if pat.is_empty():
+				continue
+			if REL_TARGET.matchn(pat) or RES_TARGET.matchn(pat):
+				return true
+		return false
 
 	## Returns true for files that should never be packaged into exported builds:
 	## generated/internal Blood artifacts and editor-only plugin scripts/metadata under `res://addons/gdblood/`.
