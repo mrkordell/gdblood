@@ -39,6 +39,19 @@ priv const START_BOOL_FLAGS: Vec<str> = ["--headless", "--ui-only"]
 priv const START_VALUE_FLAGS: Vec<str> = ["--game", "--save", "--scene", "--size", "--max-fps", "--patience", "--seed"]
 priv const PLAY_HAND_BUTTONS: Vec<str> = ["left", "right", "middle"]
 priv const PLAY_HAND_MODIFIERS: Vec<str> = ["shift", "ctrl", "alt", "meta"]
+priv const HOLD_ACTIVITY_VERBS: Vec<str> = [
+    "step", "frames", "wait", "mouse-delta", "expect", "audit", "shot"
+    "press", "click", "click-world", "hover", "hover-world"
+    "drag", "drag-world", "key", "action", "type", "wheel", "scroll", "call"
+]
+priv const KNOWN_KEY_NAMES: Vec<str> = [
+    "shift", "ctrl", "control", "alt", "meta", "super"
+    "space", "enter", "return", "tab", "escape", "esc"
+    "up", "down", "left", "right"
+    "backspace", "delete", "del", "home", "end", "pageup", "pagedown", "insert", "ins"
+    "capslock", "numlock", "scrolllock", "pause", "print"
+    "minus", "plus", "equal"
+]
 
 /// Runs `gdblood play lint [FILE.play ..] [--json]`.
 pub fn run_play_lint_command(here: str, is_json: bool, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
@@ -817,17 +830,22 @@ priv fn update_hold_tracking(path: str, line: ScriptLine, mut open_holds: Vec<Op
     let verb = line.verb
     let rest = if line.command.len() > verb.len() { line.command[verb.len()..].trim().clone() } else { "" }
     if verb == "hold" {
-        for name in held_names_of_hold(rest) {
-            open_holds.push(OpenHold { name: name.clone(), line: line.number, had_activity: false, is_quiet: line.is_quiet })
+        let raw_tokens = tokenize_preserving_quote_flag(rest)
+        let has_quiet_flag = raw_tokens.any({ pair => !pair.1 && pair.0 == "--quiet" })
+        let clean_tokens = strip_known_flags(raw_tokens)
+        let is_quiet = line.is_quiet || has_quiet_flag
+        for name in held_names_of_hold(clean_tokens) {
+            open_holds.push(OpenHold { name: name.clone(), line: line.number, had_activity: false, is_quiet })
         }
         return
     }
-    if verb == "step" || verb == "frames" || verb == "wait" || verb == "mouse-delta" || verb == "expect" || verb == "audit" || verb == "shot" {
+    if HOLD_ACTIVITY_VERBS.contains(verb) {
         for i in 0..open_holds.len() { open_holds[i].had_activity = true }
         return
     }
     if verb == "release" {
-        let targets = held_names_of_release(rest)
+        let clean_tokens = strip_known_flags(tokenize_preserving_quote_flag(rest))
+        let targets = held_names_of_release(clean_tokens)
         if targets.is_empty() {
             for held in open_holds {
                 if !held.had_activity && !held.is_quiet {
@@ -836,8 +854,8 @@ priv fn update_hold_tracking(path: str, line: ScriptLine, mut open_holds: Vec<Op
                         line: held.line
                         severity: "error"
                         code: "untested_hold"
-                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no `step`, `wait`, `mouse-delta`, or `expect` in between"
-                        fix: "add `step N` (or `wait`/`expect`) before `release`, or end `hold` with `quiet`"
+                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no action, `step`, `wait`, or `expect` in between"
+                        fix: "add an action, `step N`, `wait`, or `expect` before `release`, or end `hold` with `quiet`"
                     })
                 }
             }
@@ -853,8 +871,8 @@ priv fn update_hold_tracking(path: str, line: ScriptLine, mut open_holds: Vec<Op
                         line: held.line
                         severity: "error"
                         code: "untested_hold"
-                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no `step`, `wait`, `mouse-delta`, or `expect` in between"
-                        fix: "add `step N` (or `wait`/`expect`) before `release`, or end `hold` with `quiet`"
+                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no action, `step`, `wait`, or `expect` in between"
+                        fix: "add an action, `step N`, `wait`, or `expect` before `release`, or end `hold` with `quiet`"
                     })
                 }
             } else {
@@ -865,23 +883,50 @@ priv fn update_hold_tracking(path: str, line: ScriptLine, mut open_holds: Vec<Op
     }
 }
 
-priv fn held_names_of_hold(rest: str) -> Vec<str> {
-    let trimmed = rest.trim().clone()
-    if trimmed == "" { return ["input"] }
-    let tokens = split_quoted(trimmed)
-    if tokens.is_empty() { return ["input"] }
-    // `hold key Left` or `hold W` or `hold Ctrl+W`
-    if tokens.len() == 2 && std.text.lower(tokens[0]) == "key" {
-        return split_key_chord(tokens[1])
+priv fn is_single_key_name(raw: str) -> bool {
+    let low = std.text.lower(raw.trim())
+    if low == "" { return false }
+    if low.len() == 1 {
+        let c = low.byte(0)
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '=' || c == '[' || c == ']' || c == '/' || c == '.' || c == ';' || c == '\\'
     }
-    if tokens.len() == 1 && !tokens[0].contains(",") && !trimmed.starts_with("\"") && !trimmed.starts_with("'") {
-        return split_key_chord(tokens[0])
+    if low.starts_with("f") && low.len() >= 2 && low.len() <= 3 {
+        if number_in(low[1..].clone()) is .Some(n) && n >= 1 && n <= 24 { return true }
+    }
+    KNOWN_KEY_NAMES.contains(low)
+}
+
+priv fn is_key_token(raw: str) -> bool {
+    let trimmed = raw.trim().clone()
+    if trimmed == "" || trimmed.contains(",") { return false }
+    if trimmed.contains("+") {
+        let parts = trimmed.split("+")
+        let non_empty: u64 = 0
+        for part in parts {
+            if part == "" { continue }
+            if !is_single_key_name(part) { return false }
+            non_empty += 1
+        }
+        return non_empty >= 1
+    }
+    is_single_key_name(trimmed)
+}
+
+priv fn held_names_of_hold(tokens: Vec<(str, bool)>) -> Vec<str> {
+    if tokens.is_empty() { return ["input"] }
+    // `hold key Left` or `hold key Ctrl+W`
+    if tokens.len() == 2 && !tokens[0].1 && std.text.lower(tokens[0].0) == "key" {
+        return split_key_chord(tokens[1].0)
+    }
+    // Single unquoted key or modifier chord: `hold W`, `hold Shift`, `hold Ctrl+W`, `hold F12`
+    if tokens.len() == 1 && !tokens[0].1 && is_key_token(tokens[0].0) {
+        return split_key_chord(tokens[0].0)
     }
     // Mouse button hold: `hold 300,200 right shift` or `hold Crate`
     let names: Vec<str> = []
     let button = "left"
     for i in 1..tokens.len() {
-        for part in std.text.lower(tokens[i]).split("+") {
+        for part in std.text.lower(tokens[i].0).split("+") {
             if PLAY_HAND_BUTTONS.contains(part) { button = part.clone() }
             else if PLAY_HAND_MODIFIERS.contains(part) && !names.contains(part) { names.push(part.clone()) }
         }
@@ -890,17 +935,17 @@ priv fn held_names_of_hold(rest: str) -> Vec<str> {
     names
 }
 
-priv fn held_names_of_release(rest: str) -> Vec<str> {
-    let trimmed = rest.trim().clone()
-    if trimmed == "" { return [] }
-    let low = std.text.lower(trimmed)
-    if low.starts_with("mouse ") {
-        return [low["mouse ".len()..].trim().clone()]
+priv fn held_names_of_release(tokens: Vec<(str, bool)>) -> Vec<str> {
+    if tokens.is_empty() { return [] }
+    let first = std.text.lower(tokens[0].0)
+    if tokens.len() >= 2 && (first == "mouse" || first == "key") {
+        let rest_parts: Vec<str> = [tok.0.clone() for tok in tokens.slice(1, tokens.len())]
+        let joined = std.text.join(rest_parts, " ")
+        if first == "mouse" { return [std.text.lower(joined.trim())] }
+        return split_key_chord(joined)
     }
-    if low.starts_with("key ") {
-        return split_key_chord(low["key ".len()..].trim())
-    }
-    split_key_chord(low)
+    let all_parts: Vec<str> = [tok.0.clone() for tok in tokens]
+    split_key_chord(std.text.join(all_parts, " "))
 }
 
 priv fn split_key_chord(word: str) -> Vec<str> {

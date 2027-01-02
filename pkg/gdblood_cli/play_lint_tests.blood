@@ -135,6 +135,34 @@ test "play lint discovers tests/*.play cleanly for single-game, empty, and multi
     }
 }
 
+test "play lint accepts modifier/action hold chords, --quiet holds, and unquoted mouse target holds" {
+    let script = """
+        start --headless
+        hold Shift
+        press "Add"
+        release Shift
+        hold Ctrl
+        click "Unit"
+        release Ctrl
+        hold W
+        click-world Enemy
+        release W
+        hold Shift
+        key Space
+        release Shift
+        hold W --quiet
+        release W --quiet
+        hold Crate
+        step 5
+        release mouse left
+        expect $$Score.total == 10
+        """
+    provide { std.sys.SystemFs } {
+        let issues = lint_play_text("tests/chords.play", script)
+        assert issues.is_empty()
+    }
+}
+
 test "PLAY_USAGE documents Track 2 verbs while staying concise" {
     let lines = PLAY_USAGE.trim().lines()
     assert lines[0].starts_with("Usage: gdblood play start")

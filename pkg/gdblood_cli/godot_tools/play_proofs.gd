@@ -267,8 +267,11 @@ func truth(condition: String, asks_game := true) -> Dictionary:
 	if guard_query:
 		var after_versions := blood_versions()
 		for id in after_versions:
-			if before_versions.has(id) and before_versions[id] != after_versions[id] and is_instance_id_valid(id):
-				return {"error": "@query evaluation in `%s` mutated Blood state on %s during `expect`/`wait`" % [condition, play.player.name_of(instance_from_id(id))], "mutated": true}
+			if not before_versions.has(id) or before_versions[id] != after_versions[id]:
+				var who: String = play.player.name_of(instance_from_id(id)) if is_instance_id_valid(id) else "a Blood node"
+				return {"error": "@query evaluation in `%s` mutated Blood state on %s during `expect`/`wait`" % [condition, who], "mutated": true}
+		if after_versions.size() != before_versions.size():
+			return {"error": "@query evaluation in `%s` freed a Blood node during `expect`/`wait`" % condition, "mutated": true}
 	if not found is bool:
 		return {"error": "`%s` is %s, and has to be true or false" % [condition, play.show(found)]}
 	return {"is": found}
