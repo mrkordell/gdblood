@@ -225,6 +225,26 @@ func _initialize() -> void:
 	]:
 		_expect(not plugin_script.should_skip_export_file(keep_path), "should_skip_export_file keeps " + keep_path)
 
+	# 8c. Runtime overlay export gating: skipped by default / pure release exports, kept when debug or `playtest`.
+	for rt_path: String in [
+		"res://addons/gdblood/runtime/playtest_pins.gd",
+		"res://addons/gdblood/runtime/playtest_pins.gd.uid",
+	]:
+		_expect(plugin_script.should_skip_export_file(rt_path), "should_skip_export_file skips runtime file by default: " + rt_path)
+		_expect(plugin_script.should_skip_export_file(rt_path, false), "should_skip_export_file skips runtime file on release: " + rt_path)
+		_expect(not plugin_script.should_skip_export_file(rt_path, true), "should_skip_export_file keeps runtime file on debug/playtest: " + rt_path)
+	var filt: EditorExportPlugin = plugin_script.EditorFilesFilter.new()
+	filt._export_begin(PackedStringArray(["linux"]), false, "", 0)
+	_expect(not filt._include_runtime, "EditorFilesFilter disables runtime on pure release export")
+	filt._export_end()
+	filt._export_begin(PackedStringArray(["linux", "playtest"]), false, "", 0)
+	_expect(filt._include_runtime, "EditorFilesFilter enables runtime on playtest feature export")
+	filt._export_end()
+	_expect(not filt._include_runtime, "EditorFilesFilter resets _include_runtime on _export_end")
+	filt._export_begin(PackedStringArray(["linux"]), true, "", 0)
+	_expect(filt._include_runtime, "EditorFilesFilter enables runtime on debug export")
+	filt._export_end()
+
 	# 9. SetupDialog instantiation, transparent install preview, live checklist updates, prebuilt button gating, and signals.
 	var dialog: AcceptDialog = dialog_script.new()
 	root.add_child(dialog)

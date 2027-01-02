@@ -74,8 +74,8 @@ static func strip_blood_script(source: String) -> String:
 	return LibraryBuilder.strip_blood_script(source)
 
 
-static func should_skip_export_file(path: String) -> bool:
-	return LibraryBuilder.should_skip_export_file(path)
+static func should_skip_export_file(path: String, include_runtime := false) -> bool:
+	return LibraryBuilder.should_skip_export_file(path, include_runtime)
 
 
 ## Returns true only when the guided SetupDialog should auto-open:
@@ -160,6 +160,7 @@ func _ensure_hot_reload_state() -> void:
 		_export_filter = EditorFilesFilter.new()
 		if is_inside_tree():
 			add_export_plugin(_export_filter)
+	_export_filter.ensure_hot_reload_state()
 	_builder.ensure_hot_reload_state()
 	if not (get("_last_setup_context") is Dictionary):
 		_last_setup_context = {}
@@ -909,16 +910,31 @@ func _reopen(is_told := false) -> void:
 
 
 ## Runs before Godot's built-in `GDScript` export plugin (alphabetically by `_get_name()`) so
-## editor-only `res://addons/gdblood/*.gd` scripts are skipped before Godot compiles them into `.gdc` + `.gd.remap`.
+## editor-only `res://addons/gdblood/*.gd` scripts (and `runtime/*` on pure release exports)
+## are skipped before Godot compiles them into `.gdc` + `.gd.remap`.
 class EditorFilesFilter:
 	extends EditorExportPlugin
+
+	var _include_runtime := false
+
+	func ensure_hot_reload_state() -> void:
+		if not (get("_include_runtime") is bool):
+			_include_runtime = false
 
 	func _get_name() -> String:
 		return "00_gdblood_filter"
 
+	func _export_begin(features: PackedStringArray, is_debug: bool, _path: String, _flags: int) -> void:
+		ensure_hot_reload_state()
+		_include_runtime = is_debug or features.has("debug") or features.has("playtest")
+
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
-		if LibraryBuilder.should_skip_export_file(path):
+		ensure_hot_reload_state()
+		if LibraryBuilder.should_skip_export_file(path, _include_runtime):
 			skip()
+
+	func _export_end() -> void:
+		_include_runtime = false
 
 
 class LibraryBuilder:
@@ -945,12 +961,15 @@ class LibraryBuilder:
 	var _libraries := {}
 	var _folder := ""
 	var _has_old_editor := false
+	var _include_runtime := false
 
 	func ensure_hot_reload_state() -> void:
 		if not (get("discovered_env_cache") is Dictionary):
 			discovered_env_cache = {}
 		if not (get("_libraries") is Dictionary):
 			_libraries = {}
+		if not (get("_include_runtime") is bool):
+			_include_runtime = false
 
 	func get_discovered_env() -> Dictionary:
 		ensure_hot_reload_state()
@@ -961,6 +980,7 @@ class LibraryBuilder:
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, path: String, _flags: int) -> void:
 		ensure_hot_reload_state()
+		_include_runtime = is_debug or features.has("debug") or features.has("playtest")
 		_export_path = path
 		_libraries.clear()
 		_began = int(Time.get_unix_time_from_system())
@@ -1020,9 +1040,11 @@ class LibraryBuilder:
 
 	## Returns true for files that should never be packaged into exported builds:
 	## generated/internal Blood artifacts and editor-only plugin scripts/metadata under `res://addons/gdblood/`.
+	## Runtime overlays under `res://addons/gdblood/runtime/` are skipped by default (pure release exports)
+	## and included only when `include_runtime` is true (debug or `playtest` feature exports).
 	## Never skips runtime libraries or `.gdextension` manifests (e.g. `res://addons/gdblood/bin/*`,
 	## `res://addons/gdblood/blood_host.gdextension`).
-	static func should_skip_export_file(path: String) -> bool:
+	static func should_skip_export_file(path: String, include_runtime := false) -> bool:
 		var norm := path.replace("\\", "/")
 		if norm.contains("/gdblood_generated/") or norm.contains("/.gdblood/") or norm.ends_with("/package.blood") or norm == "res://package.blood":
 			return true
@@ -1031,6 +1053,8 @@ class LibraryBuilder:
 			var rel := norm.substr(PLUGIN_PREFIX.length())
 			if rel.begins_with("bin/") or rel.ends_with(".gdextension") or rel.ends_with(".gdextension.uid"):
 				return false
+			if rel.begins_with("runtime/"):
+				return not include_runtime
 			var file_name := rel.get_file()
 			if file_name == "plugin.cfg" or file_name == ".made-by-gdblood" or file_name.to_upper().begins_with("README"):
 				return true
@@ -1042,10 +1066,11 @@ class LibraryBuilder:
 	# Godot copies it, even with a debug build. Godot copies in the order of the names, so this one replaces it.
 	# For `.blood` files inside the project, strip implementation source code and skip generated/manifest/editor-plugin files.
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
+		ensure_hot_reload_state()
 		if path in _libraries:
 			add_shared_object(_libraries[path], [], "")
 			return
-		if LibraryBuilder.should_skip_export_file(path):
+		if LibraryBuilder.should_skip_export_file(path, _include_runtime):
 			skip()
 			return
 		if path.ends_with(".blood"):
@@ -1451,6 +1476,7 @@ class LibraryBuilder:
 		return false
 
 	func _export_end() -> void:
+		_include_runtime = false
 		for library: String in _libraries.values():
 			var exported := _find_wrong_library(library)
 			if exported.is_empty():

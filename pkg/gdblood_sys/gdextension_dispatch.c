@@ -9132,9 +9132,222 @@ static void gdblood_after_frame(void) {
     gdblood_begin_frame();
 }
 
+static uint8_t gdblood_variant_try_call(
+    void *self, const char *method, const gdblood_variant_t *arg0, const gdblood_variant_t *arg1,
+    gdblood_variant_t *out) {
+    gdblood_string_name_t method_sn = {{0}};
+    g_rt.string_name_new_utf8(&method_sn, method, (GDExtensionInt)strlen(method));
+    GDExtensionConstVariantPtr args[2] = {arg0, arg1};
+    const GDExtensionInt argc = arg1 ? 2 : (arg0 ? 1 : 0);
+    GDExtensionCallError err;
+    memset(&err, 0, sizeof(err));
+    g_rt.variant_call(self, &method_sn, args, argc, out, &err);
+    gdblood_destroy_string_name_safe(&method_sn);
+    return err.error == GDEXTENSION_CALL_OK;
+}
+
+static uint8_t gdblood_env_nonempty(const char *name) {
+    const char *v = getenv(name);
+    return v != NULL && v[0] != '\0';
+}
+
+static uint8_t gdblood_variant_is_true(const gdblood_variant_t *v) {
+    return gdblood_sys_variant_get_type(v) == GDEXTENSION_VARIANT_TYPE_BOOL &&
+        gdblood_sys_variant_to_bool(v);
+}
+
+static uint8_t gdblood_engine_has_meta(const char *name) {
+    gdblood_variant_t answer = {{0}};
+    gdblood_call_engine_meta(name, "has_meta", NULL, &answer);
+    const uint8_t has = gdblood_variant_is_true(&answer);
+    gdblood_destroy_variant_safe(&answer);
+    return has;
+}
+
+static void gdblood_main_loop_startup(void) {
+    // 1. Never attach inside the Godot editor.
+    if (gdblood_is_editor()) {
+        return;
+    }
+    // 2. Cheapest environment short-circuits before any engine/ResourceLoader work.
+    const char *pins_env = getenv("GDBLOOD_PINS");
+    if ((pins_env && strcmp(pins_env, "0") == 0) ||
+        gdblood_env_nonempty("GDBLOOD_PLAY_SOCKET") ||
+        gdblood_env_nonempty("GDBLOOD_CHECK_REPORT")) {
+        return;
+    }
+    // 3. Skip headless runs so check/test/CI pay zero GDScript compile cost.
+    void *display_obj = gdblood_find_singleton((const uint8_t *)"DisplayServer", 13);
+    if (!display_obj) {
+        return;
+    }
+    gdblood_variant_t display = {{0}};
+    gdblood_variant_t display_name = {{0}};
+    gdblood_variant_from_object(&display, display_obj);
+    const uint8_t got_display = gdblood_variant_try_call(&display, "get_name", NULL, NULL, &display_name);
+    const uint8_t is_headless = !got_display || gdblood_text_equals(&display_name, "headless");
+    gdblood_destroy_variant_safe(&display_name);
+    gdblood_destroy_variant_safe(&display);
+    if (is_headless) {
+        return;
+    }
+    // 4. Skip if `play_server.gd` owns pins or another extension already attached the overlay.
+    if (gdblood_engine_has_meta("gdblood_play_server") ||
+        gdblood_engine_has_meta("gdblood_playtest_pins_attached")) {
+        return;
+    }
+    // 5. Require a live SceneTree with a non-null root that does not already have the overlay node.
+    void *engine_obj = gdblood_find_singleton((const uint8_t *)"Engine", 6);
+    if (!engine_obj) {
+        return;
+    }
+    gdblood_variant_t engine = {{0}};
+    gdblood_variant_t main_loop = {{0}};
+    gdblood_variant_from_object(&engine, engine_obj);
+    const uint8_t got_loop = gdblood_variant_try_call(&engine, "get_main_loop", NULL, NULL, &main_loop);
+    gdblood_destroy_variant_safe(&engine);
+    if (!got_loop || gdblood_sys_variant_get_type(&main_loop) != GDEXTENSION_VARIANT_TYPE_OBJECT ||
+        g_rt.variant_get_object_instance_id(&main_loop) == 0) {
+        gdblood_destroy_variant_safe(&main_loop);
+        return;
+    }
+    gdblood_variant_t tree_cls = {{0}};
+    gdblood_variant_t is_tree_var = {{0}};
+    gdblood_sys_string_set_variant(&tree_cls, (const uint8_t *)"SceneTree", 9);
+    const uint8_t is_tree = gdblood_variant_try_call(&main_loop, "is_class", &tree_cls, NULL, &is_tree_var) &&
+        gdblood_variant_is_true(&is_tree_var);
+    gdblood_destroy_variant_safe(&is_tree_var);
+    gdblood_destroy_variant_safe(&tree_cls);
+    if (!is_tree) {
+        gdblood_destroy_variant_safe(&main_loop);
+        return;
+    }
+    gdblood_variant_t root = {{0}};
+    const uint8_t got_root = gdblood_variant_try_call(&main_loop, "get_root", NULL, NULL, &root);
+    gdblood_destroy_variant_safe(&main_loop);
+    if (!got_root || gdblood_sys_variant_get_type(&root) != GDEXTENSION_VARIANT_TYPE_OBJECT ||
+        g_rt.variant_get_object_instance_id(&root) == 0) {
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    static const char *const GDBLOOD_PINS_NODE_NAME = "_GdBloodPlaytestPins";
+    gdblood_variant_t node_name_arg = {{0}};
+    gdblood_variant_t has_node_var = {{0}};
+    gdblood_sys_string_set_variant(&node_name_arg, (const uint8_t *)GDBLOOD_PINS_NODE_NAME, strlen(GDBLOOD_PINS_NODE_NAME));
+    const uint8_t already_in_tree = gdblood_variant_try_call(&root, "has_node", &node_name_arg, NULL, &has_node_var) &&
+        gdblood_variant_is_true(&has_node_var);
+    gdblood_destroy_variant_safe(&has_node_var);
+    gdblood_destroy_variant_safe(&node_name_arg);
+    if (already_in_tree) {
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    // 6. Feature gate: explicit outbox, debug build, or Godot `playtest` feature tag.
+    uint8_t feature_ok = gdblood_env_nonempty("GDBLOOD_PIN_OUTBOX");
+    if (!feature_ok) {
+        void *os_obj = gdblood_find_singleton((const uint8_t *)"OS", 2);
+        if (os_obj) {
+            gdblood_variant_t os_var = {{0}};
+            gdblood_variant_t is_debug_var = {{0}};
+            gdblood_variant_from_object(&os_var, os_obj);
+            if (gdblood_variant_try_call(&os_var, "is_debug_build", NULL, NULL, &is_debug_var) &&
+                gdblood_variant_is_true(&is_debug_var)) {
+                feature_ok = 1;
+            }
+            gdblood_destroy_variant_safe(&is_debug_var);
+            if (!feature_ok) {
+                gdblood_variant_t feat_arg = {{0}};
+                gdblood_variant_t has_feat = {{0}};
+                gdblood_sys_string_set_variant(&feat_arg, (const uint8_t *)"playtest", 8);
+                if (gdblood_variant_try_call(&os_var, "has_feature", &feat_arg, NULL, &has_feat) &&
+                    gdblood_variant_is_true(&has_feat)) {
+                    feature_ok = 1;
+                }
+                gdblood_destroy_variant_safe(&has_feat);
+                gdblood_destroy_variant_safe(&feat_arg);
+            }
+            gdblood_destroy_variant_safe(&os_var);
+        }
+    }
+    if (!feature_ok) {
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    // 7. Load via ResourceLoader so exported .pck / .app / self-contained .exe bundles work.
+    static const char *const GDBLOOD_PINS_SCRIPT = "res://addons/gdblood/runtime/playtest_pins.gd";
+    void *loader_obj = gdblood_find_singleton((const uint8_t *)"ResourceLoader", 14);
+    if (!loader_obj) {
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    gdblood_variant_t loader = {{0}};
+    gdblood_variant_t script_path = {{0}};
+    gdblood_variant_t exists_var = {{0}};
+    gdblood_variant_from_object(&loader, loader_obj);
+    gdblood_sys_string_set_variant(&script_path, (const uint8_t *)GDBLOOD_PINS_SCRIPT, strlen(GDBLOOD_PINS_SCRIPT));
+    const uint8_t exists_ok = gdblood_variant_try_call(&loader, "exists", &script_path, NULL, &exists_var) &&
+        gdblood_variant_is_true(&exists_var);
+    gdblood_destroy_variant_safe(&exists_var);
+    if (!exists_ok) {
+        gdblood_destroy_variant_safe(&script_path);
+        gdblood_destroy_variant_safe(&loader);
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    gdblood_variant_t script_var = {{0}};
+    const uint8_t loaded_ok = gdblood_variant_try_call(&loader, "load", &script_path, NULL, &script_var) &&
+        gdblood_sys_variant_get_type(&script_var) == GDEXTENSION_VARIANT_TYPE_OBJECT &&
+        g_rt.variant_get_object_instance_id(&script_var) != 0;
+    gdblood_destroy_variant_safe(&script_path);
+    gdblood_destroy_variant_safe(&loader);
+    if (!loaded_ok) {
+        gdblood_destroy_variant_safe(&script_var);
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    gdblood_variant_t overlay = {{0}};
+    const uint8_t made_ok = gdblood_variant_try_call(&script_var, "new", NULL, NULL, &overlay) &&
+        gdblood_sys_variant_get_type(&overlay) == GDEXTENSION_VARIANT_TYPE_OBJECT &&
+        g_rt.variant_get_object_instance_id(&overlay) != 0;
+    gdblood_destroy_variant_safe(&script_var);
+    if (!made_ok) {
+        gdblood_destroy_variant_safe(&overlay);
+        gdblood_destroy_variant_safe(&root);
+        return;
+    }
+    gdblood_variant_t attached_val = {{0}};
+    gdblood_variant_t ignored_meta = {{0}};
+    gdblood_sys_variant_from_bool(&attached_val, 1);
+    gdblood_call_engine_meta("gdblood_playtest_pins_attached", "set_meta", &attached_val, &ignored_meta);
+    gdblood_destroy_variant_safe(&ignored_meta);
+    gdblood_destroy_variant_safe(&attached_val);
+
+    gdblood_variant_t set_name_arg = {{0}};
+    gdblood_variant_t ignored_name = {{0}};
+    gdblood_sys_string_set_variant(&set_name_arg, (const uint8_t *)GDBLOOD_PINS_NODE_NAME, strlen(GDBLOOD_PINS_NODE_NAME));
+    gdblood_variant_try_call(&overlay, "set_name", &set_name_arg, NULL, &ignored_name);
+    gdblood_destroy_variant_safe(&ignored_name);
+    gdblood_destroy_variant_safe(&set_name_arg);
+
+    gdblood_variant_t ignored_add = {{0}};
+    if (!gdblood_variant_try_call(&root, "add_child", &overlay, NULL, &ignored_add)) {
+        gdblood_destroy_variant_safe(&ignored_add);
+        gdblood_variant_t deferred_method = {{0}};
+        gdblood_variant_t ignored_deferred = {{0}};
+        gdblood_sys_string_set_variant(&deferred_method, (const uint8_t *)"add_child", 9);
+        gdblood_variant_try_call(&root, "call_deferred", &deferred_method, &overlay, &ignored_deferred);
+        gdblood_destroy_variant_safe(&ignored_deferred);
+        gdblood_destroy_variant_safe(&deferred_method);
+    } else {
+        gdblood_destroy_variant_safe(&ignored_add);
+    }
+    gdblood_destroy_variant_safe(&overlay);
+    gdblood_destroy_variant_safe(&root);
+}
+
 static void gdblood_open_jobs(void) {
     // Godot keeps one set of these for a library: another call would replace it.
-    const GDExtensionMainLoopCallbacks callbacks = {NULL, NULL, gdblood_after_frame};
+    const GDExtensionMainLoopCallbacks callbacks = {gdblood_main_loop_startup, NULL, gdblood_after_frame};
     g_rt.register_main_loop_callbacks(g_rt.library, &callbacks);
     gdblood_lock(&g_jobs_lock);
     g_jobs_open = 1;
@@ -9797,6 +10010,12 @@ static void gdblood_tell_kind(void) {
 #else
     const char *kind = "debug";
 #endif
+    gdblood_variant_t value = {{0}};
+    gdblood_variant_t ignored = {{0}};
+    gdblood_sys_string_set_variant(&value, (const uint8_t *)kind, strlen(kind));
+    gdblood_call_engine_meta("gdblood_build", "set_meta", &value, &ignored);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_variant_safe(&value);
     const char *said = getenv("GDBLOOD_SAY_BUILD");
     if (said && strcmp(said, "1") == 0 && !gdblood_is_editor()) {
         char text[32];
@@ -9804,15 +10023,6 @@ static void gdblood_tell_kind(void) {
         gdblood_sys_print((const uint8_t *)text, strlen(text));
     }
     gdblood_say_wrong_kind(kind);
-    if (!said || strcmp(said, "quietly") != 0) {
-        return;
-    }
-    gdblood_variant_t value = {{0}};
-    gdblood_variant_t ignored = {{0}};
-    gdblood_sys_string_set_variant(&value, (const uint8_t *)kind, strlen(kind));
-    gdblood_call_engine_meta("gdblood_build", "set_meta", &value, &ignored);
-    gdblood_destroy_variant_safe(&ignored);
-    gdblood_destroy_variant_safe(&value);
 }
 
 // `running` is a thread's `g_frame`.
