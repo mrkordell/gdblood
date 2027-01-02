@@ -1,0 +1,139 @@
+namespace gdblood_cli
+
+// Standalone `gdblood new` and `gdblood add` source bundle discovery & caching.
+//
+// When a user installs the standalone `gdblood` binary via `install.sh` / `install.ps1` and runs
+// `gdblood new my-game` or `gdblood add path/to/project` with no local `gdblood/` source tree,
+// `ensure_source_bundle()` fetches and caches the SHA-256-verified `gdblood-source-vX.Y.Z.tar.gz`
+// release archive once into `~/.cache/gdblood/sources/vX.Y.Z/` (or `%LOCALAPPDATA%\gdblood\sources\vX.Y.Z`
+// on Windows). Subsequent `new` / `add` calls reuse the verified cache with zero network access.
+
+priv const SOURCE_MAX_ENTRIES: u64 = 16384
+priv const SOURCE_MAX_BYTES: u64 = 268435456  // 256 MiB decompressed cap
+priv const SOURCE_READY_FILE: str = ".gdblood-source-ready"
+
+/// Cache parent directory for downloaded `gdblood-source-vX.Y.Z` trees.
+/// Independent of `GDBLOOD_SHARED=0` so standalone `gdblood new` keeps working even when
+/// shared library caching is disabled.
+pub fn source_cache_root() -> str needs { std.sys.Env } fails { Stopped } {
+    if std.sys.Env.var("GDBLOOD_CACHE_DIR") is .Some(dir) {
+        let chosen = if std.os.windows() { with_slashes(dir.trim()) } else { dir.trim().clone() }
+        if is_absolute(chosen) { return std.path.join(chosen, "sources") }
+    }
+    let usual = if std.os.windows() {
+        with_slashes((std.sys.Env.var("LOCALAPPDATA") ?? "").trim())
+    } else {
+        "${(std.sys.Env.var("HOME") ?? "").trim()}/.cache"
+    }
+    let caches = (std.sys.Env.var("XDG_CACHE_HOME") ?? usual).trim().clone()
+    let normalized = if std.os.windows() { with_slashes(caches) } else { caches }
+    if is_absolute(normalized) {
+        return std.path.join(normalized, "gdblood/sources")
+    }
+    fail Stopped { reason: "could not determine a cache folder for gdblood starter sources; set `GDBLOOD_CACHE_DIR` or pass `--gdblood FOLDER`" }
+}
+
+/// Whether `dir` holds a completed, usable gdblood source bundle.
+pub fn is_complete_source_bundle(dir: str) -> bool needs { std.sys.Fs } {
+    exists(std.path.join(dir, SOURCE_READY_FILE))
+        && exists(std.path.join(dir, "pkg/gdblood/package.blood"))
+        && exists(std.path.join(dir, "starter/my_game/main.blood"))
+        && exists(std.path.join(dir, "starter_existing/workspace.blood"))
+}
+
+/// Extracts and validates a `gdblood-source-<tag>.tar.gz` archive into `dest`.
+/// Refuses symlinks, path traversal, and missing required source files before marking ready.
+pub fn extract_source_bundle_entries(archive_bytes: [u8], tag: str, dest: str) -> u64 needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let entries = parse_tar_gz_entries_with_limits(archive_bytes, SOURCE_MAX_ENTRIES, SOURCE_MAX_BYTES)?
+    let expected_prefix = "gdblood-source-$tag"
+    let prefix = "$expected_prefix/"
+    if entries.is_empty() || !entries.all({ e => e.path.starts_with(prefix) }) {
+        fail Stopped { reason: "unexpected archive layout in `$expected_prefix.tar.gz` (expected all files under `$prefix`)" }
+    }
+    if is_link(dest) {
+        fail Stopped { reason: "$dest is a symlink; refusing to unpack gdblood source bundle through a symlink" }
+    }
+    std.sys.Fs.make_dir_all(dest)?
+    let count: u64 = 0
+    for entry in entries {
+        let rel = entry.path[prefix.len()..].clone()
+        if rel == "" { continue }
+        ensure_no_symlink_components(dest, rel)?
+        let out_path = std.path.join(dest, rel)
+        let out_parent = parent_folder(out_path)
+        std.sys.Fs.make_dir_all(out_parent)?
+        let make_exec = entry.is_exec || rel == "gdblood" || rel.starts_with("scripts/") && (rel.ends_with(".sh") || rel == "scripts/lines-clang")
+        write_new_file_with_mode(out_path, entry.bytes.view_of(), make_exec)?
+        count += 1
+    }
+    if !exists(std.path.join(dest, "pkg/gdblood/package.blood"))
+        || !exists(std.path.join(dest, "starter/my_game/main.blood"))
+        || !exists(std.path.join(dest, "starter_existing/workspace.blood")) {
+        fail Stopped { reason: "`$expected_prefix.tar.gz` is missing expected gdblood starter files" }
+    }
+    write_file(std.path.join(dest, SOURCE_READY_FILE), "$tag\n")?
+    count
+}
+
+/// Returns a local `gdblood/` source folder: uses `gdblood` if non-empty, otherwise checks or
+/// downloads the SHA-256-verified `gdblood-source-vX.Y.Z.tar.gz` release archive into the cache.
+pub fn ensure_source_bundle(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if gdblood != "" { return gdblood.clone() }
+
+    let tag = "v$GDBLOOD_VERSION"
+    let cache_root = source_cache_root()?
+    if is_link(cache_root) {
+        fail Stopped { reason: "$cache_root is a symlink; refusing to cache gdblood sources through a symlink" }
+    }
+    let target = std.path.join(cache_root, tag)
+    if is_link(target) {
+        fail Stopped { reason: "$target is a symlink; refusing to use or replace a symlinked gdblood source cache" }
+    }
+    if is_complete_source_bundle(target) {
+        return target
+    }
+
+    std.sys.Fs.make_dir_all(cache_root)?
+    let base_url = release_base_url()?
+    let curl = curl_program()?
+    let asset = "gdblood-source-$tag.tar.gz"
+    let nonce = random_hex_nonce()
+    let scratch = std.path.join(cache_root, ".download-$tag-$nonce")
+    let stage = std.path.join(cache_root, ".staging-$tag-$nonce")
+    std.sys.Fs.make_dir_all(scratch)?
+    defer {
+        let _ = (try std.sys.Fs.remove_tree(scratch)).is_ok()
+        let _ = (try std.sys.Fs.remove_tree(stage)).is_ok()
+    }
+
+    std.sys.Stdio.eprintln("gdblood: downloading $tag starter & engine sources (cached once in $target)...")
+    let sums_path = std.path.join(scratch, "SHA256SUMS.txt")
+    let archive_path = std.path.join(scratch, asset)
+    curl_download_to(curl, DownloadRequest { url: "$base_url/download/$tag/SHA256SUMS.txt", dest: sums_path.clone(), cwd: scratch.clone() }) catch {
+        Stopped { reason } => fail Stopped { reason: "$reason. If offline, pass `--gdblood /path/to/gdblood-checkout`" }
+    }
+    let sums_text = read_file(sums_path)?
+    let expected_sha = lookup_sha256_in_sums(sums_text, asset)
+        ?? fail Stopped { reason: "could not find SHA-256 checksum for `$asset` in $tag SHA256SUMS.txt. If offline or using an older release, pass `--gdblood /path/to/gdblood-checkout`" }
+
+    curl_download_to(curl, DownloadRequest { url: "$base_url/download/$tag/$asset", dest: archive_path.clone(), cwd: scratch.clone() }) catch {
+        Stopped { reason } => fail Stopped { reason: "$reason. If offline, pass `--gdblood /path/to/gdblood-checkout`" }
+    }
+    let archive_bytes = std.sys.Fs.read(archive_path)?
+    verify_archive_sha256(archive_bytes.view_of(), expected_sha, asset)?
+
+    let _ = extract_source_bundle_entries(archive_bytes.view_of(), tag, stage)?
+
+    // Atomically move verified staging directory into `target`. If a partial stale folder exists
+    // (without `.gdblood-source-ready`), clear it first; if a concurrent process won the race, reuse it.
+    if exists(target) && !is_complete_source_bundle(target) {
+        let _ = (try std.sys.Fs.remove_tree(target)).is_ok()
+    }
+    if (try std.sys.Fs.rename(stage, target)).is_err() {
+        if is_complete_source_bundle(target) {
+            return target
+        }
+        fail Stopped { reason: "could not place gdblood source bundle at $target" }
+    }
+    target
+}

@@ -270,13 +270,21 @@ pub struct ArchiveEntry {
 /// Pure-Blood `.tar.gz` parser & validator: decompresses gzip, validates every entry path, header
 /// checksum, and entry type (refusing symlinks/hardlinks/devices/traversal) before returning files.
 pub fn parse_tar_gz_entries(archive_bytes: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
-    let tar = std.compress.gzip.decompress(archive_bytes, MAX_ARCHIVE_BYTES) catch {
+    parse_tar_gz_entries_with_limits(archive_bytes, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES)?
+}
+
+pub fn parse_tar_gz_entries_with_limits(archive_bytes: [u8], max_entries: u64, max_bytes: u64) -> Vec<ArchiveEntry> fails { Stopped } {
+    let tar = std.compress.gzip.decompress(archive_bytes, max_bytes) catch {
         err => fail Stopped { reason: "could not decompress release .tar.gz archive ($err)" }
     }
-    parse_tar_entries(tar.view_of())?
+    parse_tar_entries_with_limits(tar.view_of(), max_entries, max_bytes)?
 }
 
 pub fn parse_tar_entries(tar: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
+    parse_tar_entries_with_limits(tar, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES)?
+}
+
+pub fn parse_tar_entries_with_limits(tar: [u8], max_entries: u64, max_bytes: u64) -> Vec<ArchiveEntry> fails { Stopped } {
     let out: Vec<ArchiveEntry> = []
     let pos: u64 = 0
     let total_bytes: u64 = 0
@@ -298,7 +306,7 @@ pub fn parse_tar_entries(tar: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
         let size = if is_meta { header_size } else { pax_size ?? header_size }
         let data_blocks = (size + 511) / 512
         let padded = data_blocks * 512
-        if size > MAX_ARCHIVE_BYTES || padded > tar.len() - pos {
+        if size > max_bytes || padded > tar.len() - pos {
             fail Stopped { reason: "truncated or oversized entry in release tar archive" }
         }
         let payload = tar[pos..pos + size]
@@ -333,8 +341,8 @@ pub fn parse_tar_entries(tar: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
         gnu_long_path = .None
 
         entry_count += 1
-        if entry_count > MAX_ARCHIVE_ENTRIES {
-            fail Stopped { reason: "release archive exceeds maximum entry limit ($MAX_ARCHIVE_ENTRIES)" }
+        if entry_count > max_entries {
+            fail Stopped { reason: "release archive exceeds maximum entry limit ($max_entries)" }
         }
 
         if typeflag == '5' {
@@ -348,7 +356,7 @@ pub fn parse_tar_entries(tar: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
         if clean.is_empty() {
             fail Stopped { reason: "archive regular file has empty normalized path: `$raw_path`" }
         }
-        if size > MAX_ARCHIVE_BYTES - total_bytes {
+        if size > max_bytes - total_bytes {
             fail Stopped { reason: "release archive exceeds maximum extracted size" }
         }
         total_bytes += size
@@ -591,7 +599,7 @@ pub fn is_allowed_release_file(rel: str) -> bool {
 }
 
 /// Walks every directory component from `install_dir` down to `parent(rel_path)` and refuses any symlink.
-priv fn ensure_no_symlink_components(install_dir: str, rel_path: str) needs { std.sys.Fs } fails { Stopped } {
+pub fn ensure_no_symlink_components(install_dir: str, rel_path: str) needs { std.sys.Fs } fails { Stopped } {
     if is_link(install_dir) {
         fail Stopped { reason: "$install_dir is a symlink; refusing to update through a symlinked install directory" }
     }
@@ -671,7 +679,7 @@ priv fn atomic_replace_file(dest: str, bytes: [u8], is_exec: bool, nonce: str) n
     }
 }
 
-priv fn write_new_file_with_mode(path: str, bytes: [u8], is_exec: bool) needs { std.sys.Fs } fails { Stopped } {
+pub fn write_new_file_with_mode(path: str, bytes: [u8], is_exec: bool) needs { std.sys.Fs } fails { Stopped } {
     let mode: u32 = if is_exec { 0o755 } else { 0o644 }
     let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .CreateNew, mode) catch {
         std.sys.IoError { kind, path: p } => fail stop_on_io(std.sys.IoError { kind, path: p })
@@ -688,29 +696,29 @@ priv fn write_new_file_with_mode(path: str, bytes: [u8], is_exec: bool) needs { 
     }
 }
 
-priv fn curl_program() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+pub fn curl_program() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     if std.os.windows() {
         return std.sys.which("curl.exe", .AllowScripts)
             ?? std.sys.which("curl", .AllowScripts)
-            ?? fail Stopped { reason: "`curl.exe` was not found on PATH (required by `gdblood update`)" }
+            ?? fail Stopped { reason: "`curl.exe` was not found on PATH" }
     }
     std.sys.which("curl", .AllowScripts)
-        ?? fail Stopped { reason: "`curl` was not found on PATH (required by `gdblood update`)" }
+        ?? fail Stopped { reason: "`curl` was not found on PATH" }
 }
 
-priv struct DownloadRequest {
-    url: str
-    dest: str
-    cwd: str
+pub struct DownloadRequest {
+    pub url: str
+    pub dest: str
+    pub cwd: str
 }
 
 priv fn curl_proto_arg(url: str) -> str {
     if url.starts_with("http://") { "=https,http" } else { "=https" }
 }
 
-priv fn curl_download_to(curl: str, req: DownloadRequest) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn curl_download_to(curl: str, req: DownloadRequest) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let proto = curl_proto_arg(req.url)
-    let cmd = command_in(req.cwd, curl, ["-fsSL", "--proto", proto, "--connect-timeout", "30", "--retry", "3", "--retry-all-errors", "-o", req.dest.clone(), req.url.clone()])
+    let cmd = command_in(req.cwd, curl, ["-fsSL", "--proto", proto, "--connect-timeout", "30", "--max-time", "120", "--retry", "3", "--retry-all-errors", "-o", req.dest.clone(), req.url.clone()])
     let out = std.sys.Process.run_status(cmd) catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
@@ -768,6 +776,16 @@ priv fn update_install_dir() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     dir
 }
 
+pub fn release_base_url() -> str needs { std.sys.Env } fails { Stopped } {
+    let raw_base = std.sys.Env.var("GDBLOOD_RELEASE_URL") ?? std.sys.Env.var("GDBLOOD_RELEASE_BASE_URL") ?? DEFAULT_RELEASE_URL.clone()
+    let base_url: str = raw_base.trim().clone()
+    while base_url.ends_with("/") { base_url = base_url[0..base_url.len() - 1].clone() }
+    if !base_url.starts_with("https://") && !base_url.starts_with("http://") {
+        fail Stopped { reason: "`GDBLOOD_RELEASE_URL` must start with `https://` or `http://` (got `$base_url`)" }
+    }
+    base_url
+}
+
 pub fn run_update(gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let opts = parse_update_options(words)?
     if opts.is_help {
@@ -775,12 +793,7 @@ pub fn run_update(gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.
         return 0
     }
     let target = host_release_target()?
-    let raw_base = std.sys.Env.var("GDBLOOD_RELEASE_URL") ?? DEFAULT_RELEASE_URL.clone()
-    let base_url: str = raw_base.trim().clone()
-    while base_url.ends_with("/") { base_url = base_url[0..base_url.len() - 1].clone() }
-    if !base_url.starts_with("https://") && !base_url.starts_with("http://") {
-        fail Stopped { reason: "`GDBLOOD_RELEASE_URL` must start with `https://` or `http://` (got `$base_url`)" }
-    }
+    let base_url = release_base_url()?
 
     let curl = curl_program()?
     let current = gdblood_version(gdblood)

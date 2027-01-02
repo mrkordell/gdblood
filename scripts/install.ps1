@@ -16,6 +16,7 @@ param(
     [string]$Version = '',
     [string]$ToolsDir = '',
     [switch]$NoPath,
+    [switch]$NoSkill,
     [string]$ReleaseBaseUrl = '',
     [string]$BloodBaseUrl = '',
     [string]$MingwBaseUrl = ''
@@ -29,6 +30,7 @@ param(
         [string]$Version,
         [string]$ToolsDir,
         [switch]$NoPath,
+        [switch]$NoSkill,
         [string]$ReleaseBaseUrl,
         [string]$BloodBaseUrl,
         [string]$MingwBaseUrl
@@ -473,6 +475,34 @@ param(
             Replace-Directory -StageDir $skillsStage -TargetDir (Join-Path $ToolsDir 'skills') -BackupDir (Join-Path $tmpDir 'skills-old')
         }
 
+        $skipSkill = $NoSkill.IsPresent -or ($env:GDBLOOD_NO_SKILL -eq '1')
+        $bundledSkill = Join-Path (Join-Path $ToolsDir 'skills') 'gdblood'
+        $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($HOME) { $HOME } else { '' }
+        if ((-not $skipSkill) -and $userHome -and (Test-Path -LiteralPath (Join-Path $bundledSkill 'SKILL.md'))) {
+            $skillTargets = @(
+                (Join-Path (Join-Path (Join-Path $userHome '.agents') 'skills') 'gdblood')
+            )
+            $claudeRoot = Join-Path $userHome '.claude'
+            if (Test-Path -LiteralPath $claudeRoot) {
+                $skillTargets += (Join-Path (Join-Path $claudeRoot 'skills') 'gdblood')
+            }
+            foreach ($skillDst in $skillTargets) {
+                $skillParent = Split-Path -Parent $skillDst
+                New-Item -ItemType Directory -Force -Path $skillParent | Out-Null
+                $nonce = [Guid]::NewGuid().ToString('N')
+                $skillStage = Join-Path $skillParent ".gdblood-skill-stage-$nonce"
+                $skillBackup = Join-Path $skillParent ".gdblood-skill-old-$nonce"
+                try {
+                    Copy-Item -LiteralPath $bundledSkill -Destination $skillStage -Recurse -Force
+                    Replace-Directory -StageDir $skillStage -TargetDir $skillDst -BackupDir $skillBackup
+                    Write-Info "Installed gdblood agent skill into $skillDst"
+                } finally {
+                    Remove-TreeSafe $skillStage
+                    Remove-TreeSafe $skillBackup
+                }
+            }
+        }
+
         # ---- 5. Update User PATH (unless -NoPath) ----
         $bloodExe = if (Test-Path -LiteralPath $bloodBinCandidate) { $bloodBinCandidate } else { $bloodRootCandidate }
         $bloodBinDir = Split-Path -Parent $bloodExe
@@ -534,14 +564,15 @@ param(
             Write-Host "Note: Custom tools folder used. Set GDBLOOD_TOOLS=$ToolsDir so Godot's editor plugin finds it."
         }
         Write-Host 'Next steps:'
-        Write-Host '  1. Open any gdblood game project in Godot 4.7+ and press Play.'
-        Write-Host '  2. Or scaffold a new game from a gdblood checkout:'
-        Write-Host '       git clone https://github.com/mrkordell/gdblood.git'
-        Write-Host '       gdblood --gdblood gdblood new my-game'
+        Write-Host '  1. Create a new Godot + Blood game (no git clone needed):'
+        Write-Host '       gdblood new my-game'
+        Write-Host '  2. Or add Blood to an existing Godot project:'
+        Write-Host '       gdblood add path/to/project'
+        Write-Host '  3. Or open any gdblood project in Godot 4.7+ and press Play.'
         if (-not $skipPath) {
             Write-Host '  (Open a new terminal if gdblood/blood is not yet visible in other shells.)'
         }
     } finally {
         Remove-TreeSafe $tmpDir
     }
-} -Version $Version -ToolsDir $ToolsDir -NoPath:$NoPath -ReleaseBaseUrl $ReleaseBaseUrl -BloodBaseUrl $BloodBaseUrl -MingwBaseUrl $MingwBaseUrl
+} -Version $Version -ToolsDir $ToolsDir -NoPath:$NoPath -NoSkill:$NoSkill -ReleaseBaseUrl $ReleaseBaseUrl -BloodBaseUrl $BloodBaseUrl -MingwBaseUrl $MingwBaseUrl

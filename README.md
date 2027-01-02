@@ -5,7 +5,7 @@
 
 **The fastest, agent-first way to build Godot 4 games in [Blood](https://github.com/anomalyco/blood).**
 
-`gdblood` (`v0.7.0`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
+`gdblood` (`v0.7.1`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
 agent-ready game studio built around three pillars:
 
 1. **The best way to build a Godot game** — `@derive(gdblood.Class)` `ClassDB` classes, attachable `.blood` scripts
@@ -27,35 +27,34 @@ agent-ready game studio built around three pillars:
 
 ---
 
-## Start with an AI agent (Day-0 onboarding)
+## Start with an AI agent
 
-Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh session. In about a minute your
-agent installs `gdblood` + Blood `0.0.30`, scaffolds a Godot 4 project with the pre-installed agent skill and a passing
-smoke test, verifies everything end-to-end, and hands you a ready-to-play project:
+Paste one sentence into **Claude Code**, **Codex**, or **Antigravity**:
 
 ```text
-Set up a new Godot 4 + Blood game with gdblood in ./my-game:
-1. Install gdblood v0.7.0 and Blood 0.0.30 if missing:
-   - macOS / Linux:
-     curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.sh | sh -s -- --version v0.7.0
-   - Windows (PowerShell):
-     $env:GDBLOOD_VERSION='v0.7.0'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.ps1 | iex
-2. Check the local toolchain with `gdblood doctor` (note if Godot 4.7+ is missing or needs `GODOT=/path/to/godot`).
-3. Scaffold `./my-game` from the v0.7.0 starter (this vendors `gdblood/`, installs `.agents/skills/gdblood/`, and
-   creates a passing `tests/smoke.play`):
-   - macOS / Linux:
-     git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src && gdblood --gdblood /tmp/gdblood-src new ./my-game && rm -rf /tmp/gdblood-src
-   - Windows (PowerShell):
-     git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git "$env:TEMP\gdblood-src"; gdblood --gdblood "$env:TEMP\gdblood-src" new .\my-game; Remove-Item -Recurse -Force "$env:TEMP\gdblood-src"
-4. Read `my-game/AGENTS.md` and `my-game/.agents/skills/gdblood/SKILL.md` so you follow gdblood's exact idioms and
-   verification loop.
-5. Inside `my-game`, run `gdblood check` and `gdblood play run tests/smoke.play --sheet .gdblood/smoke-sheet.png` and
-   verify both pass with zero errors.
-6. Confirm `my-game/godot/project.godot` is ready to open in Godot (Press Play builds automatically) and ask me what
-   game we should build next.
+Install gdblood from https://github.com/mrkordell/gdblood and build me a Godot 4 game in ./my-game.
 ```
 
-**What `gdblood new ./my-game` gives you out of the box:**
+Or add the agent skill directly (`npx skills add mrkordell/gdblood`), or install the toolchain yourself in one line
+(installs `gdblood`, Blood `0.0.30`, and the `gdblood` agent skill into `~/.agents/skills/gdblood` automatically):
+
+- **macOS (`arm64`) / Linux (`x86-64`):**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
+  ```
+- **Windows (`x64`, PowerShell — no Visual Studio or Bash required):**
+  ```powershell
+  irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
+  ```
+
+Then scaffold a project in one command (zero `git clone`, zero `--gdblood`):
+
+```sh
+gdblood new my-game
+cd my-game && gdblood check && gdblood play run tests/smoke.play
+```
+
+**What `gdblood new my-game` gives you out of the box:**
 
 - `my_game/` — starter Blood package with a working `@derive(gdblood.Class)` scene root, pure rule function, reactive
   `changed` UI sync, and unit test.
@@ -64,8 +63,8 @@ Set up a new Godot 4 + Blood game with gdblood in ./my-game:
   (automatically refreshed on `gdblood upgrade`).
 - `tests/smoke.play` — passing end-to-end playtest that boots the scene, clicks the button, asserts state + label text,
   runs `audit --fail-on error`, and captures a screenshot.
-- `gdblood/` — vendored copy of `gdblood v0.7.0` (automatically discovered by installed `gdblood` from any folder inside
-  the project, and automatically bootstrapped in fresh worktrees).
+- `gdblood/` — vendored copy of `gdblood` (automatically discovered by installed `gdblood` from any folder inside the
+  project, and automatically bootstrapped in fresh worktrees).
 
 ---
 
@@ -167,15 +166,15 @@ test "a click counts, and one is not `1 times`" {
 
 ## Manual quick start
 
-### 1. Install `gdblood` + Blood `0.0.30`
+### 1. Install `gdblood`, Blood `0.0.30`, and the agent skill
 
 - **macOS (`arm64`) / Linux (`x86-64`):**
   ```sh
-  curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.sh | sh -s -- --version v0.7.0
+  curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
   ```
 - **Windows (`x64`, PowerShell — no Visual Studio or Bash required):**
   ```powershell
-  $env:GDBLOOD_VERSION='v0.7.0'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.ps1 | iex
+  irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
   ```
 - Install **Godot 4.7, 4.7.2, or 4.8** (`godot` on `PATH` or `GODOT=/path/to/godot`), then run `gdblood doctor`. See
   [Platforms](docs/PLATFORMS.md) for offline/manual setup and compiler requirements.
@@ -183,14 +182,14 @@ test "a click counts, and one is not `1 times`" {
 ### 2. Create a project or add Blood to an existing Godot project
 
 ```sh
-# New project (vendors gdblood/, installs .agents/skills/gdblood/, writes tests/smoke.play)
-git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src
-gdblood --gdblood /tmp/gdblood-src new ./my-game
-rm -rf /tmp/gdblood-src
+# New project (fetches & caches the verified starter bundle automatically; vendors gdblood/, installs skill, writes tests/smoke.play)
+gdblood new my-game
 
 # Or add Blood beside existing GDScript/C# in an existing Godot project:
-# gdblood --gdblood /tmp/gdblood-src add ./existing-game
+# gdblood add ./existing-game
 ```
+
+*(Working offline from a local checkout? Pass `--gdblood /path/to/gdblood` or run `./gdblood/gdblood new my-game`.)*
 
 ### 3. Verify and press Play
 
@@ -218,7 +217,7 @@ Verification commands support `--json` and return consistent exit codes (`0` pas
 
 | Command | What it does |
 |---|---|
-| `gdblood new <name>` | Scaffold a Godot + Blood project with vendored `gdblood/`, `.agents/skills/gdblood/`, `AGENTS.md`, and passing `tests/smoke.play` (pass `--gdblood <clone>` from standalone CLI, or `--rules` for pure rules) |
+| `gdblood new <name>` | Scaffold a Godot + Blood project with vendored `gdblood/`, `.agents/skills/gdblood/`, `AGENTS.md`, and passing `tests/smoke.play` (fetches & caches the verified source bundle automatically; pass `--gdblood <dir>` offline, or `--rules` for pure rules) |
 | `gdblood add <project>` | Add Blood packages and the Press-Play editor plugin beside existing GDScript or C# code |
 | `gdblood setup` | Build the extension and run initial Godot import in a fresh clone or worktree (`check`/`test`/`build`/`play`/`game` also auto-bootstrap missing `.gdblood/engine`) |
 | `gdblood check [--quick] [--targets LIST]` | Fail-fast type-check, markers, rules, unit tests, hidden engine calls inside `edit`, copy warnings (`--quick`, no Godot); full `check` adds build, `.tscn`/`.tres`/`[sub_resource]`/signal validation, and 120-frame run; `--targets linux,macos,windows\|all` cross-compiles in isolated `.gdblood/cross/<target>/` |

@@ -1,0 +1,147 @@
+namespace gdblood_cli
+
+// Unit tests for standalone `gdblood new` / `gdblood add` source bundle extraction and caching.
+
+priv fn test_src_tar_entry(path: str, content: str, mode_octal: str = "0000644") -> Vec<u8> {
+    let hdr: Vec<u8> = Vec.filled(512, 0u8)
+    for i in 0..path.len() { hdr[i] = path.byte(i) }
+    for i in 0..mode_octal.len() { hdr[100 + i] = mode_octal.byte(i) }
+    let size_oct = format_octal_bytes(content.len(), 11)
+    for i in 0..11 { hdr[124 + i] = size_oct[i] }
+    hdr[156] = '0'
+    let magic = "ustar"
+    for i in 0..5 { hdr[257 + i] = magic.byte(i) }
+    hdr[263] = '0'
+    hdr[264] = '0'
+    for i in 148..156 { hdr[i] = ' ' }
+    let sum: u64 = 0
+    for i in 0..512 { sum += hdr[i].to_u64() }
+    let chk = format_octal_bytes(sum, 6)
+    for i in 0..6 { hdr[148 + i] = chk[i] }
+    hdr[154] = 0
+    hdr[155] = ' '
+
+    let out = hdr
+    for i in 0..content.len() { out.push(content.byte(i)) }
+    let rem = content.len() % 512
+    if rem != 0 {
+        for _ in 0..(512 - rem) { out.push(0) }
+    }
+    out
+}
+
+priv fn format_octal_bytes(value: u64, width: u64) -> Vec<u8> {
+    let n = value
+    let digits: Vec<u8> = Vec.filled(width, 48u8)
+    let idx = width
+    while idx > 0 {
+        idx -= 1
+        digits[idx] = (48u64 + (n & 7)).to_u8()
+        n = n >> 3
+    }
+    digits
+}
+
+priv fn make_test_source_tgz(tag: str, include_required: bool) -> Vec<u8> {
+    let prefix = "gdblood-source-$tag"
+    let tar: Vec<u8> = []
+    if include_required {
+        for b in test_src_tar_entry("$prefix/pkg/gdblood/package.blood", "Package { name: \"gdblood\" }\n") { tar.push(b) }
+        for b in test_src_tar_entry("$prefix/starter/my_game/main.blood", "namespace my_game\n") { tar.push(b) }
+        for b in test_src_tar_entry("$prefix/starter_existing/workspace.blood", "Workspace { members: [] }\n") { tar.push(b) }
+        for b in test_src_tar_entry("$prefix/gdblood", "#!/bin/sh\necho ok\n", "0000755") { tar.push(b) }
+    } else {
+        for b in test_src_tar_entry("$prefix/README.md", "# missing required files\n") { tar.push(b) }
+    }
+    for _ in 0..1024 { tar.push(0) }
+    std.compress.gzip.compress(tar.view_of())
+}
+
+test "extract_source_bundle_entries unpacks verified bundle and marks ready" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-src-ok-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let dest = std.path.join(root, "v0.7.1")
+        let tgz = make_test_source_tgz("v0.7.1", true)
+        assert !tgz.is_empty()
+
+        let count = extract_source_bundle_entries(tgz.view_of(), "v0.7.1", dest)?
+        assert count == 4
+        assert is_complete_source_bundle(dest)
+    }
+}
+
+test "extract_source_bundle_entries rejects missing starter files and wrong prefix" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-src-bad-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let bad_files = make_test_source_tgz("v0.7.1", false)
+        let r1: Option<u64> = try extract_source_bundle_entries(bad_files.view_of(), "v0.7.1", std.path.join(root, "missing"))
+        assert r1 is .None
+
+        let wrong_prefix = make_test_source_tgz("v9.9.9", true)
+        let r2: Option<u64> = try extract_source_bundle_entries(wrong_prefix.view_of(), "v0.7.1", std.path.join(root, "wrong"))
+        assert r2 is .None
+
+        // Archive missing starter_existing/workspace.blood must also fail closed.
+        let prefix = "gdblood-source-v0.7.1"
+        let partial_tar: Vec<u8> = []
+        for b in test_src_tar_entry("$prefix/pkg/gdblood/package.blood", "Package { name: \"gdblood\" }\n") { partial_tar.push(b) }
+        for b in test_src_tar_entry("$prefix/starter/my_game/main.blood", "namespace my_game\n") { partial_tar.push(b) }
+        for _ in 0..1024 { partial_tar.push(0) }
+        let partial_tgz = std.compress.gzip.compress(partial_tar.view_of())
+        let r3: Option<u64> = try extract_source_bundle_entries(partial_tgz.view_of(), "v0.7.1", std.path.join(root, "partial"))
+        assert r3 is .None
+    }
+}
+
+test "ensure_source_bundle refuses symlinked cache target" {
+    provide { std.sys.Host } {
+        if std.os.windows() { return }
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-src-symlink-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+        let tag = "v$GDBLOOD_VERSION"
+        let real_dir = std.path.join(root, "real")
+        let tgz = make_test_source_tgz(tag, true)
+        let _ = extract_source_bundle_entries(tgz.view_of(), tag, real_dir)?
+
+        let sources_dir = std.path.join(root, "sources")
+        std.sys.Fs.make_dir_all(sources_dir)?
+        let link_target = std.path.join(sources_dir, tag)
+        let ln_out = std.sys.Process.run_status(command_in(root, "ln", ["-s", real_dir, link_target]))?
+        assert ln_out.status is .Code { code: 0 }
+
+        provide { std.sys.Env.With([("GDBLOOD_CACHE_DIR", root.clone()), ("GDBLOOD_SHARED", "0")]) } {
+            let res: Option<str> = try ensure_source_bundle("")
+            assert res is .None
+        }
+    }
+}
+
+test "ensure_source_bundle returns explicit gdblood path and cached bundle without network" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-src-cache-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        // Explicit gdblood path bypasses cache and network.
+        let explicit = ensure_source_bundle("/explicit/gdblood")?
+        assert explicit == "/explicit/gdblood"
+
+        // Pre-populated cache in GDBLOOD_CACHE_DIR returns immediately with zero network.
+        let tag = "v$GDBLOOD_VERSION"
+        let cached = std.path.join(root, "sources/$tag")
+        let tgz = make_test_source_tgz(tag, true)
+        let _ = extract_source_bundle_entries(tgz.view_of(), tag, cached)?
+
+        provide { std.sys.Env.With([("GDBLOOD_CACHE_DIR", root.clone()), ("GDBLOOD_SHARED", "0")]) } {
+            let got = ensure_source_bundle("")?
+            assert got == cached
+        }
+    }
+}

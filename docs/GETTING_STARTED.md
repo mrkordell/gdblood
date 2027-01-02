@@ -4,8 +4,9 @@ Install the gdblood CLI and Blood 0.0.30 toolchain in one command, then open you
 write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build system besides Blood.
 
 **Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.30,
-and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` and adds them to your User `PATH` (pass `-NoPath` to skip `PATH`,
-or `-Version v0.7.0` to pin a release):
+and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools`, installs the `gdblood` agent skill into `%USERPROFILE%\.agents\skills\gdblood`
+(pass `-NoSkill` to skip), and adds the tools to your User `PATH` (pass `-NoPath` to skip `PATH`, or `-Version v0.7.1`
+to pin a release):
 
 ```powershell
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
@@ -13,56 +14,39 @@ irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 
 
 **macOS (Apple Silicon) and Linux (`x86_64`)** — downloads and SHA-256-verifies `gdblood` and Blood 0.0.30 into
 `~/.local/share/gdblood/tools`, symlinks `~/.local/bin/gdblood` and `~/.local/bin/blood` (and links
-`~/Library/Caches/gdblood/tools` on macOS for Godot's editor plugin), and checks for Apple's Command Line Tools
-(Apple Clang 17+ on macOS arm64) or Clang 16+ (Linux `x86_64`, Clang 18+ on Linux `arm64`):
+`~/Library/Caches/gdblood/tools` on macOS for Godot's editor plugin), installs the `gdblood` agent skill into
+`~/.agents/skills/gdblood` (pass `--no-skill` to skip), and checks for Apple's Command Line Tools (Apple Clang 17+ on
+macOS arm64) or Clang 16+ (Linux `x86_64`, Clang 18+ on Linux `arm64`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.7.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.7.1`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ## Start with an AI agent
 
-Using **Claude Code**, **Codex**, or **Antigravity**? Paste this prompt into a fresh session on macOS, Linux, or Windows
-to install `gdblood` + Blood `0.0.30`, scaffold a project with `.agents/skills/gdblood/` and a passing `tests/smoke.play`,
-verify `check` + `play`, and hand you a ready-to-play Godot project:
+Paste one sentence into **Claude Code**, **Codex**, or **Antigravity**:
 
 ```text
-Set up a new Godot 4 + Blood game with gdblood v0.7.0 in ./my-game:
-1. Install gdblood v0.7.0 and Blood 0.0.30 if missing:
-   - macOS / Linux: curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.sh | sh -s -- --version v0.7.0
-   - Windows (PowerShell): $env:GDBLOOD_VERSION='v0.7.0'; irm https://raw.githubusercontent.com/mrkordell/gdblood/v0.7.0/scripts/install.ps1 | iex
-2. Check the toolchain with `gdblood doctor`.
-3. Shallow-clone gdblood v0.7.0 (standalone installers ship the CLI, plugin, and skills, not `pkg/gdblood/` or `starter/`) and scaffold `./my-game`:
-   - macOS / Linux:
-       git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src
-       gdblood --gdblood /tmp/gdblood-src new ./my-game
-       rm -rf /tmp/gdblood-src
-     (Running `/tmp/gdblood-src/gdblood new ./my-game` directly from the clone also works on macOS/Linux; `new` vendors `gdblood/` inside `./my-game/`, so the temporary clone can be removed afterward.)
-   - Windows (PowerShell):
-       git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git "$env:TEMP\gdblood-src"
-       gdblood --gdblood "$env:TEMP\gdblood-src" new ./my-game
-       Remove-Item -Recurse -Force "$env:TEMP\gdblood-src"
-4. Read `my-game/AGENTS.md` and `my-game/.agents/skills/gdblood/SKILL.md`.
-5. Run `cd my-game && gdblood check` and `gdblood play run tests/smoke.play` (the installed `gdblood` CLI auto-discovers the vendored `gdblood/` directory) and verify both pass.
-6. Confirm `my-game/godot/project.godot` is ready to open in Godot and ask what game we should build next.
+Install gdblood from https://github.com/mrkordell/gdblood and build me a Godot 4 game in ./my-game.
 ```
+
+You can also add the skill directly via `npx skills add mrkordell/gdblood`. The installer bundles the skill
+automatically, and `gdblood new` works standalone with zero manual cloning.
 
 ### Create your first game
 
-Standalone release archives ship `gdblood`, `addons/gdblood/`, and `skills/`, not the `pkg/gdblood/` runtime or `starter/`
-template. Clone `v0.7.0` once to scaffold your project, then remove the clone if you like — `new` vendors `gdblood/`
-inside `my-game/`:
-
 ```sh
-git clone --depth 1 --branch v0.7.0 https://github.com/mrkordell/gdblood.git /tmp/gdblood-src
-gdblood --gdblood /tmp/gdblood-src new ./my-game
-rm -rf /tmp/gdblood-src
+gdblood new my-game
+cd my-game && gdblood check && gdblood play run tests/smoke.play
 ```
 
-(On macOS and Linux you can also run `/tmp/gdblood-src/gdblood new ./my-game` directly from the clone.)
+`gdblood new` automatically downloads and caches the SHA-256-verified starter bundle once (in
+`~/.cache/gdblood/sources/` on Unix or `%LOCALAPPDATA%\gdblood\sources\` on Windows), vendors `gdblood/` inside
+`my-game/`, installs `.agents/skills/gdblood/`, and writes a passing `tests/smoke.play`. *(Offline from a local
+checkout? Pass `--gdblood /path/to/gdblood` or run `./gdblood/gdblood new my-game`.)*
 
 Every new project ships with `.agents/skills/gdblood/` pre-installed (kept fresh by `gdblood upgrade`) and a passing
 `tests/smoke.play` (`cd my-game && gdblood play run tests/smoke.play`). Open `my-game/godot/project.godot` in Godot and

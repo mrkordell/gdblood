@@ -711,6 +711,128 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  package-source:
+    name: Package source bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="v${INPUT_TAG#v}"
+          else
+            tag="v0.0.0-dev.${GITHUB_SHA:0:7}"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ || "$tag" == *..* ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Package and verify source archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          stage="$RUNNER_TEMP/source/gdblood-source-${TAG}"
+          mkdir -p "$stage/scripts" "$stage/docs" "$stage/third_party" "$stage/examples/inspector" "$stage/examples/callback_checks" "$RUNNER_TEMP/dist"
+
+          cp workspace.blood gdblood LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
+          chmod +x "$stage/gdblood"
+          printf '%s\n' "$VERSION" >"$stage/VERSION"
+          printf '%s\n' "$COMMIT" >"$stage/COMMIT"
+
+          for dir in pkg starter starter_existing skills; do
+            cp -R "$dir" "$stage/$dir"
+          done
+          cp -R third_party/godot "$stage/third_party/godot"
+          for guide in SMALL_GAME GETTING_STARTED SHARED_ENGINE RULES PLATFORMS CSHARP CODEGEN; do
+            if [[ -f "docs/${guide}.md" ]]; then
+              cp "docs/${guide}.md" "$stage/docs/${guide}.md"
+            fi
+          done
+          cp examples/inspector/backpack.blood "$stage/examples/inspector/backpack.blood"
+          cp examples/callback_checks/shared_behaviour.blood "$stage/examples/callback_checks/shared_behaviour.blood"
+          for script in library_source.sh own_files.sh commit_source.sh rule_samples.c author_lines_table.sh lines-clang steam_linux_clang.sh gdb_blood_values.py; do
+            if [[ -f "scripts/$script" ]]; then
+              cp "scripts/$script" "$stage/scripts/$script"
+            fi
+          done
+
+          # Strip any stray build/editor cache directories before archiving.
+          find "$stage" -type d \( -name .git -o -name .godot -o -name .blood -o -name .gdblood -o -name __pycache__ \) -prune -exec rm -rf {} +
+
+          archive="$RUNNER_TEMP/dist/gdblood-source-${TAG}.tar.gz"
+          tar -czf "$archive" -C "$RUNNER_TEMP/source" "gdblood-source-${TAG}"
+
+          python3 - "$archive" "gdblood-source-${TAG}" <<'PY'
+          import pathlib
+          import re
+          import sys
+          import tarfile
+
+          archive = pathlib.Path(sys.argv[1])
+          prefix = sys.argv[2] + "/"
+          required = {
+              f"{prefix}pkg/gdblood/package.blood",
+              f"{prefix}starter/my_game/main.blood",
+              f"{prefix}starter/tests/smoke.play",
+              f"{prefix}starter_existing/workspace.blood",
+              f"{prefix}skills/gdblood/SKILL.md",
+              f"{prefix}VERSION",
+              f"{prefix}COMMIT",
+              f"{prefix}LICENSE",
+          }
+          forbidden_suffixes = (".uid", ".so", ".dll", ".dylib", ".a", ".o", ".exe", ".import")
+          forbidden_segments = (".godot", ".blood", ".gdblood", "__pycache__", ".git")
+          private_path = re.compile(rb"(/home/runner/|/Users/runner/|C:\\Users\\runneradmin\\)")
+
+          with tarfile.open(archive, "r:gz") as tf:
+              members = tf.getmembers()
+              files = set()
+              for m in members:
+                  if m.issym() or m.islnk():
+                      raise SystemExit(f"forbidden link in source archive: {m.name}")
+                  if not m.name.startswith(prefix) and m.name != sys.argv[2]:
+                      raise SystemExit(f"unexpected entry outside prefix: {m.name}")
+                  parts = pathlib.PurePosixPath(m.name).parts
+                  if any(p in forbidden_segments or p == ".." for p in parts):
+                      raise SystemExit(f"forbidden path in source archive: {m.name}")
+                  if m.isfile():
+                      if m.name.endswith(forbidden_suffixes):
+                          raise SystemExit(f"forbidden suffix in source archive: {m.name}")
+                      files.add(m.name)
+                      if not m.name.endswith(".gz"):
+                          data = tf.extractfile(m).read()
+                          if private_path.search(data):
+                              raise SystemExit(f"private host path leaked in {m.name}")
+              missing = required - files
+              if missing:
+                  raise SystemExit(f"source archive missing required files: {sorted(missing)}")
+              print(f"ok: verified {len(files)} files in {archive.name}")
+          PY
+
+      - name: Upload source archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-source
+          path: ${{ runner.temp }}/dist/gdblood-source-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   gate-big-state:
     name: Big-state & non-ASCII release gate
     runs-on: ubuntu-24.04
@@ -755,6 +877,7 @@ jobs:
       - build-windows-x64
       - build-macos-arm64
       - package-addon
+      - package-source
       - gate-big-state
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -799,6 +922,7 @@ jobs:
             "gdblood-${TAG}-windows-x64.zip"
             "gdblood-${TAG}-macos-arm64.tar.gz"
             "gdblood-addon-${TAG}.zip"
+            "gdblood-source-${TAG}.tar.gz"
           )
           for asset in "${assets[@]}"; do
             if [[ ! -s "dist/$asset" ]]; then

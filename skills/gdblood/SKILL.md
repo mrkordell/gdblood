@@ -7,6 +7,20 @@ description: Build, test, playtest, and ship Godot 4 (4.7/4.8) games written in 
 
 Native Blood (`0.0.30`) integration for **Godot 4.7 / 4.8** (`@derive(gdblood.Class)` `ClassDB` classes + attachable `/// @script` `.blood` scripts). Pure game rules stay effect-free (`State`), UI syncs via `changed`, and the CLI verifies types, tests, scenes, and headless playtests in one loop.
 
+## First-time setup (if `gdblood` is not installed yet)
+
+Run one command — it installs `gdblood`, Blood `0.0.30`, and this skill automatically:
+- **macOS / Linux:** `curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh`
+- **Windows (PowerShell):** `irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex`
+
+Then scaffold and verify a brand-new project directly (zero `git clone`, zero `--gdblood`):
+```sh
+gdblood doctor                                         # verify Blood, compiler, and Godot 4.7+
+gdblood new my-game                                    # fetches & caches verified starter bundle automatically
+cd my-game && gdblood check && gdblood play run tests/smoke.play
+```
+*(Or add Blood to an existing Godot project with `gdblood add path/to/project`. Offline? Pass `--gdblood /path/to/gdblood`.)*
+
 ## Quick start & golden loop
 
 1. **Fresh clone/worktree?** `.gdblood/engine` bootstraps automatically on demand in `check`, `test`, `build`, `play`, and `game` (no manual `setup` required).
@@ -40,7 +54,7 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 
 | Command | Purpose |
 |---|---|
-| `gdblood --gdblood <clone> new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game with `.agents/skills/gdblood/` and passing `tests/smoke.play` (`--rules` for pure rules without Godot). Standalone release archives omit `pkg/gdblood/` & `starter/`, so pass `--gdblood <clone>` (or run `./gdblood/gdblood new FOLDER` directly from a repo checkout on macOS/Linux) |
+| `gdblood new [--godot 4.7\|4.8] FOLDER` | Scaffold a Godot + Blood game with vendored `gdblood/`, `.agents/skills/gdblood/`, and passing `tests/smoke.play` (fetches & caches the SHA-256-verified starter bundle automatically; pass `--gdblood <dir>` offline; `--rules` for pure rules without Godot) |
 | `gdblood add PROJECT [NAME]` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
 | `gdblood setup [GAME]` | Build library and run initial Godot import in a fresh clone/worktree |
 | `gdblood check [GAME] [--quick] [--targets LIST] [--json]` | Fail-fast verification including `.tscn`/`.tres`/`[sub_resource]` property checks and Linux cross-target compilation (`--targets linux,macos,windows\|all`; `--quick` skips Godot; exit `0`/`1`/`2`) |
