@@ -12,7 +12,7 @@ const OWNED_LIBRARY_MARKER := "GDBLOOD_OWNED_LIBRARY_V1"
 const MARKER_CHUNK_BYTES := 262144
 const MARKER_OVERLAP_BYTES := 32
 const FALLBACK_WANTED_BLOOD := "0.0.30"
-const FALLBACK_GDBLOOD_VERSION := "0.7.1"
+const FALLBACK_GDBLOOD_VERSION := "0.8.0"
 const OWN_SOURCE: Array[String] = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
 
 const UP_TO_DATE := 0

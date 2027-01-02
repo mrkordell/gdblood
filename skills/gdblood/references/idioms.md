@@ -222,7 +222,7 @@ pub fn Guard.decide(me: Guard, tick: i64, actor_id: i64, dist: f64) needs { gdbl
 }
 ```
 
-In a game package (not just a rules package), add `Dep { name: "gdblood_state" }` to `package.blood`. In pure `State._process` or hot simulation ticks, wrap the outer boundary once with `provide { gdblood_state.Trace.Off } { w.tick_traced() }` instead of re-providing inside inner loops. For release simulation and benchmark builds, pass `--lto full` so cross-shard inlining stays uniform (`anomalyco/blood#15138`); treat `@inline` on hot leaf math helpers as something to measure rather than assuming a win under `--lto off`.
+In a game package (not just a rules package), add `Dep { name: "gdblood_state" }` to `package.blood`. In pure `State._process` or hot simulation ticks, wrap the outer boundary once with `provide { gdblood_state.Trace.Off } { w.tick_traced() }` instead of re-providing inside inner loops. Pass `--lto off|thin|full` to `gdblood game` (use `--lto full` for deterministic release simulation and benchmark builds to avoid cross-shard inlining variance `anomalyco/blood#15138`; treat `@inline` on hot leaf math helpers as something to measure rather than assuming a win under `--lto off`), and use `gdblood game run/compare --trace` (with `--with` or `--set` counterfactuals) to pinpoint the first differing decision.
 
 For quick Godot-side node events that already have `needs { gdblood.Godot }`, you can also write directly to the same debug-only ring buffer (`gdblood.trace` / `gdblood.trace_decision` compile to no-ops in release builds):
 
@@ -293,3 +293,8 @@ pub struct TurnBoard {
     pub queue: std.OrderedMap<str, i64> = std.OrderedMap.new()
 }
 ```
+
+## 14. Read-only playtest queries (`/// @query`) & state snapshots (`/// @save_state`)
+
+- Mark read-only inspection methods with standalone `/// @query` (no `mut`, returns a non-unit value) so `gdblood play` `expect`/`wait` expressions can call them safely while guarding against accidental mutation at compile time and runtime (`gdblood_state_version`). Use `call $Node.method(args...)` in `.play` scripts for mutating `/// @method` calls.
+- Add `/// @save_state` (`fn Foo.save_state(me: Foo, path: str) -> Result<str, str> needs { gdblood.Godot }`) beside `/// @load_save` so F9 Human Pins (`gdblood play pins --to-test`) and build-first warm-restart `gdblood play reload` can snapshot and restore live scenes directly (both markers are debug-only and stripped from release exports).
