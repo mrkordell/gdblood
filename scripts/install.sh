@@ -30,6 +30,7 @@ RELEASE_BASE_URL="${GDBLOOD_RELEASE_BASE_URL:-$DEFAULT_RELEASE_BASE_URL}"
 BLOOD_BASE_URL="${GDBLOOD_BLOOD_BASE_URL:-$DEFAULT_BLOOD_BASE_URL}"
 BLOOD_INSTALLER_URL="${GDBLOOD_BLOOD_INSTALLER_URL:-$DEFAULT_BLOOD_INSTALLER_URL}"
 MAKE_SYMLINKS=1
+INSTALL_SKILL=1
 CUSTOM_BLOOD_BASE=0
 
 if [ -n "${GDBLOOD_BLOOD_BASE_URL:-}" ]; then
@@ -47,6 +48,7 @@ Options:
   --tools-dir DIR             Toolchain install directory (default: ~/.local/share/gdblood/tools)
   --bin-dir DIR               Directory for gdblood/blood symlinks (default: ~/.local/bin)
   --no-symlinks               Do not create symlinks in --bin-dir
+  --no-skill                  Do not install the gdblood agent skill into ~/.agents/skills/gdblood
   --release-base-url URL      Override gdblood releases base URL
   --blood-base-url URL        Override Blood releases base URL
   --blood-installer-url URL   Override Blood macOS installer URL
@@ -98,6 +100,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --no-symlinks)
       MAKE_SYMLINKS=0
+      shift
+      ;;
+    --no-skill)
+      INSTALL_SKILL=0
       shift
       ;;
     --release-base-url)
@@ -468,6 +474,35 @@ if [ -d "$GDBLOOD_SRC/skills" ]; then
   remove_tree "$TMP_DIR/skills-old"
 fi
 
+if [ "$INSTALL_SKILL" -eq 1 ] && [ -f "$TOOLS_DIR/skills/gdblood/SKILL.md" ] && [ -n "${HOME:-}" ]; then
+  install_skill_dir() {
+    dst="$1"
+    parent="$(dirname "$dst")"
+    mkdir -p "$parent"
+    if [ -L "$dst" ]; then
+      rm -f "$dst"
+    fi
+    stage="$TMP_DIR/agent-skill-stage-$$"
+    remove_tree "$stage"
+    cp -R "$TOOLS_DIR/skills/gdblood" "$stage"
+    if [ -e "$dst" ]; then
+      old="$TMP_DIR/agent-skill-old-$$"
+      remove_tree "$old"
+      mv "$dst" "$old"
+      mv "$stage" "$dst"
+      remove_tree "$old"
+    else
+      mv "$stage" "$dst"
+    fi
+  }
+  install_skill_dir "$HOME/.agents/skills/gdblood"
+  say "Installed gdblood agent skill into $HOME/.agents/skills/gdblood"
+  if [ -d "$HOME/.claude" ]; then
+    install_skill_dir "$HOME/.claude/skills/gdblood"
+    say "Installed gdblood agent skill into $HOME/.claude/skills/gdblood"
+  fi
+fi
+
 # ---- 4. Create symlinks in ~/.local/bin (and macOS Godot plugin cache path) ----
 
 if [ "$MAKE_SYMLINKS" -eq 1 ]; then
@@ -543,7 +578,8 @@ if [ "$MAKE_SYMLINKS" -eq 1 ]; then
 fi
 
 printf '\nNext steps:\n'
-printf '  1. Open any gdblood game project in Godot 4.7+ and press Play.\n'
-printf '  2. Or scaffold a new game from a gdblood checkout:\n'
-printf '       git clone https://github.com/mrkordell/gdblood.git\n'
-printf '       gdblood --gdblood gdblood new my-game\n'
+printf '  1. Create a new Godot + Blood game (no git clone needed):\n'
+printf '       gdblood new my-game\n'
+printf '  2. Or add Blood to an existing Godot project:\n'
+printf '       gdblood add path/to/project\n'
+printf '  3. Or open any gdblood project in Godot 4.7+ and press Play.\n'

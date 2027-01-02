@@ -18,15 +18,19 @@ priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
 
 /// Makes a game in the new folder `target` from the starter, named after the folder, with a copy of
 /// this gdblood inside.
-pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped } {
     let folder = resolved(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
     let name = package_name(file_name(folder))?
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
+    let source = ensure_source_bundle(gdblood) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+    let real_gdblood = (try resolved(source)).ok() ?? with_slashes(source)
     if folder == real_gdblood || folder.starts_with("$real_gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }
     std.sys.Stdio.eprintln("gdblood: writing into $folder: a first game, and a copy of gdblood in `gdblood`")
     try {
-        copy_starter(std.path.join(gdblood, "starter"), folder, name)?
+        copy_starter(std.path.join(source, "starter"), folder, name)?
         if godot_api != DEFAULT_GODOT_API {
             let ws_path = std.path.join(folder, "workspace.blood")
             write_file(ws_path, with_godot_api(read_file(ws_path)?, godot_api))?
@@ -35,8 +39,8 @@ pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) n
                 write_file(ext_path, updated)?
             }
         }
-        copy_gdblood(gdblood, std.path.join(folder, "gdblood"))?
-        let skill_src = std.path.join(gdblood, "skills/gdblood")
+        copy_gdblood(source, std.path.join(folder, "gdblood"))?
+        let skill_src = std.path.join(source, "skills/gdblood")
         if exists(std.path.join(skill_src, "SKILL.md")) {
             let skill_dst = std.path.join(folder, ".agents/skills/gdblood")
             std.sys.Fs.make_dir_all(parent_folder(skill_dst))?

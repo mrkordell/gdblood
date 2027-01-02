@@ -7,25 +7,26 @@ namespace gdblood_cli
 priv const RULES_OF_STARTER: str = "blood/my_game_rules"
 
 /// Makes the project in the new folder `target`, with one package named after it.
-pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn new_rules(gdblood: str, target: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let folder = resolved(target)?
-    let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
     let name = package_name(file_name(folder))?
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
+    let source = ensure_source_bundle(gdblood)?
+    let real_gdblood = (try resolved(source)).ok() ?? with_slashes(source)
     if folder == real_gdblood || folder.starts_with("$real_gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-rules." } }
     let package = std.path.join(folder, "$CODE_FOLDER/$name")
     std.sys.Stdio.eprintln("gdblood: writing into $folder: a first package of rules, and a copy of gdblood_state")
     std.sys.Fs.make_dir_all(package)?
     std.sys.Fs.make_dir_all(std.path.join(folder, STATE_PACKAGE))?
     for file in ["package.blood", "greeting.blood"] {
-        write_file(std.path.join(package, file), read_file(std.path.join(gdblood, "$EXISTING_STARTER/$RULES_OF_STARTER/$file"))?.replace("my_game_rules", name))?
+        write_file(std.path.join(package, file), read_file(std.path.join(source, "$EXISTING_STARTER/$RULES_OF_STARTER/$file"))?.replace("my_game_rules", name))?
     }
-    for (name, text) in state_files(gdblood)? { write_file(std.path.join(folder, name), text)? }
+    for (name, text) in state_files(source)? { write_file(std.path.join(folder, name), text)? }
     write_file(std.path.join(folder, ".gitignore"), ".blood/\n")?
     write_file(std.path.join(folder, "workspace.blood"), """
         // Rules without Godot. `blood check` and `blood test` are all you need.
         Workspace {
-            toolchain: "${wanted_blood(gdblood)?}"
+            toolchain: "${wanted_blood(source)?}"
             members: [
                 // gdblood's own, so do not edit it. `gdblood --in THIS-FOLDER upgrade` replaces it with a newer one.
                 "$STATE_PACKAGE"

@@ -29,7 +29,7 @@ pub const CODE_FOLDER: str = "blood"
 pub const EXISTING_STARTER: str = "starter_existing"
 priv const PLUGIN_PATH: str = "res://$PLUGIN_FOLDER/plugin.cfg"
 
-pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if words.contains("--help") || words.contains("-h") {
         std.sys.Stdio.write_out("$ADD_USAGE\n")?
         return 0
@@ -54,8 +54,10 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
     let root = place.root.clone()
     let name = package_name(if args.len() == 2 { args[1].clone() } else { file_name(root) })?
     let project_folder = if project == root { "" } else { project[root.len() + 1..].clone() }
-    let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
+    let source = ensure_source_bundle(gdblood)?
+    let real_gdblood = (try resolved(source)).ok() ?? with_slashes(source)
     if root == real_gdblood || real_gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
+    let gdblood = source
     if !is_named { command = find_wrapper(root)? ?? command }
     let code = "$CODE_FOLDER/$name"
     let extension = std.path.join(project_folder, "$name.gdextension")
