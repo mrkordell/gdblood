@@ -1,13 +1,13 @@
 name: CI
 
-# `scripts/verify.py` says what is checked, in which jobs, and what a change can affect. A draft gets what its change can
-# affect, and a pull request that is ready gets what has to be right before a merge. The main line gets the same, unless the
-# pull request had exactly these files. The rest waits for the night, or for a change to just that.
+# `scripts/verify.py` says what is checked, in which jobs, and what a change can affect. Pull requests run the checks that
+# their change can affect (plus fast repo invariants and CLI unit tests) on `MAIN_GODOT`. Pushing to `dev` skips CI when the
+# pull request already checked the exact same tree. Tags are handled by `release.yml` alone, and the full multi-Godot/nightly
+# matrix runs in `nightly.yml`.
 
 on:
   push:
     branches: [dev]
-    tags: ["v*"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
@@ -56,7 +56,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          kind=ready
+          kind=related
           changed=()
           tree="$(git rev-parse 'HEAD^{tree}')"
           if [[ -n "$KIND" ]]; then
@@ -64,9 +64,6 @@ jobs:
           elif [[ "$EVENT" == pull_request ]]; then
             # The first parent of the merge that GitHub made is the main line.
             changed=(--changed HEAD^1)
-            if [[ "$IS_DRAFT" == true ]]; then kind=related; fi
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            kind=everything
           else
             # A pull request leaves a note with the files that it was right for. Only one from this repository counts.
             notes="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="right-$tree" \
@@ -129,7 +126,7 @@ jobs:
 
   # The one to require before a merge. What a draft gets has another name, so that it cannot stand for the whole.
   passed:
-    name: ${{ needs.plan.outputs.kind == 'related' && 'Checks for this change passed' || needs.plan.outputs.kind == 'none' && 'Checked in the pull request' || 'All checks passed' }}
+    name: ${{ needs.plan.outputs.kind == 'none' && 'Checked in the pull request' || (github.event.pull_request.draft && 'Checks for this change passed' || 'All checks passed') }}
     needs: [plan, check]
     # A run that somebody or a newer push ended has found nothing wrong, so it shows as cancelled and not as failed.
     if: ${{ !cancelled() }}
@@ -146,10 +143,10 @@ jobs:
           [[ "$PLAN" == success ]]
           [[ "$CHECK" == success || ( "$CHECK" == skipped && "$JOBS" == "[]" ) ]]
       - name: Note what these files are
-        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
+        if: needs.plan.outputs.kind != 'none' && github.base_ref == 'dev' && github.event.pull_request.draft != true
         run: echo "All checks passed for these files." >note.txt
       - name: Leave the note for the main line
-        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
+        if: needs.plan.outputs.kind != 'none' && github.base_ref == 'dev' && github.event.pull_request.draft != true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: right-${{ needs.plan.outputs.tree }}
