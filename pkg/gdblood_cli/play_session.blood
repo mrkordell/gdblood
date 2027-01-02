@@ -374,7 +374,8 @@ priv fn run_play_supervisor(
     let launch_args = godot_args.clone()
     let drop_wayland = false
     let setup_ok = true
-    let xvfb_child: Option<std.sys.IoChild> = if size != "none" && std.os.linux() {
+    let inherit_display = (std.sys.Env.var("GDBLOOD_PLAY_DISPLAY") ?? "").trim().lower() == DISPLAY_INHERIT
+    let xvfb_child: Option<std.sys.IoChild> = if size != "none" && std.os.linux() && !inherit_display {
         match move (start_xvfb(folder) catch {
             Stopped { reason } => {
                 let _ = try std.sys.Stdio.write_out("gdblood play: $reason\n")
@@ -389,7 +390,7 @@ priv fn run_play_supervisor(
                 extra_env.push(("DISPLAY", ":$display_num"))
                 extra_env.push(("XAUTHORITY", std.path.join(folder, "screen")))
                 drop_wayland = true
-                for arg in ["--display-driver", "x11", "--rendering-method", "gl_compatibility", "--resolution", size.clone()] {
+                for arg in ["--display-driver", "x11", "--resolution", size.clone()] {
                     launch_args.push(arg.clone())
                 }
                 .Some(move child)

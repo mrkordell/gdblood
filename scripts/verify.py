@@ -359,11 +359,13 @@ PARTS = [
     Part("game", "A new game: run, mistakes, exports", [
         Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
+        Check("3D starter and renderer honesty", 'mkdir -p "$work/pkg/starter3d" && python3 scripts/starter_3d_renderer_test.py "$work/pkg/starter3d" "$GODOT"', GAME, 600, godot="one"),
         Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
         Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', GAME, 600, godot="each"),
         Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', GAME, 600, godot="one"),
         Check("Guided local install and setup dialog", 'mkdir -p "$work/pkg/guided_setup" && python3 scripts/guided_setup_test.py "$work/pkg/guided_setup" "$GODOT"', GAME, 600, godot="one"),
         Check("Godot 4.8 opt-in API", 'mkdir -p "$work/pkg/godot48" && python3 scripts/godot_48_api_test.py "$work/pkg/godot48" "$GODOT"', GAME, 600, godot="each"),
+        Check("Worktree import cache and --affected", 'mkdir -p "$work/pkg/worktree_affected" && python3 scripts/worktree_affected_test.py "$work/pkg/worktree_affected" "$GODOT"', ("cli", "check"), 600, godot="one"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),
     Part("exported", "An exported game", [

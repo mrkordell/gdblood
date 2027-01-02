@@ -30,6 +30,8 @@ pub struct DiffShotsArgs {
     pub channel_threshold: u64 = 0
     pub is_headless: bool = false
     pub is_json: bool = false
+    pub renderer: str = ""
+    pub display: str = ""
 }
 
 /// Matched (or one-sided) shot pair passed to the pure-Godot Before/After/Diff engine.
@@ -71,6 +73,11 @@ pub struct DiffShotsReport {
     @std.Json(omit_empty) pub sheet: str = ""
     @std.Json(omit_empty) pub sheet_width: Option<u64> = .None
     @std.Json(omit_empty) pub sheet_height: Option<u64> = .None
+    @std.Json(omit_empty) pub renderer: str = ""
+    @std.Json(omit_empty) pub driver: str = ""
+    @std.Json(omit_empty) pub adapter: str = ""
+    @std.Json(omit_empty) pub requested_renderer: str = ""
+    @std.Json(omit_empty) pub renderer_mismatch: Option<bool> = .None
     pub shots: Vec<DiffShotEntry> = []
 }
 
@@ -221,6 +228,8 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
     let channel_threshold: u64 = 0
     let is_headless = false
     let is_json = false
+    let renderer = ""
+    let display = ""
     let positional: Vec<str> = []
     let i: u64 = 0
     while i < tokens.len() {
@@ -255,6 +264,20 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
             if ct > 255 { fail Stopped { reason: "`diff-shots --channel-threshold` must be between 0 and 255" } }
             channel_threshold = ct
             i += 2
+        } else if tok == "--renderer" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`--renderer` needs a value (`auto`, `forward_plus`, `mobile`, or `gl_compatibility`)" } }
+            renderer = parse_renderer_option(tokens[i + 1])?
+            i += 2
+        } else if tok.starts_with("--renderer=") {
+            renderer = parse_renderer_option(tok["--renderer=".len()..])?
+            i += 1
+        } else if tok == "--display" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`--display` needs a value (`xvfb` or `inherit`)" } }
+            display = parse_display_option(tokens[i + 1])?
+            i += 2
+        } else if tok.starts_with("--display=") {
+            display = parse_display_option(tok["--display=".len()..])?
+            i += 1
         } else if tok.starts_with("-") {
             fail Stopped { reason: "`diff-shots` has no option `$tok`" }
         } else {
@@ -287,7 +310,7 @@ pub fn parse_diff_shots_args(tokens: Vec<str>, cwd: str) -> DiffShotsArgs fails 
         fail Stopped { reason: "`diff-shots` git refs cannot start with `-`" }
     }
     let sheet_resolved = if sheet == "" || cwd == "" { sheet } else { path_from(cwd, sheet) }
-    DiffShotsArgs { base_ref, head_ref, script, sheet: sheet_resolved, threshold, channel_threshold, is_headless, is_json }
+    DiffShotsArgs { base_ref, head_ref, script, sheet: sheet_resolved, threshold, channel_threshold, is_headless, is_json, renderer, display }
 }
 
 /// Extracts the owning PID from a `diff-shots-<pid>` or `diff-shots-<pid>-<suffix>` directory name.
@@ -416,10 +439,36 @@ pub fn run_diff_shots_command(
     gdblood: str,
     global_json: bool,
     args: Vec<str>,
+    global_renderer: str = "",
+    global_display: str = "",
 ) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let cwd = resolved(".")?
-    let parsed = parse_diff_shots_args(args, cwd)?
+    let parsed = parse_diff_shots_args(args, cwd) catch {
+        Stopped { reason } => {
+            if reason.contains("`--renderer`") || reason.contains("`--display`") {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+            fail Stopped { reason }
+        }
+    }
     let is_json = global_json || parsed.is_json
+    let effective_renderer = resolve_renderer_option(parsed.renderer, global_renderer, std.sys.Env.var("GDBLOOD_PLAY_RENDERER")) catch {
+        Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: $reason")
+            return 2
+        }
+    }
+    let effective_display = resolve_display_option(parsed.display, global_display, std.sys.Env.var("GDBLOOD_PLAY_DISPLAY")) catch {
+        Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: $reason")
+            return 2
+        }
+    }
+    if headless_renderer_conflict(parsed.is_headless, effective_renderer) is .Some(msg) {
+        std.sys.Stdio.eprintln("gdblood: $msg")
+        return 2
+    }
 
     // 1. Validate the `.play` script upfront (before touching git worktrees or building BASE).
     let script_abs = resolved(path_from(cwd, parsed.script)) catch {
@@ -434,9 +483,9 @@ pub fn run_diff_shots_command(
     }
 
     // 2. Check display/GPU and Godot availability early before wasting time building BASE.
-    if !parsed.is_headless && std.os.linux() {
+    if !parsed.is_headless && std.os.linux() && effective_display != DISPLAY_INHERIT {
         if std.sys.which("Xvfb", .AllowScripts) is .None {
-            fail Stopped { reason: "`diff-shots` needs Xvfb on Linux to render screenshots (install package `xvfb`), or pass `--headless`" }
+            fail Stopped { reason: "`diff-shots` needs Xvfb on Linux to render screenshots (install package `xvfb`), or pass `--display inherit` / `--headless`" }
         }
     }
     let godot = find_godot_for(workspace.godot_api)?
@@ -507,12 +556,20 @@ pub fn run_diff_shots_command(
     if !is_json {
         std.sys.Stdio.eprintln("gdblood: running ${parsed.script} on BASE (${parsed.base_ref})...")
     }
-    let base_result = run_play_in_ref(base_ws, gdblood, script_abs, base_shots_dir, parsed.is_headless, true, "BASE (${parsed.base_ref})")?
+    let (base_result, base_exit) = run_play_in_ref(base_ws, gdblood, script_abs, base_shots_dir, parsed.is_headless, effective_renderer, effective_display, true, "BASE (${parsed.base_ref})")?
+    if base_exit == 2 {
+        std.sys.Stdio.eprintln("gdblood: BASE (${parsed.base_ref}) failed: ${base_result.text}")
+        return 2
+    }
     let base_ms = (std.sys.Clock.now() - base_t0) / MILLISECOND
     if !is_json {
         std.sys.Stdio.eprintln("gdblood: BASE finished in ${base_ms}ms (${base_result.captured_shots.len()} shots); running on ${parsed.head_ref}...")
     }
-    let head_result = run_play_in_ref(head_ws, gdblood, script_abs, head_shots_dir, parsed.is_headless, head_uses_worktree, parsed.head_ref)?
+    let (head_result, head_exit) = run_play_in_ref(head_ws, gdblood, script_abs, head_shots_dir, parsed.is_headless, effective_renderer, effective_display, head_uses_worktree, parsed.head_ref)?
+    if head_exit == 2 {
+        std.sys.Stdio.eprintln("gdblood: ${parsed.head_ref} failed: ${head_result.text}")
+        return 2
+    }
 
     let pairs = match_captured_shots(base_result.captured_shots, head_result.captured_shots)
     if pairs.is_empty() {
@@ -521,6 +578,7 @@ pub fn run_diff_shots_command(
 
     // 7. Diff matched shots & compose labeled Before/After/Diff sheet via pure Godot (zero ImageMagick).
     let raw_report = compose_diff_shots_sheet(here, godot, pairs, parsed.sheet, parsed.channel_threshold)?
+    let any_mismatch = head_result.renderer_mismatch == .Some(true) || base_result.renderer_mismatch == .Some(true)
     let report = DiffShotsReport {
         base: parsed.base_ref.clone()
         base_commit: base_sha
@@ -536,6 +594,11 @@ pub fn run_diff_shots_command(
         sheet: raw_report.sheet.clone()
         sheet_width: if raw_report.sheet != "" { .Some(raw_report.sheet_width) } else { .None }
         sheet_height: if raw_report.sheet != "" { .Some(raw_report.sheet_height) } else { .None }
+        renderer: head_result.renderer.clone()
+        driver: head_result.driver.clone()
+        adapter: head_result.adapter.clone()
+        requested_renderer: head_result.requested_renderer.clone()
+        renderer_mismatch: if head_result.renderer != "" { .Some(any_mismatch) } else { .None }
         shots: raw_report.shots
     }
 
@@ -560,35 +623,72 @@ pub fn select_ref_gdblood(target_ws: str, fallback_gdblood: str, isolate_blood_e
     fallback_gdblood.clone()
 }
 
-priv fn run_play_in_ref(
-    target_ws: str,
-    gdblood: str,
-    script_abs: str,
-    shots_dir: str,
-    force_headless: bool,
-    isolate_blood_env: bool,
-    ref_label: str,
-) -> ScriptResult needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
-    let self_bin = std.sys.Process.self_path()?
+/// Arguments passed to the child `gdblood play run` process for one ref of `diff-shots`.
+pub struct RefPlayRunSpec {
+    pub ref_gdblood: str = ""
+    pub target_ws: str
+    pub script_abs: str
+    pub shots_dir: str
+    pub force_headless: bool = false
+    pub renderer: str = ""
+    pub display: str = ""
+}
+
+/// Builds the CLI argument vector for running `FILE.play` in a `diff-shots` ref worktree.
+/// Always forwards explicit `renderer` (including `auto`) and `display` (including `xvfb`)
+/// so inherited `GDBLOOD_PLAY_RENDERER` / `GDBLOOD_PLAY_DISPLAY` env vars cannot override CLI flags.
+pub fn build_diff_shots_ref_play_args(spec: RefPlayRunSpec) -> Vec<str> {
     let args: Vec<str> = []
-    let ref_gdblood = select_ref_gdblood(target_ws, gdblood, isolate_blood_env)
-    if ref_gdblood != "" {
+    if spec.ref_gdblood != "" {
         args.push("--gdblood")
-        args.push(ref_gdblood)
+        args.push(spec.ref_gdblood.clone())
     }
     args.push("--in")
-    args.push(target_ws.clone())
+    args.push(spec.target_ws.clone())
     args.push("play")
     args.push("--json")
     args.push("run")
     args.push("--jobs")
     args.push("1")
     args.push("--shots-dir")
-    args.push(shots_dir.clone())
-    if force_headless {
+    args.push(spec.shots_dir.clone())
+    if spec.force_headless {
         args.push("--headless")
     }
-    args.push(script_abs.clone())
+    if spec.renderer != "" {
+        args.push("--renderer")
+        args.push(spec.renderer.clone())
+    }
+    if spec.display != "" {
+        args.push("--display")
+        args.push(spec.display.clone())
+    }
+    args.push(spec.script_abs.clone())
+    args
+}
+
+priv fn run_play_in_ref(
+    target_ws: str,
+    gdblood: str,
+    script_abs: str,
+    shots_dir: str,
+    force_headless: bool,
+    renderer: str,
+    display: str,
+    isolate_blood_env: bool,
+    ref_label: str,
+) -> (ScriptResult, u8) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let self_bin = std.sys.Process.self_path()?
+    let ref_gdblood = select_ref_gdblood(target_ws, gdblood, isolate_blood_env)
+    let args = build_diff_shots_ref_play_args(RefPlayRunSpec {
+        ref_gdblood
+        target_ws: target_ws.clone()
+        script_abs: script_abs.clone()
+        shots_dir: shots_dir.clone()
+        force_headless
+        renderer: renderer.clone()
+        display: display.clone()
+    })
 
     let cmd = command_in(target_ws, self_bin, args)
     if isolate_blood_env {
@@ -596,6 +696,10 @@ priv fn run_play_in_ref(
     }
     let output = std.sys.Process.run_status(cmd) catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let exit_code: u8 = match output.status {
+        .Code { code } => code
+        _ => 1
     }
     let last_json = ""
     for line in output.stdout.lines() {
@@ -605,11 +709,19 @@ priv fn run_play_in_ref(
     if last_json != "" {
         if (try std.json.decode<ScriptResult>(last_json)).ok() is .Some(decoded) {
             if !decoded.is_passed {
+                if exit_code == 2 || decoded.exit_code == .Some(2) {
+                    return (decoded, 2)
+                }
                 let line_note = if decoded.line is .Some(ln) { ":$ln" } else { "" }
                 fail Stopped { reason: "$ref_label failed at ${decoded.file}$line_note: ${decoded.text}" }
             }
-            return decoded
+            return (decoded, 0)
         }
+    }
+    if exit_code == 2 {
+        let err = output.stderr.trim()
+        let detail = if err != "" { err } else { output.stdout.trim() }
+        return (ScriptResult { file: script_abs.clone(), is_passed: false, text: detail, exit_code: .Some(2) }, 2)
     }
     if !(output.status is .Code { code: 0 }) {
         let err = output.stderr.trim()
@@ -620,7 +732,10 @@ priv fn run_play_in_ref(
 }
 
 priv fn format_diff_shots_report(report: DiffShotsReport) -> str {
-    let out = "diff-shots ${report.base}..${report.head} (${report.script}): ${report.shots.len()} shot${if report.shots.len() == 1 { "" } else { "s" }} (${report.changed} changed, max ${float_text(report.max_changed_percent)}%)\n"
+    let badge = if report.renderer != "" {
+        " ${format_renderer_badge(report.renderer, report.driver, report.requested_renderer, report.renderer_mismatch == .Some(true))}"
+    } else { "" }
+    let out = "diff-shots ${report.base}..${report.head} (${report.script}): ${report.shots.len()} shot${if report.shots.len() == 1 { "" } else { "s" }} (${report.changed} changed, max ${float_text(report.max_changed_percent)}%)$badge\n"
     for shot in report.shots {
         if shot.status == "only_in_base" {
             out.push("  ${shot.name}  ONLY IN BASE (missing in ${report.head})\n")

@@ -163,6 +163,22 @@ test "play lint accepts modifier/action hold chords, --quiet holds, and unquoted
     }
 }
 
+test "play lint validates Track 1 --renderer and --display start options" {
+    provide { std.sys.SystemFs } {
+        assert lint_play_text("tests/r1.play", "start --renderer forward_plus --display inherit\nexpect still true\n").is_empty()
+        assert lint_play_text("tests/r2.play", "start --headless --renderer auto --display xvfb\nexpect still true\n").is_empty()
+
+        let bad_renderer = lint_play_text("tests/r3.play", "start --renderer vulkan\nexpect still true\n")
+        assert bad_renderer.len() == 1 && bad_renderer[0].code == "invalid_option"
+
+        let bad_display = lint_play_text("tests/r4.play", "start --display wayland\nexpect still true\n")
+        assert bad_display.len() == 1 && bad_display[0].code == "invalid_option"
+
+        let conflict = lint_play_text("tests/r5.play", "start --headless --renderer forward_plus\nexpect still true\n")
+        assert conflict.len() == 1 && conflict[0].code == "invalid_option"
+    }
+}
+
 test "PLAY_USAGE documents Track 2 verbs while staying concise" {
     let lines = PLAY_USAGE.trim().lines()
     assert lines[0].starts_with("Usage: gdblood play start")

@@ -1,0 +1,183 @@
+namespace gdblood_cli
+
+// Unit and git integration tests for `--affected[=BASE]` in `check` and `test`.
+
+test "parse_affected_flag and CLI parsers keep --affected unambiguous from GAME" {
+    assert parse_affected_flag("--affected")? == .Some(.WorkingTree)
+    assert parse_affected_flag("--affected=HEAD~1")? == .Some(.Since { base: "HEAD~1" })
+    assert parse_affected_flag("--affected=main..HEAD")? == .Some(.Since { base: "main..HEAD" })
+    assert parse_affected_flag("--quick")? is .None
+
+    // Reject empty base and leading-`-` option injection.
+    assert (try parse_affected_flag("--affected=")).is_err()
+    assert (try parse_affected_flag("--affected=-foo")).is_err()
+    assert (try parse_affected_flag("--affected=--output=/tmp/pwn")).is_err()
+    assert (try parse_affected_flag("--affected=main..-evil")).is_err()
+    assert (try parse_affected_flag("--affected=-evil..HEAD")).is_err()
+
+    provide { std.sys.Host } {
+        let check_opts = read_check_options(["--affected", "my_game", "--quick"])?
+        assert check_opts.game == "my_game" && check_opts.affected == .Some(.WorkingTree) && check_opts.is_quick
+
+        let check_base = read_check_options(["--affected=origin/dev", "my_game"])?
+        assert check_base.game == "my_game" && check_base.affected == .Some(.Since { base: "origin/dev" })
+
+        let test_args = read_arguments(["test", "--affected", "my_game"])?
+        assert test_args.command == "test" && test_args.name == "my_game" && test_args.affected_raw == .Some("--affected")
+
+        let test_base = read_arguments(["test", "--affected=HEAD~2", "my_game"])?
+        assert test_base.command == "test" && test_base.name == "my_game" && test_base.affected_raw == .Some("--affected=HEAD~2")
+
+        assert (try read_arguments(["build", "--affected"])).is_err()
+    }
+}
+
+test "split_nul_paths and strip_workspace_prefix handle spaces, UTF-8, backslashes, and subdirs" {
+    let raw = std.bytes.Bytes.new()
+    raw.push_str("apps/game/rules/café note.blood")
+    raw.push_byte(0u8)
+    raw.push_str("apps\\game\\my_game\\main.blood")
+    raw.push_byte(0u8)
+    raw.push_str("other/readme.md")
+    raw.push_byte(0u8)
+    let paths = split_nul_paths(raw.view_of())
+    assert paths == ["apps/game/rules/café note.blood", "apps/game/my_game/main.blood", "other/readme.md"]
+
+    assert strip_workspace_prefix("apps/game/rules/café note.blood", "apps/game") == .Some("rules/café note.blood")
+    assert strip_workspace_prefix("apps/game/my_game/main.blood", "apps/game") == .Some("my_game/main.blood")
+    assert strip_workspace_prefix("other/readme.md", "apps/game") is .None
+    assert strip_workspace_prefix("rules/a.blood", "") == .Some("rules/a.blood")
+}
+
+test "affected_scope_for_paths handles longest-prefix matching, test_dependencies closure, 0-affected, and fallbacks" {
+    let game = Game { package: "my_game", project_folder: "godot", extension: "res://my_game.gdextension", libraries: [] }
+    let workspace = GameWorkspace {
+        root: "/w"
+        packages: [
+            Package { name: "my_game", folder: "my_game", dependencies: ["gdblood", "rules", "rules_v2"], test_dependencies: ["game_fixtures"] }
+            Package { name: "rules", folder: "rules", dependencies: ["gdblood_state"], test_dependencies: ["test_kit"] }
+            Package { name: "rules_sub", folder: "rules/sub", dependencies: [] }
+            Package { name: "rules_v2", folder: "rules_v2", dependencies: [] }
+            Package { name: "test_kit", folder: "test_kit", dependencies: [] }
+            Package { name: "game_fixtures", folder: "game_fixtures", dependencies: [] }
+            Package { name: "unrelated_tool", folder: "tools/cli", dependencies: [] }
+        ]
+        games: [game.clone()]
+    }
+
+    // Exact folder boundary: "rules" must NOT swallow "rules_v2/a.blood".
+    assert workspace.affected_scope_for_paths(game, ["rules_v2/a.blood"]) == .Packages { packages: ["my_game", "rules_v2"] }
+
+    // Longest matching prefix: "rules/sub/x.blood" matches "rules_sub", not "rules" (and rules_sub is outside game's deps).
+    assert workspace.affected_scope_for_paths(game, ["rules/sub/x.blood"]) == .Packages { packages: [] }
+
+    // Reverse closure over test_dependencies: changing `test_kit` reaches `rules` (via rules.test_dependencies)
+    // and transitively `my_game` (via my_game.dependencies), then intersects with packages_of(game).
+    assert workspace.affected_scope_for_paths(game, ["test_kit/stub.blood"]) == .Packages { packages: ["my_game", "rules"] }
+
+    // Direct test_dependency of game reaches game itself.
+    assert workspace.affected_scope_for_paths(game, ["game_fixtures/seed.blood"]) == .Packages { packages: ["my_game"] }
+
+    // Leaf package inside game's deps only marks that package + reverse dependents, leaving sibling `rules_v2` out.
+    assert workspace.affected_scope_for_paths(game, ["rules/combat.blood"]) == .Packages { packages: ["my_game", "rules"] }
+
+    // 0 affected Blood packages (scene / docs / unrelated tool) -> explicit empty `.Packages([])`, NOT `.All`.
+    assert workspace.affected_scope_for_paths(game, ["godot/main.tscn", "README.md", "tools/cli/main.blood"]) == .Packages { packages: [] }
+
+    // Fallbacks to `.All` on root/engine/manifest/Godot config changes.
+    for trigger in [
+        "workspace.blood"
+        "gdblood/pkg/gdblood/main.blood"
+        "godot/my_game.gdextension"
+        "godot/project.godot"
+        "deleted_pkg/package.blood"
+    ] {
+        assert workspace.affected_scope_for_paths(game, [trigger.clone()]) == .All
+    }
+}
+
+priv fn run_git_ok(dir: str, args: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let git = std.sys.which("git", .AllowScripts) ?? fail Stopped { reason: "git not found" }
+    let out = std.sys.Process.run_status(git_command(dir, git, args)) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    if !(out.status is .Code { code: 0 }) {
+        fail Stopped { reason: "git ${std.text.join(args, " ")} failed: ${out.stderr}" }
+    }
+}
+
+test "resolve_affected_scope handles unborn HEAD, non-git, invalid BASE, renames, UTF-8 untracked, and subdir workspaces" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-affected-git-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(resolved(tmp.path())?)
+
+        // Create a workspace inside a git subdirectory `apps/game/` to verify subdir prefix stripping.
+        let ws_dir = "$root/apps/game"
+        std.sys.Fs.make_dir_all("$ws_dir/my_game")?
+        std.sys.Fs.make_dir_all("$ws_dir/rules")?
+        std.sys.Fs.make_dir_all("$ws_dir/rules_v2")?
+        std.sys.Fs.make_dir_all("$ws_dir/test_kit")?
+        std.sys.Fs.make_dir_all("$ws_dir/godot")?
+        write_file("$ws_dir/workspace.blood", "Workspace {\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"my_game\"\n        \"rules\"\n        \"rules_v2\"\n        \"test_kit\"\n    ]\n}\n")?
+        write_file("$ws_dir/my_game/package.blood", "Package {\n    name: \"my_game\"\n    deps: [\n        Dep { name: \"gdblood\" }\n        Dep { name: \"rules\" }\n        Dep { name: \"rules_v2\" }\n    ]\n}\n")?
+        write_file("$ws_dir/my_game/main.blood", "namespace my_game\n")?
+        write_file("$ws_dir/rules/package.blood", "Package {\n    name: \"rules\"\n    test_deps: [\n        Dep { name: \"test_kit\" }\n    ]\n}\n")?
+        write_file("$ws_dir/rules/core.blood", "namespace rules\n")?
+        write_file("$ws_dir/rules_v2/package.blood", "Package {\n    name: \"rules_v2\"\n}\n")?
+        write_file("$ws_dir/rules_v2/v2.blood", "namespace rules_v2\n")?
+        write_file("$ws_dir/test_kit/package.blood", "Package {\n    name: \"test_kit\"\n}\n")?
+        write_file("$ws_dir/test_kit/kit.blood", "namespace test_kit\n")?
+        write_file("$ws_dir/godot/project.godot", "config_version=5\n")?
+        write_file("$ws_dir/godot/my_game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libmy_game.debug.so\"\n")?
+
+        let ws = GameWorkspace.open(ws_dir)?
+        let game = ws.choose_game("", ws_dir)?
+
+        // 1. Non-git workspace fails (and check_game / test_game exit 2).
+        assert (try ws.resolve_affected_scope(game, .WorkingTree)).is_err()
+        let gdblood_root = resolved("../..")?
+        let non_git_check = check_game(ws_dir, gdblood_root, ["--quick", "--affected", "--json"])?
+        assert non_git_check == 2
+        let non_git_test = test_game(Arguments { command: "test", gdblood: gdblood_root.clone(), folder: ws_dir.clone(), affected_raw: .Some("--affected") }, ws_dir)?
+        assert non_git_test == 2
+
+        // 2. Brand-new git repo with 0 commits (unborn HEAD) falls back cleanly to `.All`.
+        run_git_ok(root, ["init", "-q"])?
+        run_git_ok(root, ["config", "user.name", "test"])?
+        run_git_ok(root, ["config", "user.email", "test@example.com"])?
+        assert ws.resolve_affected_scope(game, .WorkingTree)? == .All
+
+        // Commit initial state.
+        run_git_ok(root, ["add", "."])?
+        run_git_ok(root, ["commit", "-qm", "initial"])?
+
+        // Clean working tree -> 0 affected packages.
+        assert ws.resolve_affected_scope(game, .WorkingTree)? == .Packages { packages: [] }
+
+        // 3. Invalid BASE and leading-`-` BASE fail with exit 2 for both check and test.
+        assert (try ws.resolve_affected_scope(game, .Since { base: "nonexistent-ref-xyz" })).is_err()
+        assert check_game(ws_dir, gdblood_root, ["--quick", "--affected=nonexistent-ref-xyz", "--json"])? == 2
+        assert check_game(ws_dir, gdblood_root, ["--quick", "--affected=-bad", "--json"])? == 2
+        assert test_game(Arguments { command: "test", gdblood: gdblood_root.clone(), folder: ws_dir.clone(), affected_raw: .Some("--affected=nonexistent-ref-xyz") }, ws_dir)? == 2
+        assert test_game(Arguments { command: "test", gdblood: gdblood_root.clone(), folder: ws_dir.clone(), affected_raw: .Some("--affected=-bad") }, ws_dir)? == 2
+
+        // 4. Editing only README outside Blood packages -> `.Packages([])`.
+        write_file("$ws_dir/README.md", "docs only\n")?
+        assert ws.resolve_affected_scope(game, .WorkingTree)? == .Packages { packages: [] }
+        std.sys.Fs.remove("$ws_dir/README.md")?
+
+        // 5. Untracked file with space and UTF-8 in `test_kit` propagates via test_dependencies to `rules` and `my_game`.
+        write_file("$ws_dir/test_kit/café helper.blood", "namespace test_kit\n")?
+        assert ws.resolve_affected_scope(game, .WorkingTree)? == .Packages { packages: ["my_game", "rules"] }
+        std.sys.Fs.remove("$ws_dir/test_kit/café helper.blood")?
+
+        // 6. Git rename across packages (`rules/core.blood` -> `rules_v2/moved.blood`) affects BOTH sides (--no-renames).
+        run_git_ok(root, ["mv", "apps/game/rules/core.blood", "apps/game/rules_v2/moved.blood"])?
+        assert ws.resolve_affected_scope(game, .WorkingTree)? == .Packages { packages: ["my_game", "rules", "rules_v2"] }
+        run_git_ok(root, ["commit", "-qm", "move across packages"])?
+
+        // 7. `--affected=HEAD~1` sees the committed rename across both packages.
+        assert ws.resolve_affected_scope(game, .Since { base: "HEAD~1" })? == .Packages { packages: ["my_game", "rules", "rules_v2"] }
+    }
+}

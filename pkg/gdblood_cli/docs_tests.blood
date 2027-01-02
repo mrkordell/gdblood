@@ -36,3 +36,25 @@ test "a method of Blood's library with another ending is found" {
     assert closest_names("sorted", ["sort", "retain"], 3, 1.1) == ["sort"]
     assert closest_names("look_up", ["lookup", "len"], 3, 1.1) == ["lookup"]
 }
+
+test "docs habits and rank_find_names surface as_node/downcast without substring spam" {
+    assert find_habit("as_node") is .Some(_)
+    assert find_habit("as_node3d") is .Some(_)
+    assert find_habit("downcast") is .Some(_)
+    assert find_habit("upcast") is .Some(_)
+    assert find_habit("is_alive") is .Some(_)
+    assert find_habit("from_id") is .Some(_)
+
+    // Exact habit match ranks first.
+    let exact = rank_find_names(["Node.get_node"], "as_node")
+    assert exact.len() >= 1 && exact[0] == "as_node"
+
+    // Exact symbol match ranks ahead of substring habit matches, and substring habit matches deduplicate to 1 primary name.
+    let ranked = rank_find_names(["Node3D", "Node3DGizmo", "AudioStreamPlayer3D"], "node3d")
+    assert ranked[0] == "Node3D"
+    assert ranked[1] == "as_node"
+    assert !ranked.contains("as_node3d")
+    assert !ranked.contains("as_node2d")
+    assert !ranked.contains("downcast")
+    assert ranked[2] == "Node3DGizmo"
+}

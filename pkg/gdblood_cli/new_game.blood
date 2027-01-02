@@ -1,8 +1,16 @@
 namespace gdblood_cli
 
 pub const STARTER_NAME: str = "my_game"
+pub const DEFAULT_TEMPLATE: str = "2d"
 priv const STARTER_TITLE: str = "My Game"
 priv const STARTER_CLASS: str = "MyGame"
+
+/// Validates `--template` (`2d` or `3d`).
+pub fn parse_template(raw: str) -> str fails { Stopped } {
+    let val = raw.trim().lower()
+    if val == "2d" || val == "3d" { return val }
+    fail Stopped { reason: "`--template` expects `2d` or `3d`, got `$raw`" }
+}
 
 /// The words that Blood 0.0.27 refuses as the name of a package. Others, such as `in` and `use`, it accepts.
 priv const KEYWORDS_OF_BLOOD: Vec<str> = [
@@ -18,7 +26,8 @@ priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
 
 /// Makes a game in the new folder `target` from the starter, named after the folder, with a copy of
 /// this gdblood inside.
-pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped } {
+pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API, template: str = DEFAULT_TEMPLATE) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped } {
+    let chosen_template = parse_template(template)?
     let folder = resolved(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     let name = package_name(file_name(folder))?
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
@@ -28,9 +37,15 @@ pub fn new_game(gdblood: str, target: str, godot_api: str = DEFAULT_GODOT_API) n
     }
     let real_gdblood = (try resolved(source)).ok() ?? with_slashes(source)
     if folder == real_gdblood || folder.starts_with("$real_gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }
-    std.sys.Stdio.eprintln("gdblood: writing into $folder: a first game, and a copy of gdblood in `gdblood`")
+    std.sys.Stdio.eprintln("gdblood: writing into $folder: a first $chosen_template game, and a copy of gdblood in `gdblood`")
     try {
-        copy_starter(std.path.join(source, "starter"), folder, name)?
+        let starter_root = std.path.join(source, "starter")
+        copy_starter(starter_root, folder, name)?
+        if chosen_template != DEFAULT_TEMPLATE {
+            let overlay = std.path.join(starter_root, "templates/$chosen_template")
+            if !exists(overlay) { fail Stopped { reason: "starter template `$chosen_template` is missing in $starter_root" } }
+            copy_starter(overlay, folder, name)?
+        }
         if godot_api != DEFAULT_GODOT_API {
             let ws_path = std.path.join(folder, "workspace.blood")
             write_file(ws_path, with_godot_api(read_file(ws_path)?, godot_api))?
@@ -146,7 +161,7 @@ priv fn title_of(name: str) -> str {
 pub fn copy_starter(from: str, to: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
     std.sys.Fs.make_dir_all(to)?
     for entry in std.sys.Fs.list(from)? {
-        if entry.name == ".blood" || entry.name == ".godot" || entry.name == "bin" || entry.name == GENERATED_FOLDER { continue }
+        if entry.name == ".blood" || entry.name == ".godot" || entry.name == "bin" || entry.name == GENERATED_FOLDER || entry.name == "templates" { continue }
         let source = std.path.join(from, entry.name)
         let copy = std.path.join(to, entry.name.replace(STARTER_NAME, name))
         if entry.kind is .Dir {
