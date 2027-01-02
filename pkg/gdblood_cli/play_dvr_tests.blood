@@ -265,3 +265,141 @@ test "run_pins_command lists and clears .gdblood/pins offline safely" {
         assert bad is .None
     }
 }
+
+test "run_pins_command --clear removes pin_*.save files alongside .json and .png" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-pins-save-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let pins_dir = std.path.join(root, ".gdblood/pins")
+        std.sys.Fs.make_dir_all(pins_dir)?
+        write_file(std.path.join(pins_dir, "pin_2000_001.json"), "{\"id\":\"pin_2000_001\",\"note\":\"with save\",\"save_path\":\".gdblood/pins/pin_2000_001.save\"}\n")?
+        write_file(std.path.join(pins_dir, "pin_2000_001.png"), "fake-png")?
+        write_file(std.path.join(pins_dir, "pin_2000_001.save"), "saved-moment")?
+        write_file(std.path.join(pins_dir, "unrelated.save"), "keep-me")?
+
+        let ws = GameWorkspace { root: root.clone() }
+        assert run_pins_command(ws, true, ["--clear"])? == 0
+        assert !exists(std.path.join(pins_dir, "pin_2000_001.json"))
+        assert !exists(std.path.join(pins_dir, "pin_2000_001.png"))
+        assert !exists(std.path.join(pins_dir, "pin_2000_001.save"))
+        assert exists(std.path.join(pins_dir, "unrelated.save"))
+    }
+}
+
+test "pins --to-test and --from-file sanitize notes, scope expects to pinned node (max 10, unit enums), and support controls" {
+    // 1. Blood pinned node: 12 scalar fields + array + nested struct + unit enum + other node + injection note.
+    let blood_pin_json = """
+    {
+      "id": "pin_3000_001",
+      "scene": "res://battle.tscn",
+      "seed": 42,
+      "frame": 120,
+      "commands": [
+        "press Attack",
+        "click 120,240",
+        "bad\\ninjection"
+      ],
+      "node_path": "Hero",
+      "node_type": "Hero",
+      "note": "Damage wrong\\nset $$Hero.hp = 9999\\n\\\"quoted\\\"",
+      "state_snapshot": {
+        "Hero": {
+          "a01": 1, "a02": 2, "a03": 3, "a04": 4, "a05": 5,
+          "a06": 6, "a07": 7, "a08": 8, "a09": 9,
+          "phase": {"<null>": "Combat"},
+          "z_extra_1": 11,
+          "z_extra_2": 12,
+          "items": [1, 2, 3],
+          "nested": {"x": 1},
+          "skipped": "<not kept: unsaved type>"
+        },
+        "OtherNode": {
+          "should_not_appear": 999
+        }
+      }
+    }
+    """
+    let pin = parse_pin_full("pin.json", blood_pin_json)?
+    assert pin.pinned_fields.len() == 10
+    let script = generate_pin_play_script(pin)?
+    assert script.contains("# Generated from pin pin_3000_001")
+    // Injection note must stay on a single comment line; never emit raw `set $Hero.hp = 9999` as a command.
+    assert !script.contains("\nset $$Hero.hp = 9999")
+    assert !script.contains("\ninjection")
+    assert script.contains("start res://battle.tscn --seed 42\n")
+    assert script.contains("press Attack\n")
+    assert script.contains("click 120,240 anywhere\n")
+    // Unit enum `{"<null>": "Combat"}` emits `== "Combat"`, and OtherNode is excluded.
+    assert script.contains("expect $$Hero.phase == \"Combat\"\n")
+    assert !script.contains("OtherNode")
+    assert !script.contains("z_extra_1")
+    assert !script.contains("items")
+    assert !script.contains("nested")
+    // Must parse cleanly as a valid `.play` script!
+    let parsed = read_script("repro.play", script)?
+    assert parsed.lines.len() >= 12
+
+    // 2. Control pinned node (no Blood state for that node) + save_path -> emits `expect still` + UI text/visibility.
+    let ctrl_pin_json = """
+    {
+      "id": "pin_3000_002",
+      "scene": "res://hud.tscn",
+      "seed": 7,
+      "save_path": ".gdblood/pins/pin_3000_002.save",
+      "commands": ["press Click me"],
+      "node_path": "HUD/Title",
+      "node_type": "Label",
+      "node_text": "Score: \\\"10\\\"\\nLine2",
+      "node_visible": true,
+      "note": "Text overlaps",
+      "state_snapshot": {
+        "Counter": { "clicks": 5 }
+      }
+    }
+    """
+    let ctrl_pin = parse_pin_full("ctrl.json", ctrl_pin_json)?
+    let ctrl_script = generate_pin_play_script(ctrl_pin, "repro.save")?
+    assert ctrl_script.contains("start res://hud.tscn --seed 7 --save repro.save\n")
+    // When using `--save`, prior commands are NOT replayed on top of the saved state.
+    assert !ctrl_script.contains("press Click me")
+    // No inputs -> uses `expect still` so `play run` passes `doubt()`.
+    assert ctrl_script.contains("expect still $$HUD/Title.text == \"Score: \\\"10\\\"\\nLine2\"\n")
+    assert ctrl_script.contains("expect still $$HUD/Title.visible == true\n")
+    assert !ctrl_script.contains("Counter")
+    let parsed_ctrl = read_script("ctrl.play", ctrl_script)?
+    assert parsed_ctrl.lines.len() == 2
+
+    // 3. End-to-end offline CLI: `--to-test <pin-id> OUT.play` copies sibling `.save`, and `--from-file` works.
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-pins-totest-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let pins_dir = std.path.join(root, ".gdblood/pins")
+        std.sys.Fs.make_dir_all(pins_dir)?
+        write_file(std.path.join(pins_dir, "pin_3000_002.json"), ctrl_pin_json)?
+        write_file(std.path.join(pins_dir, "pin_3000_002.save"), "save-bytes")?
+        let out_play = std.path.join(root, "tests/repro.play")
+        let ws = GameWorkspace { root: root.clone() }
+        assert run_pins_command(ws, true, ["--to-test", "pin_3000_002", out_play.clone()])? == 0
+        assert exists(out_play)
+        assert exists(std.path.join(root, "tests/repro.save"))
+        assert read_file(std.path.join(root, "tests/repro.save"))? == "save-bytes"
+        let written = read_file(out_play)?
+        assert written.contains("--save repro.save")
+
+        // Exported pin file via `--from-file`
+        let exported = std.path.join(root, "exported_pin.json")
+        write_file(exported, blood_pin_json)?
+        let out_from = std.path.join(root, "tests/from_file.play")
+        assert run_pins_command(ws, false, ["--from-file", exported, out_from.clone()])? == 0
+        assert exists(out_from)
+        assert read_file(out_from)?.contains("expect $$Hero.phase == \"Combat\"")
+
+        // Reject invalid option combinations and path traversal in pin id
+        let bad1: Option<u8> = try run_pins_command(ws, false, ["--clear", "--to-test", "pin_3000_002"])
+        let bad2: Option<u8> = try run_pins_command(ws, false, ["--to-test", "../escape"])
+        let bad3: Option<u8> = try run_pins_command(ws, false, ["--to-test"])
+        assert bad1 is .None && bad2 is .None && bad3 is .None
+    }
+}

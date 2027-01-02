@@ -47,21 +47,37 @@ pub layer Trace.Off: Trace {
     fn push(move _decision: DecisionTrace) {}
 }
 
+/// Maximum number of decisions retained by `Trace.Buffer` before setting `is_truncated()`.
+pub const MAX_TRACE_ENTRIES: u64 = 100000
+
 /// Query and inspection companion service provided alongside `Trace` by `Trace.Buffer`.
 pub service TraceBuffer {
     /// Returns a snapshot of all recorded decisions in arrival order.
     fn entries() -> Vec<DecisionTrace>;
-    /// Returns how many decisions have been recorded.
+    /// Returns how many decisions have been recorded (capped at `MAX_TRACE_ENTRIES`).
     fn len() -> u64;
-    /// Clears all recorded decisions from the buffer.
+    /// Returns true if more than `MAX_TRACE_ENTRIES` decisions were pushed and excess entries were dropped.
+    fn is_truncated() -> bool;
+    /// Returns how many decisions were dropped after reaching `MAX_TRACE_ENTRIES`.
+    fn dropped() -> u64;
+    /// Clears all recorded decisions and resets truncation counters.
     fn clear();
 }
 
-priv fn close_trace_buffer(move state: std.sync.Mutex<Vec<DecisionTrace>>) {
+priv struct TraceBufferData {
+    entries: Vec<DecisionTrace> = []
+    truncated: bool = false
+    dropped: u64 = 0
+}
+
+priv fn close_trace_buffer(move state: std.sync.Mutex<TraceBufferData>) {
     let _ = state.into_inner()
 }
 
 /// In-memory `Trace` provider for `blood test` and `gdblood game run`.
+///
+/// Caps storage at `MAX_TRACE_ENTRIES` (100,000) and tracks truncation via
+/// `TraceBuffer.is_truncated()` and `TraceBuffer.dropped()`.
 ///
 /// ```blood
 /// provide { gdblood_state.Trace.Buffer } {
@@ -71,25 +87,44 @@ priv fn close_trace_buffer(move state: std.sync.Mutex<Vec<DecisionTrace>>) {
 /// }
 /// ```
 pub layer Trace.Buffer: Trace, TraceBuffer {
-    let state: std.sync.Mutex<Vec<DecisionTrace>> = std.sync.Mutex.new<Vec<DecisionTrace>>([])
+    let state: std.sync.Mutex<TraceBufferData> = std.sync.Mutex.new<TraceBufferData>(TraceBufferData {})
     defer close_trace_buffer(move state)
 
     fn is_on() -> bool { true }
 
     fn push(move decision: DecisionTrace) {
-        state.with() { mut items => items.push(move decision) }
+        state.with() { mut data =>
+            if data.entries.len() < MAX_TRACE_ENTRIES {
+                data.entries.push(move decision)
+            } else {
+                data.truncated = true
+                data.dropped += 1
+            }
+        }
     }
 
     fn entries() -> Vec<DecisionTrace> {
-        state.with() { mut items => items.clone() }
+        state.with() { mut data => data.entries.clone() }
     }
 
     fn len() -> u64 {
-        state.with() { mut items => items.len() }
+        state.with() { mut data => data.entries.len() }
+    }
+
+    fn is_truncated() -> bool {
+        state.with() { mut data => data.truncated }
+    }
+
+    fn dropped() -> u64 {
+        state.with() { mut data => data.dropped }
     }
 
     fn clear() {
-        state.with() { mut items => items.clear() }
+        state.with() { mut data =>
+            data.entries.clear()
+            data.truncated = false
+            data.dropped = 0
+        }
     }
 }
 

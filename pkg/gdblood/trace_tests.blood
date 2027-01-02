@@ -69,3 +69,53 @@ test "pure rule using gdblood_state.Trace works with Trace.Buffer and compiles w
         assert got[0].tick == 5 && got[0].actor == 42 && got[0].choice == "attack"
     }
 }
+
+test "GameCase.from_arguments parses --trace-out alongside --out, --places, and --set" {
+    let call = GameCase.from_arguments([
+        "sim",
+        "--file", "world", "w.json",
+        "--trace-out", "/tmp/sim.trace.json",
+        "--set", "speed", "2.0",
+        "--out", "/tmp/sim",
+        "--places", "/tmp/sim.places",
+    ])
+    assert call.command == "sim"
+    assert call.paths.get_cloned("world") == .Some("w.json")
+    assert call.trace_out == "/tmp/sim.trace.json"
+    assert call.output == "/tmp/sim"
+    assert call.places == "/tmp/sim.places"
+    assert call.changes.len() == 1 && call.changes[0].wanted == "speed" && call.changes[0].value == "2.0"
+}
+
+test "CaseTrace layers and GameCase.flush_trace write DecisionTrace JSON when --trace-out is set" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-case-trace-")?
+        defer { let _ = try tmp.close() }
+        let trace_path = std.path.join(tmp.path(), "out.trace.json")
+
+        let off_call = GameCase.from_arguments(["sim", "--out", std.path.join(tmp.path(), "off")])
+        off_call.is_last = true
+        let off_res = provide { CaseTraceOff } {
+            let r = pure_rule_with_trace(1, 7)
+            off_call.flush_trace()?
+            r
+        }
+        assert off_res == "attack"
+        assert !off_call.trace_written
+
+        let on_call = GameCase.from_arguments(["sim", "--trace-out", trace_path.clone(), "--out", std.path.join(tmp.path(), "on")])
+        on_call.is_last = true
+        let on_res = provide { CaseTraceBuffer } {
+            let r = pure_rule_with_trace(5, 42)
+            on_call.flush_trace()?
+            r
+        }
+        assert on_res == "attack"
+        assert on_call.trace_written && !on_call.trace_truncated && on_call.trace_dropped == 0
+
+        let text = std.sys.Fs.read_text(trace_path)?
+        let decoded = std.json.decode<Vec<gdblood_state.DecisionTrace>>(text)?
+        assert decoded.len() == 1
+        assert decoded[0].tick == 5 && decoded[0].actor == 42 && decoded[0].tag == "ai" && decoded[0].choice == "attack"
+    }
+}

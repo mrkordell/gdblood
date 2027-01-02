@@ -412,6 +412,7 @@ PARTS = [
         Check("turn deltas and input diagnostics", 'python3 scripts/play_turn_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
         Check("3D world clicking, camera aiming, frame-time gates, and 1-line audit", 'mkdir -p "$work/world_perf" && python3 scripts/play_world_perf_test.py "$work/world_perf"', ("cli", "play-command"), 300, godot="one"),
         Check("2D camera, visual overlays, contact sheets, and diff-shots", 'mkdir -p "$work/visuals" && python3 scripts/play_visuals_test.py "$work/visuals"', ("cli", "play-command"), 300, godot="one"),
+        Check("game trace diff, @save_state moments, pin-to-test, and play reload", 'mkdir -p "$work/moments_trace" && python3 scripts/moments_trace_test.py "$work/moments_trace"', ("cli", "play-command", "runtime"), 600, godot="one"),
     ]),
     Part("big-state-gate", "Big-state and non-ASCII release gate", [
         Check("big-state and non-ASCII release gate", 'mkdir -p "$work/big_state_gate" && python3 scripts/big_state_gate_test.py "$work/big_state_gate" "$GODOT"', ("cli", "play-command", "c", "runtime", "bindings"), 600, godot="one"),

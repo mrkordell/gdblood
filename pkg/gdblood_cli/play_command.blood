@@ -5,7 +5,7 @@ namespace gdblood_cli
 
 pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only] [COMMAND ..]
-           gdblood play COMMAND [COMMAND ..] | again | log [LINES] | stop
+           gdblood play COMMAND [COMMAND ..] | again | reload [--replay] | log [LINES] | stop
            gdblood play [run] [--jobs N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] FILE.play ..
            gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--json]
            gdblood play help more
@@ -46,7 +46,8 @@ pub const PLAY_USAGE_MORE: str = """
            gdblood play zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]
            gdblood play zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]
            gdblood play replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]
-           gdblood play pins [--clear] [--json]
+           gdblood play reload [--replay] [--json]
+           gdblood play pins [--clear | --to-test <pin-id> [OUT.play] | --from-file <pin.json> [OUT.play]] [--json]
 
     Advanced & inspection commands
       "camera2d [inspect | set x,y [zoom z]]"
@@ -78,8 +79,14 @@ pub const PLAY_USAGE_MORE: str = """
       "say \"MSG\" [--at TARGET|x,y] [--arrow TARGET|x1,y1,x2,y2] [--clear]"
                                     draws a callout box and optional arrow on a node target (`@N`, path, or text) or pixels
       "pin \"NOTE\" [--at TARGET|x,y]"
-                                    drops a visual pin marker and saves a pin record + screenshot + Blood state into `.gdblood/pins/`
-                                    (interactively in a live window: press F9 or Ctrl+Shift+Click; read with `gdblood play pins`)
+                                    drops a visual pin marker and saves a pin record (scene, seed, frame, camera,
+                                    commands, optional `@save_state` file, screenshot, and Blood state) into `.gdblood/pins/`
+                                    (interactively in a live window: press F9 or Ctrl+Shift+Click; inspect via `play pins`,
+                                    export to a `.play` test via `play pins --to-test <id> [OUT.play]` or `--from-file`)
+      "reload [--replay]"           rebuilds before stopping the live session (compile errors never kill the running
+                                    session), then warm-restarts preserving all session flags: restores via `@save_state`
+                                    + `@load_save` on the live scene, or replays session commands from the initial scene
+                                    with `--replay` (or when `@save_state` is absent)
       "record NAME [--shots]" / "record-stop"
                                     records inputs and per-step Blood state (plus baseline PNGs with `--shots`) into `.gdblood/takes/NAME/`
 
@@ -138,6 +145,8 @@ pub struct PlaySession {
     /// Exists while the game runs. Its file `play` is the socket.
     pub folder: str = ""
     pub scene: str = ""
+    /// The original scene passed to `play start` (`.Some("")` for the project's main scene), preserved across `play reload` for `--replay`.
+    @std.Json(omit_empty) pub initial_scene: Option<str> = .None
     /// Empty for what the project sets.
     pub size: str = ""
     pub seed: u64 = 1
@@ -191,6 +200,14 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub hint: str = ""
     /// `debug` or `release`, as the library that runs says itself. In the answers to `start` and `status`.
     @std.Json(omit_empty) pub build: str = ""
+    /// Live scene path reported by `status` (used by `play reload`).
+    @std.Json(omit_empty) pub live_scene: str = ""
+    /// Whether the live scene exposes `_play_save_state` (`/// @save_state`).
+    @std.Json(omit_empty) pub has_save_state: Option<bool> = .None
+    /// Whether the live scene exposes `_play_load_save` (`/// @load_save`).
+    @std.Json(omit_empty) pub has_load_save: Option<bool> = .None
+    /// Lightweight session command history reported by `status` (capped at 256, independent of DVR).
+    @std.Json(omit_empty) pub live_commands: Vec<str> = []
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -305,7 +322,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let pin_args = split_quoted(left[0])
         return run_pins_command(workspace, is_json, pin_args.slice(1, pin_args.len()))?
     }
-    if left[0] == "pins" && left.slice(1, left.len()).all({ w => w.starts_with("--") }) {
+    if left[0] == "pins" && (left.len() == 1 || !VERBS.contains(left[1].split(" ")[0])) {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
         return run_pins_command(workspace, is_json, left.slice(1, left.len()))?
     }
@@ -316,6 +333,17 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if is_close && verb != "start" {
         fail Stopped { reason: "`--close` can only be used with `play start`" }
     }
+    let is_reload = verb == "reload"
+    let reload_replay = false
+    if is_reload {
+        for opt in left.slice(1, left.len()) {
+            if opt == "--replay" {
+                reload_replay = true
+            } else {
+                fail Stopped { reason: "`play reload` has no option `$opt`. Use `gdblood play reload [--replay]`" }
+            }
+        }
+    }
     // `play log 20`, and not the first of several commands.
     let is_log = verb == "log" && (left.len() == 1 || (left.len() == 2 && number_in(left[1]) is .Some(_)))
     let raw_commands: Vec<str> = []
@@ -325,6 +353,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let (started, start_close, rest) = read_cli_start_options(left.slice(1, left.len()))?
         is_close = is_close || start_close
         if is_ui_only { started.is_ui_only = true }
+        started.initial_scene = .Some(started.scene.clone())
         if is_close {
             sweep_dead_oneshot_dirs(workspace.root)
             place = "$PLAYED/oneshot-${std.os.current_pid()}-${random_hex(3)?}"
@@ -346,7 +375,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         raw_commands = session.said.clone()
         was_said = raw_commands.len()
         for word in left.slice(1, left.len()) { raw_commands.push(word.clone()) }
-    } else if verb != "stop" && !is_log {
+    } else if verb != "stop" && !is_log && !is_reload {
         raw_commands = split_commands(left)
     }
     let commands: Vec<str> = []
@@ -388,6 +417,9 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let count: u64 = if left.len() > 1 { number_in(left[1]) ?? 40 } else { 40 }
         std.sys.Stdio.write_out("${player.log(count)?}\n")?
         return 0
+    }
+    if is_reload {
+        return player.reload_live(was_started, reload_replay)?
     }
     if verb == "start" || verb == "again" || !player.is_running() {
         if verb != "start" && verb != "again" && was_started && !player.session.is_stopped {
@@ -644,7 +676,7 @@ pub fn format_indexed_input_command(words: Vec<str>) -> Option<str> {
 pub fn check_command(command: str) fails { Stopped } {
     let verb = command.trim().split(" ")[0].clone()
     if !VERBS.contains(verb) {
-        if verb == "stop" || verb == "start" || verb == "again" || verb == "replay" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
+        if verb == "stop" || verb == "start" || verb == "again" || verb == "reload" || verb == "replay" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
@@ -1142,6 +1174,143 @@ pub fn Player.prepare_game(p: Player, mut waits: Vec<Wait>) -> str needs { std.s
     godot
 }
 
+/// Safe warm-restart of a running `gdblood play` session.
+/// Builds BEFORE stopping the live session so compile errors never kill the running game or drop the Moment.
+/// Preserves every `PlaySession` field (`size`, `max_fps`, `seed`, `patience`, `is_headless`, `is_ui_only`, `game`, `save`).
+/// Restores the live current scene when restoring via `/// @save_state` + `/// @load_save`, or the initial launch scene when restoring via `--replay`.
+priv fn Player.reload_live(mut p: Player, was_started: bool, want_replay: bool) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if !was_started || !p.is_running() {
+        fail Stopped { reason: "no game is running here. Start one with `gdblood play start`" }
+    }
+    let waits: Vec<Wait> = []
+    // Step 1: Build and import BEFORE stopping the live session. Compile errors leave the running game untouched.
+    let godot = p.prepare_game(mut waits) catch {
+        Stopped { reason } => {
+            if p.is_json {
+                p.show(PlayAnswer { command: "reload", error: reason.clone(), waits })?
+            }
+            fail Stopped { reason }
+        }
+    }
+    // Step 2: Inspect the live session's Moment (current scene, save/load hooks, lightweight command history).
+    let live = p.ask("status")?
+    if live.error != "" || live.ended == .Some(true) {
+        p.show(PlayAnswer { command: "reload", error: if live.error != "" { live.error } else { "the running game ended before reload" }, ended: live.ended, waits })?
+        return 1
+    }
+    let old_session = p.session.clone()
+    let orig_initial_scene = (old_session.initial_scene ?? old_session.scene).clone()
+    let replay_commands = if !live.live_commands.is_empty() { live.live_commands.clone() } else { old_session.said.clone() }
+    let can_save_state = live.has_save_state == .Some(true) && live.has_load_save == .Some(true)
+    let use_save_state = !want_replay && can_save_state
+
+    if use_save_state {
+        let moment_save = p.file("reload_moment.save")
+        let save_ans = p.ask("save-state $moment_save")?
+        if save_ans.error != "" || save_ans.ended == .Some(true) {
+            let why = if save_ans.error != "" { "could not save live state before reload: ${save_ans.error}" } else { "the running game ended while saving state" }
+            p.show(PlayAnswer { command: "reload", error: why, ended: save_ans.ended, waits })?
+            return 1
+        }
+        defer {
+            let _ = try std.sys.Fs.remove(moment_save)
+            let _ = try std.sys.Fs.remove(p.file("save_${file_name(moment_save)}"))
+        }
+        // Preserve every PlaySession field; switch `scene` to the live current scene and load the saved Moment.
+        let reloaded = old_session.clone()
+        reloaded.initial_scene = .Some(orig_initial_scene.clone())
+        reloaded.scene = if live.live_scene != "" { live.live_scene.clone() } else { old_session.scene.clone() }
+        reloaded.save = moment_save.clone()
+        p.session = reloaded
+        let first = p.start_prepared(godot, mut waits) catch {
+            Stopped { reason } => {
+                if p.is_json { p.show(PlayAnswer { command: "reload", error: reason.clone(), ended: .Some(true), waits })? }
+                fail Stopped { reason }
+            }
+            std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path }
+        }
+        // Restore original `save` path & metadata in session.json after loading the transient moment save.
+        p.session.save = old_session.save.clone()
+        p.session.initial_scene = .Some(orig_initial_scene)
+        p.session.said = replay_commands
+        p.save()?
+        if first.error != "" || first.ended == .Some(true) {
+            first.command = "reload"
+            first.waits = waits
+            p.show(first)?
+            return 1
+        }
+        let scene_label = if p.session.scene != "" { p.session.scene.clone() } else { "main scene" }
+        let value = "{\"mode\":\"save_state\",\"scene\":${std.json.encode<str>(p.session.scene)},\"preserved_headless\":${p.session.is_headless},\"preserved_ui_only\":${p.session.is_ui_only},\"seed\":${p.session.seed},\"max_fps\":${p.session.max_fps},\"patience\":${p.session.patience},\"size\":${std.json.encode<str>(p.session.size)}}"
+        p.show(PlayAnswer {
+            command: "reload"
+            frame: first.frame
+            text: "reloaded with state restored on $scene_label${if first.text != "" { " (${first.text})" } else { "" }}"
+            value
+            build: first.build
+            problems: first.problems
+            waits
+        })?
+        return 0
+    }
+
+    // `--replay` mode (explicit or fallback when `@save_state`/`@load_save` are absent):
+    // preserve every PlaySession field and restore the initial launch scene.
+    let reloaded = old_session.clone()
+    reloaded.initial_scene = .Some(orig_initial_scene.clone())
+    reloaded.scene = orig_initial_scene.clone()
+    reloaded.save = old_session.save.clone()
+    p.session = reloaded
+    let first = p.start_prepared(godot, mut waits) catch {
+        Stopped { reason } => {
+            if p.is_json { p.show(PlayAnswer { command: "reload", error: reason.clone(), ended: .Some(true), waits })? }
+            fail Stopped { reason }
+        }
+        std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path }
+    }
+    if first.error != "" || first.ended == .Some(true) {
+        first.command = "reload"
+        first.waits = waits
+        p.show(first)?
+        return 1
+    }
+    let failed: Vec<str> = []
+    let last_frame = first.frame
+    for cmd in replay_commands {
+        p.note(cmd)?
+        let ans = p.ask(cmd)?
+        if ans.frame is .Some(_) { last_frame = ans.frame }
+        if ans.error != "" || ans.ended == .Some(true) {
+            failed.push("$cmd (${ans.error})")
+            if ans.ended == .Some(true) { break }
+        }
+    }
+    let scene_label = if orig_initial_scene != "" { orig_initial_scene.clone() } else { "main scene" }
+    let reason_note = if want_replay { "" } else { " (no @save_state/@load_save)" }
+    let count = replay_commands.len()
+    let value = "{\"mode\":\"replay\",\"scene\":${std.json.encode<str>(orig_initial_scene)},\"replayed\":$count,\"failed\":${failed.len()},\"preserved_headless\":${p.session.is_headless},\"preserved_ui_only\":${p.session.is_ui_only},\"seed\":${p.session.seed},\"max_fps\":${p.session.max_fps},\"patience\":${p.session.patience},\"size\":${std.json.encode<str>(p.session.size)}}"
+    if !failed.is_empty() {
+        p.show(PlayAnswer {
+            command: "reload"
+            frame: last_frame
+            value
+            error: "reloaded on $scene_label$reason_note, but ${failed.len()} of $count replayed ${if count == 1 { "command" } else { "commands" }} failed: ${std.text.join(failed, "; ")}"
+            waits
+        })?
+        return 1
+    }
+    p.show(PlayAnswer {
+        command: "reload"
+        frame: last_frame
+        text: "reloaded on $scene_label$reason_note, replayed $count ${if count == 1 { "command" } else { "commands" }}"
+        value
+        build: first.build
+        problems: first.problems
+        waits
+    })?
+    0
+}
+
 /// Starts a game whose library and Godot import are already prepared.
 pub fn Player.start_prepared(mut p: Player, godot: str, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let project = std.path.join(p.root(), p.knowledge.game.project_folder)
@@ -1562,6 +1731,9 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         held: c.str_or("held", "")?
         hint: c.str_or("hint", "")?
         build: c.str_or("build", "")?
+        live_scene: c.str_or("scene", "")?
+        has_save_state: if c.get_field("has_save_state")? is .Some(v) && v.kind()? is .Bool { .Some(v.as_bool()?) } else { .None }
+        has_load_save: if c.get_field("has_load_save")? is .Some(v) && v.kind()? is .Bool { .Some(v.as_bool()?) } else { .None }
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         error_kind: c.str_or("error_kind", "")?
@@ -1578,6 +1750,12 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
     if c.get_field("candidates")? is .Some(candidates) { answer.candidates = std.text.from_utf8_lossy(candidates.raw()?) }
     if c.get_field("turn")? is .Some(turn) { answer.turn = std.text.from_utf8_lossy(turn.raw()?) }
     if c.get_field("perf")? is .Some(perf) { answer.perf = std.text.from_utf8_lossy(perf.raw()?) }
+    if c.get_field("commands")? is .Some(cmds) && cmds.kind()? is .Array {
+        let list = cmds
+        while list.next_elem()? is .Some(line) {
+            if line.kind()? is .Str { answer.live_commands.push(line.as_str()?) }
+        }
+    }
     if c.get_field("changed")? is .Some(changed) {
         let list = changed
         while list.next_elem()? is .Some(line) { answer.changed.push(line.as_str()?) }

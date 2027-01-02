@@ -89,5 +89,28 @@ test "Trace.Buffer captures, filters, clears, and JSON-serializes decisions" {
 
         TraceBuffer.clear()
         assert TraceBuffer.len() == 0
+        assert !TraceBuffer.is_truncated()
+        assert TraceBuffer.dropped() == 0
+    }
+}
+
+test "Trace.Buffer caps entries at MAX_TRACE_ENTRIES and sets truncated flag" {
+    provide { Trace.Buffer } {
+        for i in 0..MAX_TRACE_ENTRIES + 5 {
+            Trace.push(DecisionTrace {
+                tick: i.to_i64()
+                actor: 1
+                tag: "cap"
+                choice: "go"
+            })
+        }
+        assert TraceBuffer.len() == MAX_TRACE_ENTRIES
+        assert TraceBuffer.is_truncated()
+        assert TraceBuffer.dropped() == 5
+
+        TraceBuffer.clear()
+        assert TraceBuffer.len() == 0
+        assert !TraceBuffer.is_truncated()
+        assert TraceBuffer.dropped() == 0
     }
 }

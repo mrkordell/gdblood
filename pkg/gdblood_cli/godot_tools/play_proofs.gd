@@ -505,6 +505,55 @@ func names_in(text: String) -> Array:
 
 # Where does it start?
 
+func has_load_save() -> bool:
+	var nodes := play.root.find_children("*", "", true, false).filter(func(node): return node.has_method("_play_load_save"))
+	return nodes.size() == 1
+
+
+func has_save_state() -> bool:
+	var nodes := play.root.find_children("*", "", true, false).filter(func(node): return node.has_method("_play_save_state"))
+	return nodes.size() == 1
+
+
+func try_save_state(path: String) -> Dictionary:
+	var nodes := play.root.find_children("*", "", true, false).filter(func(node): return node.has_method("_play_save_state"))
+	if nodes.size() != 1:
+		return {
+			"ok": false,
+			"available": false,
+			"error": "%s in this scene can save state. Mark the method with `/// @save_state`, or call it `_play_save_state` in GDScript and C#" % ("nothing" if not nodes else "%d nodes" % nodes.size()),
+		}
+	var answer: Variant = await nodes[0]._play_save_state(path)
+	await play.frames(1)
+	var remark := ""
+	var problem := ""
+	if answer is PackedStringArray and answer.size() == 2:
+		remark = answer[0]
+		problem = answer[1]
+	elif answer is Dictionary:
+		remark = str(answer.get("remark", ""))
+		problem = str(answer.get("problem", ""))
+	elif answer is String:
+		remark = answer
+	if problem:
+		return {"ok": false, "available": true, "error": "the game cannot save state: %s" % problem}
+	return {"ok": true, "available": true, "remark": remark, "path": path}
+
+
+func save_state_cmd(path: String) -> void:
+	var target := path.strip_edges()
+	if target.is_empty():
+		play.reply.error = "write it as: save-state PATH"
+		return
+	var res := await try_save_state(target)
+	if not res.get("ok", false):
+		play.reply.error = str(res.get("error", "cannot save state"))
+	else:
+		var remark := str(res.get("remark", ""))
+		play.reply.value = {"saved": true, "path": target, "scene": play.dvr._current_scene_path(), "frame": play.frame, "remark": remark}
+		play.reply.text = "saved state to %s%s" % [target, (", and the game says: %s" % remark if remark else "")]
+
+
 func load_save(path: String) -> void:
 	var nodes := play.root.find_children("*", "", true, false).filter(func(node): return node.has_method("_play_load_save"))
 	if nodes.size() != 1:
