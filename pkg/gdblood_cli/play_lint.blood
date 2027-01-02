@@ -36,7 +36,7 @@ priv struct OpenHold {
 
 priv const FORBIDDEN_SCRIPT_VERBS: Vec<str> = ["start", "stop", "again", "reload", "run", "log", "replay", "lint"]
 priv const START_BOOL_FLAGS: Vec<str> = ["--headless", "--ui-only"]
-priv const START_VALUE_FLAGS: Vec<str> = ["--game", "--save", "--scene", "--size", "--max-fps", "--patience", "--seed", "--renderer", "--display"]
+priv const START_VALUE_FLAGS: Vec<str> = ["--game", "--save", "--scene", "--size", "--max-fps", "--patience", "--seed", "--renderer", "--display", "--allow-error"]
 priv const PLAY_HAND_BUTTONS: Vec<str> = ["left", "right", "middle"]
 priv const PLAY_HAND_MODIFIERS: Vec<str> = ["shift", "ctrl", "alt", "meta"]
 priv const HOLD_ACTIVITY_VERBS: Vec<str> = [
@@ -383,6 +383,20 @@ priv fn lint_start_line(
             if tok == "--headless" { is_headless = true }
             continue
         }
+        if tok.starts_with("--allow-error=") {
+            let val = tok["--allow-error=".len()..].clone()
+            if val.trim() == "" {
+                issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--allow-error` requires a non-empty substring" })
+            }
+            continue
+        }
+        if tok.starts_with("--max-fps=") {
+            let val = tok["--max-fps=".len()..].clone()
+            if number_in(val) is .None {
+                issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--max-fps` needs a non-negative integer (0 = uncapped), got `$val`" })
+            }
+            continue
+        }
         if START_VALUE_FLAGS.contains(tok) {
             if i >= args.len() {
                 issues.push(PlayLintIssue {
@@ -412,10 +426,14 @@ priv fn lint_start_line(
                         issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: reason })
                     }
                 }
+                "--allow-error" => {
+                    if val.trim() == "" {
+                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--allow-error` requires a non-empty substring" })
+                    }
+                }
                 "--max-fps" => {
-                    let n = number_in(val) ?? 0
-                    if n == 0 {
-                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--max-fps` needs a positive integer, got `$val`" })
+                    if number_in(val) is .None {
+                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--max-fps` needs a non-negative integer (0 = uncapped), got `$val`" })
                     }
                 }
                 "--patience" | "--seed" => {

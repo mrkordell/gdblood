@@ -615,7 +615,8 @@ priv fn DocsReader.find_names(docs: DocsReader, part: str) -> Vec<str> {
 }
 
 /// Ranks `--find` results: exact habit matches first, then exact symbol matches,
-/// then deduplicated substring habit matches (1 primary name per habit), then remaining partial symbols.
+/// then prefix-matching habit aliases, then deduplicated substring-only habit matches
+/// (1 primary name per habit), then remaining partial symbols.
 pub fn rank_find_names(found: Vec<str>, part: str) -> Vec<str> {
     let best: Vec<str> = []
     let exact_habits: Set<str> = Set.new()
@@ -637,11 +638,23 @@ pub fn rank_find_names(found: Vec<str>, part: str) -> Vec<str> {
             rest.push(name.clone())
         }
     }
+    let prefix_habits: Set<str> = Set.new()
+    if part != "" {
+        for habit in habits() {
+            let primary = if habit.names.is_empty() { "" } else { habit.names[0].clone() }
+            for name in habit.names {
+                if name != part && name.starts_with(part) {
+                    if !best.contains(name) { best.push(name.clone()) }
+                    if primary != "" { prefix_habits.insert(primary.clone()) }
+                }
+            }
+        }
+    }
     for habit in habits() {
         if habit.names.is_empty() { continue }
         let primary = habit.names[0].clone()
-        if exact_habits.contains(primary) || best.contains(primary) { continue }
-        if habit.names.any({ alias => alias.contains(part) }) {
+        if exact_habits.contains(primary) || prefix_habits.contains(primary) || best.contains(primary) { continue }
+        if habit.names.any({ alias => !alias.starts_with(part) && alias.contains(part) }) {
             best.push(primary)
         }
     }

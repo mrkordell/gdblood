@@ -107,6 +107,53 @@ var renderer_adapter := ""
 var requested_renderer := ""
 var renderer_strict := false
 var renderer_mismatch := false
+var allowed_error_substrings: PackedStringArray = PackedStringArray()
+
+
+static func _load_allowed_error_substrings() -> PackedStringArray:
+	var out := PackedStringArray()
+	var json_raw := OS.get_environment("GDBLOOD_PLAY_ALLOW_ERRORS_JSON").strip_edges()
+	if not json_raw.is_empty():
+		var parsed: Variant = JSON.parse_string(json_raw)
+		if parsed is Array:
+			for item in parsed:
+				var s := str(item)
+				if not s.strip_edges().is_empty() and not out.has(s):
+					out.append(s)
+	var env_raw := OS.get_environment("GDBLOOD_PLAY_ALLOW_ERROR")
+	if not env_raw.is_empty():
+		for line in env_raw.split("\n"):
+			for part in line.split(";;"):
+				var trimmed := part.strip_edges()
+				if not trimmed.is_empty() and not out.has(trimmed):
+					out.append(trimmed)
+	return out
+
+
+func _is_harmless_wayland_error(error: Dictionary) -> bool:
+	if str(error.get("kind", "")) != "error":
+		return false
+	if not DisplayServer.get_name().to_lower().contains("wayland"):
+		return false
+	var msg := str(error.get("message", ""))
+	if not msg.contains("Parameter \"ss\" is null"):
+		return false
+	var fn_name := str(error.get("function", "")).to_lower()
+	var file_path := str(error.get("file", "")).to_lower()
+	return fn_name.contains("mouse_set_mode") or file_path.contains("wayland") or Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+
+
+func _allowed_error_tag(error: Dictionary) -> String:
+	var kind := str(error.get("kind", "error"))
+	if kind == "warning" or kind == "note":
+		return ""
+	if _is_harmless_wayland_error(error):
+		return "allowed on Wayland"
+	var msg := str(error.get("message", ""))
+	for sub in allowed_error_substrings:
+		if not sub.is_empty() and msg.contains(sub):
+			return "allowed"
+	return ""
 
 
 func keep_message(message: String) -> void:
@@ -118,6 +165,13 @@ func keep_message(message: String) -> void:
 func keep_error(error: Dictionary) -> void:
 	if is_peeking and OS.get_thread_caller_id() == OS.get_main_thread_id():
 		return
+	var allow_tag := _allowed_error_tag(error)
+	if not allow_tag.is_empty():
+		error = error.duplicate()
+		error.kind = "note"
+		var msg := str(error.get("message", "")).strip_edges()
+		if not msg.ends_with("(%s)" % allow_tag):
+			error.message = "%s (%s)" % [msg, allow_tag]
 	lock.lock()
 	var is_known := false
 	for old in errors:
@@ -149,6 +203,7 @@ func keep_error(error: Dictionary) -> void:
 
 
 func _initialize() -> void:
+	allowed_error_substrings = _load_allowed_error_substrings()
 	limit = load(get_script().resource_path.get_base_dir().path_join("frame_limit.gd")).new()
 	catcher = load(get_script().resource_path.get_base_dir().path_join("error_catcher.gd")).new()
 	catcher.on_error = keep_error

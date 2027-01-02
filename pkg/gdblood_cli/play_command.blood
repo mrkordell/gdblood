@@ -11,7 +11,7 @@ pub const PLAY_USAGE: str = """
            gdblood play help more
 
     Plays a Godot game with nobody at the screen (frozen between commands).
-    Global flags: `--json`, `--quiet` (no turn delta), `--ui-only` (skip Blood state reads),
+    Global flags: `--json`, `--quiet` (no turn delta), `--ui-only` (skip Blood state reads), `--allow-error SUBSTR`,
                   `--renderer auto|forward_plus|mobile|gl_compatibility`, `--display inherit`, `--in DIR`.
 
     Core commands
@@ -30,7 +30,7 @@ pub const PLAY_USAGE: str = """
 
     Sessions & scripts
       start --close ...      isolated one-shot session; always stops Godot on pass, failure, or signal
-      start --ui-only ...    sticky UI-only mode (`GDBLOOD_PLAY_UI_ONLY=1`); skips Blood FFI reads
+      start --headless ...   uncapped FPS by default (`--max-fps 0`); `--ui-only` skips Blood FFI reads
       .gdblood-play-ignore   glob patterns (`spent_us`, `World/Grid.occupancy_bytes`) skipped in deltas
       gdblood play F.play    run `.play` scripts (`--jobs N`, `--perf`, `--sheet OUT.png`); `play lint` validates statically
     Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`, `filmstrip`, `diff-shot`, `zoom`, `replay`, `say`, `pins`).
@@ -39,9 +39,9 @@ pub const PLAY_USAGE: str = """
 pub const PLAY_USAGE_MORE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only]
                               [--renderer auto|forward_plus|mobile|gl_compatibility] [--display xvfb|inherit]
-                              [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
+                              [--allow-error SUBSTR] [--size 1280x720] [--max-fps 0|10] [--seed 1] [--patience 10]
                               [--game GAME] [--save FILE] [COMMAND ..]
-           gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--renderer MODE] [--display xvfb|inherit] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--renderer MODE] [--display xvfb|inherit] [--allow-error SUBSTR] [--max-fps 0|10] [--turn-deltas] [--ui-only] FILE ..
            gdblood play lint [FILE.play ..] [--json]
            gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--channel-threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
            gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
@@ -168,6 +168,8 @@ pub struct PlaySession {
     pub renderer: str = ""
     /// Display mode on Linux (`""`/`"xvfb"`, or `"inherit"` to reuse caller's DISPLAY/WAYLAND_DISPLAY).
     pub display: str = ""
+    /// Substrings of engine errors downgraded from `error` to `note` (`--allow-error` / `GDBLOOD_PLAY_ALLOW_ERROR`).
+    @std.Json(omit_empty) pub allow_errors: Vec<str> = []
     /// A save of the game to begin with. The game gets a copy.
     pub save: str = ""
     /// Ended by `stop`, and not by itself.
@@ -314,6 +316,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
             }
         }
     } else { "" }
+    let global_allow_errors = flags.allow_errors.clone()
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
     left = normalize_single_diff_shots(left)
@@ -348,15 +351,15 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     if left[0] == "run" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone() }, left.slice(1, left.len()))?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone(), global_allow_errors: global_allow_errors.clone() }, left.slice(1, left.len()))?
     }
     if is_direct_play_script(left) {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone() }, left)?
+        return run_scripts(workspace, plain, here, gdblood, PlayRunFlags { is_json, global_ui_only: is_ui_only, global_renderer: global_renderer.clone(), global_display: global_display.clone(), global_allow_errors: global_allow_errors.clone() }, left)?
     }
     if left[0] == "replay" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
-        return replay_take(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))?
+        return replay_take(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()), global_allow_errors)?
     }
     if left.len() == 1 && (left[0] == "pins" || left[0].starts_with("pins ")) {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
@@ -405,6 +408,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         started.initial_scene = .Some(started.scene.clone())
         if started.renderer == "" && global_renderer != "" { started.renderer = global_renderer.clone() }
         if started.display == "" && global_display != "" { started.display = global_display.clone() }
+        started.allow_errors = merge_allow_errors(started.allow_errors, global_allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")))
         let resolved_renderer = resolve_renderer_option(started.renderer, "", std.sys.Env.var("GDBLOOD_PLAY_RENDERER")) catch {
             Stopped { reason } => {
                 std.sys.Stdio.eprintln("gdblood: $reason")
@@ -445,12 +449,16 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         if !was_started { fail Stopped { reason: "there is no session to repeat" } }
         if global_renderer != "" { session.renderer = global_renderer.clone() }
         if global_display != "" { session.display = global_display.clone() }
+        session.allow_errors = merge_allow_errors(session.allow_errors, global_allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")))
         raw_commands = session.said.clone()
         was_said = raw_commands.len()
         for word in left.slice(1, left.len()) { raw_commands.push(word.clone()) }
     } else if verb != "stop" && !is_log && !is_reload {
         if global_renderer != "" { session.renderer = global_renderer.clone() }
         if global_display != "" { session.display = global_display.clone() }
+        if !global_allow_errors.is_empty() {
+            session.allow_errors = merge_allow_errors(session.allow_errors, global_allow_errors, [])
+        }
         raw_commands = split_commands(left)
     }
     let commands: Vec<str> = []
@@ -619,11 +627,11 @@ pub fn is_direct_play_script(left: Vec<str>) -> bool {
     let i: u64 = 0
     while i < left.len() {
         let word = left[i]
-        if word == "--turn-deltas" || word == "--ui-only" || word == "--perf" || word == "--headless" || word.starts_with("--jobs=") || word.starts_with("--renderer=") || word.starts_with("--display=") || (word.starts_with("-j") && word.len() > 2) {
+        if word == "--turn-deltas" || word == "--ui-only" || word == "--perf" || word == "--headless" || word.starts_with("--jobs=") || word.starts_with("--renderer=") || word.starts_with("--display=") || word.starts_with("--allow-error=") || word.starts_with("--max-fps=") || (word.starts_with("-j") && word.len() > 2) {
             i += 1
             continue
         }
-        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" || word == "--sheet" || word == "--shots-dir" || word == "--renderer" || word == "--display" {
+        if word == "--jobs" || word == "-j" || word == "--shot-on-fail" || word == "--max-fps" || word == "--sheet" || word == "--shots-dir" || word == "--renderer" || word == "--display" || word == "--allow-error" {
             if i + 1 >= left.len() { return false }
             i += 2
             continue
@@ -670,17 +678,90 @@ priv fn cleanup_oneshot_place(root: str, place: str) needs { std.sys.Clock, std.
     let _ = try std.sys.Fs.remove_tree(std.path.join(root, place))
 }
 
-pub fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) needs { std.sys.Env } fails { Stopped } {
-    let (session, _, rest) = parse_start_options_inner(words, false)?
-    (session, rest)
+/// Validates a single `--allow-error` substring, rejecting empty or whitespace-only values.
+pub fn parse_allow_error_option(raw: str) -> str fails { Stopped } {
+    if raw.trim() == "" {
+        fail Stopped { reason: "`--allow-error` requires a non-empty substring" }
+    }
+    raw.clone()
+}
+
+/// Parses `GDBLOOD_PLAY_ALLOW_ERROR` (split by newline or `;;`), ignoring blank entries.
+pub fn parse_allow_error_env(raw: Option<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let text = raw ?? return out
+    for line in text.split("\n") {
+        for part in line.split(";;") {
+            let trimmed = part.trim().clone()
+            if trimmed != "" && !out.contains(trimmed) { out.push(trimmed) }
+        }
+    }
+    out
+}
+
+/// Merges up to three `--allow-error` lists while deduplicating and preserving order.
+pub fn merge_allow_errors(a: Vec<str>, b: Vec<str>, c: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in a { if item.trim() != "" && !out.contains(item) { out.push(item.clone()) } }
+    for item in b { if item.trim() != "" && !out.contains(item) { out.push(item.clone()) } }
+    for item in c { if item.trim() != "" && !out.contains(item) { out.push(item.clone()) } }
+    out
+}
+
+/// Whether `e` is Godot's known harmless Wayland pointer-capture error (`Parameter "ss" is null` in `mouse_set_mode` / Wayland).
+pub fn is_harmless_wayland_engine_error(e: EngineError, is_wayland: bool) -> bool {
+    if !is_wayland { return false }
+    if e.kind == "warning" || e.kind == "note" { return false }
+    if !e.message.contains("Parameter \"ss\" is null") { return false }
+    e.function.lower().contains("mouse_set_mode") || e.file.lower().contains("wayland")
+}
+
+/// Downgrades any problem whose message or formatted output matches an allowed substring from error to `note`.
+pub fn apply_allowed_errors(mut problems: Vec<Problem>, allow_errors: Vec<str>) {
+    if allow_errors.is_empty() { return }
+    for i in 0..problems.len() {
+        if problems[i].kind == "warning" || problems[i].kind == "note" { continue }
+        let shown = problems[i].show()
+        let matched = allow_errors.any({ sub => sub.trim() != "" && (problems[i].message.contains(sub) || shown.contains(sub)) })
+        if matched {
+            problems[i].kind = "note"
+            if !problems[i].message.ends_with("(allowed)") {
+                problems[i].message = "${problems[i].message.trim()} (allowed)"
+            }
+        }
+    }
+}
+
+/// Parses `GDBLOOD_MAX_FPS` for `gdblood play` (`0` = uncapped, positive = cap, empty/unset = `.None`).
+pub fn chosen_play_fps(env_raw: Option<str>) -> Option<u64> fails { Stopped } {
+    let text = (env_raw ?? return .None).trim().clone()
+    if text == "" { return .None }
+    let fps = number_in(text) ?? fail Stopped { reason: "GDBLOOD_MAX_FPS is `$text`, and has to be a non-negative integer (0 = uncapped)" }
+    .Some(fps)
+}
+
+/// Resolves effective `max_fps` for `gdblood play` (`0` = uncapped).
+/// Precedence: CLI override > script `start --max-fps` > `GDBLOOD_MAX_FPS` > default (`0` when headless, `QUIET_FPS` otherwise).
+pub fn resolve_play_max_fps(is_headless: bool, cli_fps: Option<u64>, script_fps: Option<u64>, env_fps: Option<u64>) -> u64 {
+    if cli_fps is .Some(fps) { return fps }
+    if script_fps is .Some(fps) { return fps }
+    if env_fps is .Some(fps) { return fps }
+    if is_headless { 0 } else { QUIET_FPS }
+}
+
+pub fn read_start_options_with_explicit_fps(words: Vec<str>) -> (PlaySession, Option<u64>, Vec<str>) needs { std.sys.Env } fails { Stopped } {
+    let (session, _, explicit_fps, rest) = parse_start_options_inner(words, false)?
+    (session, explicit_fps, rest)
 }
 
 pub fn read_cli_start_options(words: Vec<str>) -> (PlaySession, bool, Vec<str>) needs { std.sys.Env } fails { Stopped } {
-    parse_start_options_inner(words, true)?
+    let (session, is_close, _, rest) = parse_start_options_inner(words, true)?
+    (session, is_close, rest)
 }
 
-priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySession, bool, Vec<str>) needs { std.sys.Env } fails { Stopped } {
-    let session = PlaySession { max_fps: chosen_fps()? ?? QUIET_FPS }
+priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySession, bool, Option<u64>, Vec<str>) needs { std.sys.Env } fails { Stopped } {
+    let session = PlaySession {}
+    let explicit_fps: Option<u64> = .None
     let is_close = false
     let i: u64 = 0
     while i < words.len() && words[i].starts_with("--") {
@@ -706,6 +787,17 @@ priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySe
             session.display = parse_display_option(option["--display=".len()..])?
             continue
         }
+        if option.starts_with("--allow-error=") {
+            let sub = parse_allow_error_option(option["--allow-error=".len()..].clone())?
+            if !session.allow_errors.contains(sub) { session.allow_errors.push(sub) }
+            continue
+        }
+        if option.starts_with("--max-fps=") {
+            let raw = option["--max-fps=".len()..].clone()
+            let fps = number_in(raw) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }
+            explicit_fps = .Some(fps)
+            continue
+        }
         if i == words.len() { fail Stopped { reason: "$option needs a value" } }
         let value = words[i].clone()
         i += 1
@@ -716,13 +808,22 @@ priv fn parse_start_options_inner(words: Vec<str>, allow_close: bool) -> (PlaySe
             "--size" => { session.size = value }
             "--renderer" => { session.renderer = parse_renderer_option(value)? }
             "--display" => { session.display = parse_display_option(value)? }
-            "--max-fps" => { session.max_fps = std.num.max(number_in(value) ?? fail Stopped { reason: "--max-fps needs a number" }, 1) }
+            "--allow-error" => {
+                let sub = parse_allow_error_option(value)?
+                if !session.allow_errors.contains(sub) { session.allow_errors.push(sub) }
+            }
+            "--max-fps" => {
+                let fps = number_in(value) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }
+                explicit_fps = .Some(fps)
+            }
             "--patience" => { session.patience = number_in(value) ?? fail Stopped { reason: "--patience needs a number of seconds" } }
             "--seed" => { session.seed = number_in(value) ?? fail Stopped { reason: "--seed needs a number" } }
             _ => fail Stopped { reason: "`play start` has no option $option" }
         }
     }
-    (session, is_close, words.slice(i, words.len()))
+    let env_fps = chosen_play_fps(std.sys.Env.var("GDBLOOD_MAX_FPS"))?
+    session.max_fps = resolve_play_max_fps(session.is_headless, explicit_fps, .None, env_fps)
+    (session, is_close, explicit_fps, words.slice(i, words.len()))
 }
 
 /// Commands may be written without quotes if there is only one: `play press Start`.
@@ -1538,22 +1639,31 @@ priv fn Player.launch_with(
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     let launch_method = ""
+    let pin_vk_icd = ""
     if p.session.is_headless {
         godot_args.push("--headless")
     } else {
-        launch_method = choose_launch_rendering_method(LaunchRendererContext {
+        let vk_probe = if std.os.linux() && display_mode != DISPLAY_INHERIT && !is_strict {
+            probe_xvfb_software_vulkan()
+        } else {
+            XvfbVulkanProbe {}
+        }
+        let plan = plan_launch_renderer(LaunchRendererContext {
             requested: requested_renderer.clone()
             is_strict
             is_linux: std.os.linux()
             display_mode: display_mode.clone()
-            vulkan_icd_present: has_vulkan_icd()
+            vulkan_icd_present: vk_probe.usable
             force_gl_fallback
-        })
+        }, vk_probe)
+        launch_method = plan.rendering_method
+        pin_vk_icd = plan.pin_vk_icd_filenames
         godot_args.push("--rendering-method")
         godot_args.push(launch_method.clone())
     }
     // Only sticky session `--ui-only` (e.g. `play start --ui-only` or `.play` `start --ui-only`) is baked into
     // the background Godot server process; one-shot `--ui-only` and `GDBLOOD_PLAY_UI_ONLY=1` apply per request.
+    let effective_allow_errors = merge_allow_errors(p.session.allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")), [])
     let env_changes: Vec<(str, str)> = [
         ("GDBLOOD_INSPECT", "1")
         ("GDBLOOD_SAY_BUILD", "quietly")
@@ -1568,7 +1678,11 @@ priv fn Player.launch_with(
         ("GDBLOOD_PLAY_REQUESTED_RENDERER", requested_renderer.clone())
         ("GDBLOOD_PLAY_RENDERER_STRICT", if is_strict { "1" } else { "0" })
         ("GDBLOOD_PLAY_DISPLAY", display_mode.clone())
+        ("GDBLOOD_PLAY_ALLOW_ERRORS_JSON", std.json.encode<Vec<str>>(effective_allow_errors))
     ]
+    if pin_vk_icd != "" {
+        env_changes.push(("VK_ICD_FILENAMES", pin_vk_icd))
+    }
     if p.user_data_dir != "" {
         std.sys.Fs.make_dir_all(p.user_data_dir)?
         if std.os.windows() {
@@ -1611,12 +1725,12 @@ priv fn Player.what_ended(p: Player) -> str {
 }
 
 /// Returns what it let go: `released left at 700,450`.
-pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     p.stop_answer()?.text
 }
 
 /// Ends the session and returns the full `stop` reply (including any `perf` summary).
-pub fn Player.stop_answer(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn Player.stop_answer(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
     if folder == "" || !exists(folder) { return PlayAnswer { command: "stop" } }
@@ -1741,11 +1855,11 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]
     }
     let passing = if (verb == "step" || verb == "frames") && words.len() > 1 { number_in(words[1]) ?? 1 } else if verb == "wait" && frames == 0 { 600 } else { frames }
-    let seconds = passing / p.session.max_fps
+    let seconds = if p.session.max_fps > 0 { passing / p.session.max_fps } else { 0 }
     // A large game may need longer for a frame than --max-fps leaves it.
     let measured = passing * p.session.frame_us / 1000000
     if std.num.max(seconds, measured) >= 30 {
-        let why = if measured > seconds + seconds / 10 { "$measured seconds, as long as this game took for its last frames" } else { "$seconds seconds at ${p.session.max_fps} in a second, and longer if the game does not get that far. `play start --max-fps 60` is faster" }
+        let why = if p.session.max_fps == 0 || measured > seconds + seconds / 10 { "$measured seconds, as long as this game took for its last frames" } else { "$seconds seconds at ${p.session.max_fps} in a second, and longer if the game does not get that far. `play start --max-fps 60` is faster" }
         std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
     let began = std.sys.Clock.now()
@@ -1804,6 +1918,7 @@ pub struct GlobalPlayFlags {
     pub is_close: bool = false
     pub renderer: str = ""
     pub display: str = ""
+    pub allow_errors: Vec<str> = []
     pub error: str = ""
 }
 
@@ -1867,6 +1982,29 @@ pub fn parse_global_play_flags(words: Vec<str>) -> GlobalPlayFlags {
         }
         if allow_global_flag && word.starts_with("--display=") {
             out.display = word["--display=".len()..].clone()
+            continue
+        }
+        if allow_global_flag && word == "--allow-error" {
+            if i >= words.len() {
+                out.error = "`--allow-error` requires a non-empty substring"
+                return out
+            }
+            let sub = words[i].clone()
+            i += 1
+            if sub.trim() == "" {
+                out.error = "`--allow-error` requires a non-empty substring"
+                return out
+            }
+            if !out.allow_errors.contains(sub) { out.allow_errors.push(sub) }
+            continue
+        }
+        if allow_global_flag && word.starts_with("--allow-error=") {
+            let sub = word["--allow-error=".len()..].clone()
+            if sub.trim() == "" {
+                out.error = "`--allow-error` requires a non-empty substring"
+                return out
+            }
+            if !out.allow_errors.contains(sub) { out.allow_errors.push(sub) }
             continue
         }
         out.words.push(word)
@@ -1943,7 +2081,7 @@ priv fn strip_one_command_flag(command: str, flag: str) -> (str, bool) {
     (command.clone(), false)
 }
 
-priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer needs { std.sys.Fs } fails { std.json.Bad, Stopped } {
+priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer needs { std.sys.Env, std.sys.Fs } fails { std.json.Bad, Stopped } {
     let bytes = std.bytes.of_str(text)
     let c = std.json.Cursor.new(bytes.view_of())
     let answer = PlayAnswer {
@@ -2009,9 +2147,21 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         while list.next_elem()? is .Some(line) { answer.printed.push(line.as_str()?) }
     }
     if c.get_field("errors")? is .Some(errors) {
+        let is_wayland = p.session.display == DISPLAY_INHERIT && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "").trim() != ""
         let list = errors
-        while list.next_elem()? is .Some(error) { answer.problems.push(p.knowledge.explain_engine_error(EngineError.read(error)?, "play")?) }
+        while list.next_elem()? is .Some(error) {
+            let e = EngineError.read(error)?
+            if is_harmless_wayland_engine_error(e, is_wayland) {
+                e.kind = "note"
+                if !e.message.trim().ends_with("(allowed on Wayland)") {
+                    e.message = "${e.message.trim()} (allowed on Wayland)"
+                }
+            }
+            answer.problems.push(p.knowledge.explain_engine_error(e, "play")?)
+        }
     }
+    let effective_allow = merge_allow_errors(p.session.allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")), [])
+    apply_allowed_errors(mut answer.problems, effective_allow)
     answer
 }
 
