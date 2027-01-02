@@ -408,6 +408,10 @@ func _capture_before_input(ask: Dictionary) -> void:
 		return
 	if not INPUT_HISTORY_VERBS.has(words[0]):
 		return
+	if bool(ask.get("quiet", false)) or OS.get_environment("GDBLOOD_PLAY_QUIET") == "1":
+		last_input_ui_before = {}
+		last_input_state_before = {}
+		return
 	var ui_snap := {}
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
