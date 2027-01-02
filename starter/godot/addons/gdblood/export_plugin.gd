@@ -74,6 +74,10 @@ static func strip_blood_script(source: String) -> String:
 	return LibraryBuilder.strip_blood_script(source)
 
 
+static func should_include_runtime_export(features: PackedStringArray, is_debug: bool) -> bool:
+	return LibraryBuilder.should_include_runtime_export(features, is_debug)
+
+
 static func should_skip_export_file(path: String, include_runtime := false) -> bool:
 	return LibraryBuilder.should_skip_export_file(path, include_runtime)
 
@@ -926,7 +930,7 @@ class EditorFilesFilter:
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, _path: String, _flags: int) -> void:
 		ensure_hot_reload_state()
-		_include_runtime = is_debug or features.has("debug") or features.has("playtest")
+		_include_runtime = LibraryBuilder.should_include_runtime_export(features, is_debug)
 
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 		ensure_hot_reload_state()
@@ -980,7 +984,7 @@ class LibraryBuilder:
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, path: String, _flags: int) -> void:
 		ensure_hot_reload_state()
-		_include_runtime = is_debug or features.has("debug") or features.has("playtest")
+		_include_runtime = LibraryBuilder.should_include_runtime_export(features, is_debug)
 		_export_path = path
 		_libraries.clear()
 		_began = int(Time.get_unix_time_from_system())
@@ -1037,6 +1041,9 @@ class LibraryBuilder:
 	func _stop(reason: String) -> void:
 		add_shared_object(MISSING, [], "")
 		_fail(reason)
+
+	static func should_include_runtime_export(features: PackedStringArray, is_debug: bool) -> bool:
+		return is_debug or features.has("debug") or features.has("playtest")
 
 	## Returns true for files that should never be packaged into exported builds:
 	## generated/internal Blood artifacts and editor-only plugin scripts/metadata under `res://addons/gdblood/`.

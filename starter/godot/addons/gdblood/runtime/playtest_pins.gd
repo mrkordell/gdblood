@@ -31,6 +31,7 @@ const PLAY_OVERLAY_NAME := "_GdBloodPlayOverlay"
 var _hotkeys: Array[Dictionary] = []
 var _is_capturing := false
 var _is_open := false
+var _is_submitting := false
 var _was_paused := false
 var _prev_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _captured_screen_pos := Vector2.ZERO
@@ -552,6 +553,7 @@ func cancel_overlay() -> void:
 func _close_and_resume() -> void:
 	_is_open = false
 	_is_capturing = false
+	_is_submitting = false
 	_drawing = false
 	_active_stroke = {}
 	_clean_image = null
@@ -565,8 +567,9 @@ func _close_and_resume() -> void:
 
 
 func submit_pin(override_note := "") -> Dictionary:
-	if not _is_open:
-		return {"error": "pin overlay is not open"}
+	if not _is_open or _is_submitting:
+		return {"error": "pin overlay is not open or already submitting"}
+	_is_submitting = true
 	var tree := get_tree()
 	var vp := get_viewport()
 	if tree == null or vp == null:
@@ -588,12 +591,15 @@ func submit_pin(override_note := "") -> Dictionary:
 	var shot_name := ""
 	var annotated_name := ""
 	if _clean_image != null and not _clean_image.is_empty():
+		if _clean_image.get_format() != Image.FORMAT_RGBA8:
+			_clean_image.convert(Image.FORMAT_RGBA8)
 		var clean_abs := out_dir.path_join(pin_id + ".png")
 		if _clean_image.save_png(clean_abs) == OK:
 			shot_name = pin_id + ".png"
 		if not _strokes.is_empty():
 			var annotated := _clean_image.duplicate()
-			annotated.convert(Image.FORMAT_RGBA8)
+			if annotated.get_format() != Image.FORMAT_RGBA8:
+				annotated.convert(Image.FORMAT_RGBA8)
 			_rasterize_strokes(annotated, vp, _captured_vp_size, _strokes)
 			var ann_abs := out_dir.path_join(pin_id + ".annotated.png")
 			if annotated.save_png(ann_abs) == OK:
