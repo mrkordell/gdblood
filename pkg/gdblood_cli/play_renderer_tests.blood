@@ -126,4 +126,18 @@ test "PLAY_USAGE stays concise and CLI parsers accept --renderer and --display" 
 
     let ds = parse_diff_shots_args(["HEAD~1..HEAD", "tests/smoke.play", "--renderer", "forward_plus", "--display", "inherit"], "")?
     assert ds.renderer == "forward_plus" && ds.display == "inherit"
+
+    // diff-shots child args must preserve explicit `auto` and `xvfb` so env overrides cannot hijack them.
+    let child_args = build_diff_shots_ref_play_args(RefPlayRunSpec {
+        ref_gdblood: "/gd"
+        target_ws: "/ws"
+        script_abs: "/ws/tests/smoke.play"
+        shots_dir: "/shots"
+        renderer: RENDERER_AUTO.clone()
+        display: DISPLAY_XVFB.clone()
+    })
+    assert child_args.contains("--renderer")
+    assert child_args.contains("auto")
+    assert child_args.contains("--display")
+    assert child_args.contains("xvfb")
 }

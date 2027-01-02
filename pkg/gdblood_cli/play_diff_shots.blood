@@ -623,6 +623,50 @@ pub fn select_ref_gdblood(target_ws: str, fallback_gdblood: str, isolate_blood_e
     fallback_gdblood.clone()
 }
 
+/// Arguments passed to the child `gdblood play run` process for one ref of `diff-shots`.
+pub struct RefPlayRunSpec {
+    pub ref_gdblood: str = ""
+    pub target_ws: str
+    pub script_abs: str
+    pub shots_dir: str
+    pub force_headless: bool = false
+    pub renderer: str = ""
+    pub display: str = ""
+}
+
+/// Builds the CLI argument vector for running `FILE.play` in a `diff-shots` ref worktree.
+/// Always forwards explicit `renderer` (including `auto`) and `display` (including `xvfb`)
+/// so inherited `GDBLOOD_PLAY_RENDERER` / `GDBLOOD_PLAY_DISPLAY` env vars cannot override CLI flags.
+pub fn build_diff_shots_ref_play_args(spec: RefPlayRunSpec) -> Vec<str> {
+    let args: Vec<str> = []
+    if spec.ref_gdblood != "" {
+        args.push("--gdblood")
+        args.push(spec.ref_gdblood.clone())
+    }
+    args.push("--in")
+    args.push(spec.target_ws.clone())
+    args.push("play")
+    args.push("--json")
+    args.push("run")
+    args.push("--jobs")
+    args.push("1")
+    args.push("--shots-dir")
+    args.push(spec.shots_dir.clone())
+    if spec.force_headless {
+        args.push("--headless")
+    }
+    if spec.renderer != "" {
+        args.push("--renderer")
+        args.push(spec.renderer.clone())
+    }
+    if spec.display != "" {
+        args.push("--display")
+        args.push(spec.display.clone())
+    }
+    args.push(spec.script_abs.clone())
+    args
+}
+
 priv fn run_play_in_ref(
     target_ws: str,
     gdblood: str,
@@ -635,33 +679,16 @@ priv fn run_play_in_ref(
     ref_label: str,
 ) -> (ScriptResult, u8) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let self_bin = std.sys.Process.self_path()?
-    let args: Vec<str> = []
     let ref_gdblood = select_ref_gdblood(target_ws, gdblood, isolate_blood_env)
-    if ref_gdblood != "" {
-        args.push("--gdblood")
-        args.push(ref_gdblood)
-    }
-    args.push("--in")
-    args.push(target_ws.clone())
-    args.push("play")
-    args.push("--json")
-    args.push("run")
-    args.push("--jobs")
-    args.push("1")
-    args.push("--shots-dir")
-    args.push(shots_dir.clone())
-    if force_headless {
-        args.push("--headless")
-    }
-    if renderer != "" && renderer != RENDERER_AUTO {
-        args.push("--renderer")
-        args.push(renderer.clone())
-    }
-    if display != "" && display != DISPLAY_XVFB {
-        args.push("--display")
-        args.push(display.clone())
-    }
-    args.push(script_abs.clone())
+    let args = build_diff_shots_ref_play_args(RefPlayRunSpec {
+        ref_gdblood
+        target_ws: target_ws.clone()
+        script_abs: script_abs.clone()
+        shots_dir: shots_dir.clone()
+        force_headless
+        renderer: renderer.clone()
+        display: display.clone()
+    })
 
     let cmd = command_in(target_ws, self_bin, args)
     if isolate_blood_env {
