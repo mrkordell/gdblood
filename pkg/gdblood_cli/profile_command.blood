@@ -35,7 +35,7 @@ priv const SHORT_NS: f64 = 10000000.0
 priv const PAUSED_REPEATS: u64 = 10
 
 pub fn validate_profile_options(options: GameOptions) fails { Stopped } {
-    for (name, is_given) in [("out", options.output != ""), ("show", options.show != ""), ("only", !options.only.is_empty()), ("skip", !options.skip.is_empty()), ("tolerance", options.tolerance is .Some(_)), ("stats", options.has_stats), ("top", options.top is .Some(_))] {
+    for (name, is_given) in [("out", options.output != ""), ("show", options.show != ""), ("only", !options.only.is_empty()), ("skip", !options.skip.is_empty()), ("tolerance", options.tolerance is .Some(_)), ("stats", options.has_stats), ("top", options.top is .Some(_)), ("trace", options.has_trace)] {
         if is_given { fail Stopped { reason: "--$name is not for `gdblood game profile`" } }
     }
 }
@@ -46,7 +46,7 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
         return 0
     }
     validate_profile_options(options)?
-    let program = open_program(root, root, gdblood, options.game, here)?
+    let program = open_program(root, root, gdblood, options.game, here, options.lto)?
     let command = find_command(program.commands, options.command)?
     let set = options.cases(command)?
     let against: Option<Against> = if options.with == "" { .None } else { .Some(find_against(root, gdblood, here, options, program)?) }

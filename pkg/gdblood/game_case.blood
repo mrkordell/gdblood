@@ -54,6 +54,14 @@ pub struct GameCase {
     pub known: Vec<str> = []
     /// A file with places in the result to name.
     pub places: str = ""
+    /// Where captured `gdblood_state.DecisionTrace` entries are written when `--trace-out` is passed.
+    pub trace_out: str = ""
+    /// Whether `trace_out` was already written by `run_case_traced`.
+    pub trace_written: bool = false
+    /// Whether the `Trace.Buffer` reached its 100,000-entry cap during this run.
+    pub trace_truncated: bool = false
+    /// How many decisions were dropped past `MAX_TRACE_ENTRIES`.
+    pub trace_dropped: u64 = 0
     pub started: u64 = 0
     pub took: u64 = 0
     /// How long of that it was ready and had no core, or nothing where the system does not say.
@@ -80,12 +88,13 @@ pub fn GameCase.from_arguments(words: Vec<str>) -> GameCase {
         match words[i] {
             "--out" => { call.output = value }
             "--places" => { call.places = value }
+            "--trace-out" => { call.trace_out = value }
             "--file" => { call.paths.insert(value, second) }
             "--value" => { call.values.insert(value, second) }
             "--set" => { call.changes.push(CaseChange { wanted: value, value: second }) }
             _ => {}
         }
-        i += if words[i] == "--out" || words[i] == "--places" { 2 } else { 3 }
+        i += if words[i] == "--out" || words[i] == "--places" || words[i] == "--trace-out" { 2 } else { 3 }
     }
     call
 }
@@ -449,6 +458,42 @@ pub fn GameCase.stop(mut call: GameCase) needs { std.sys.Fs } {
     if call.waited is .Some(waited) { call.each_waited.push(waited) }
 }
 
+/// No-op `TraceBuffer` companion paired with `Trace.Off` for untraced `@command` runs.
+priv layer EmptyTraceBuffer: gdblood_state.TraceBuffer {
+    @inline(always) fn entries() -> Vec<gdblood_state.DecisionTrace> { [] }
+    @inline(always) fn len() -> u64 { 0 }
+    @inline(always) fn is_truncated() -> bool { false }
+    @inline(always) fn dropped() -> u64 { 0 }
+    @inline(always) fn clear() {}
+}
+
+/// Service bundle exposing `gdblood_state.Trace` and `TraceBuffer` through `gdblood` so generated
+/// `@command` runners compile cleanly without requiring game packages to depend on `gdblood_state`.
+pub bundle CaseTrace = { gdblood_state.Trace, gdblood_state.TraceBuffer }
+
+/// Zero-cost `Trace.Off` layer for `@command` runs without `--trace-out`.
+pub layer CaseTraceOff = { gdblood_state.Trace.Off, EmptyTraceBuffer }
+
+/// Capturing `Trace.Buffer` layer for `@command` runs with `--trace-out`.
+pub layer CaseTraceBuffer = { gdblood_state.Trace.Buffer }
+
+/// Clears captured decisions on non-final runs, or writes the captured `Vec<DecisionTrace>` JSON
+/// atomically to `call.trace_out` on the final run (before `call.finish` emits `CaseDone`).
+pub fn GameCase.flush_trace(mut call: GameCase) needs { std.sys.Fs, CaseTrace } fails { gdblood.CaseStopped } {
+    if call.trace_out == "" { return }
+    if !call.is_last {
+        gdblood_state.TraceBuffer.clear()
+        return
+    }
+    call.trace_truncated = gdblood_state.TraceBuffer.is_truncated()
+    call.trace_dropped = gdblood_state.TraceBuffer.dropped()
+    let json = gdblood_state.TraceBuffer.to_json()
+    std.sys.Fs.write_atomic(call.trace_out, std.bytes.of_str("$json\n").view_of()) catch {
+        std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" }
+    }
+    call.trace_written = true
+}
+
 /// Writes a result as JSON, with its long lists beside it.
 pub struct CaseWriter {
     pub json: std.bytes.Bytes
@@ -539,6 +584,9 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
         // `write` would wait for the disk each time, which takes longer than most rules.
         std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
         if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
+        if call.trace_out != "" && !call.trace_written {
+            std.sys.Fs.write_atomic(call.trace_out, std.bytes.of_str("[]\n").view_of())?
+        }
         std.sys.Stdio.write_out("${std.json.encode<CaseDone>(call.done())}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
@@ -602,10 +650,27 @@ pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
 }
 
 @derive(std.Json)
-pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None, pub waited: Option<u64> = .None, @std.Json(omit_empty) pub each: Vec<u64> = [], @std.Json(omit_empty) pub each_waited: Vec<u64> = [] }
+pub struct CaseDone {
+    pub status: u8
+    pub why: str = ""
+    pub ns: u64 = 0
+    pub memory: Option<u64> = .None
+    pub waited: Option<u64> = .None
+    @std.Json(omit_empty) pub each: Vec<u64> = []
+    @std.Json(omit_empty) pub each_waited: Vec<u64> = []
+    pub trace_truncated: bool = false
+    pub trace_dropped: u64 = 0
+}
 
 priv fn GameCase.done(call: GameCase) -> CaseDone {
-    let done = CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited }
+    let done = CaseDone {
+        status: 0
+        ns: call.took
+        memory: call.memory
+        waited: call.waited
+        trace_truncated: call.trace_truncated
+        trace_dropped: call.trace_dropped
+    }
     if call.each.len() > 1 {
         done.each = call.each.clone()
         done.each_waited = call.each_waited.clone()

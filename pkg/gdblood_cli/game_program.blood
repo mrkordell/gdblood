@@ -8,6 +8,9 @@ pub const COMMANDS_FOLDER: str = ".gdblood/commands"
 /// How many programs of other versions stay. Each has a few megabytes.
 priv const KEPT_PROGRAMS: u64 = 6
 
+/// Protocol/generator marker included in the program cache key so cached command binaries rebuild on protocol updates.
+priv const COMMAND_PROGRAM_VERSION: str = "v2-trace"
+
 pub struct GameProgram {
     pub path: str
     /// The hash of the source it was built from.
@@ -24,14 +27,14 @@ pub struct GameProgram {
 
 /// The program for the source in `root`. The programs are kept below `home`, by the hash of their source, so that one which
 /// was built before is there at once.
-pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str, lto: str = "off") -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     in_turn(root) {
         let kept = own_folder(home, "$COMMANDS_FOLDER/programs")?
         let hash_cache = SourceHashCache {}
         for tries in 1..MAX_TRIES + 1 {
             let source = hash_source_fast(root, gdblood, mut hash_cache)?
             let said: Vec<str> = []
-            let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
+            let tried = try build_program(kept, root, gdblood, name, here, source, lto, mut said)
             if hash_source_fast(root, gdblood, mut hash_cache)? != source && tries < MAX_TRIES {
                 tell("gdblood: the source changed during the build, which starts over")
                 continue
@@ -43,7 +46,7 @@ pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) ->
     }?
 }
 
-priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, source: str, mut said: Vec<str>) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, source: str, lto: str, mut said: Vec<str>) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, here)?
     let unread = ""
@@ -54,9 +57,10 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     let places = ""
     for i in 0..plan.places.len() { if workspace.games[i].package == game.package { places = plan.places[i].clone() } }
     let blood = blood_program()?
-    // Another compiler makes another program from the same source.
+    // Another compiler or LTO mode makes another program from the same source.
     let compiler = (try std.sys.Fs.stat(blood)).ok()
-    let made_by = "$source $blood ${if compiler is .Some(about) { "${about.modified.ns} ${about.len}" } else { "" }} ${std.sys.Env.var("BLOOD_CC") ?? ""} ${std.sys.Env.var("BLOOD_TOOLCHAIN") ?? ""}"
+    let lto_mode = if lto == "" { "off" } else { lto.clone() }
+    let made_by = "$COMMAND_PROGRAM_VERSION $lto_mode $source $blood ${if compiler is .Some(about) { "${about.modified.ns} ${about.len}" } else { "" }} ${std.sys.Env.var("BLOOD_CC") ?? ""} ${std.sys.Env.var("BLOOD_TOOLCHAIN") ?? ""}"
     let path = std.path.join(kept, "${game.package}-${build_name(sha256_text(made_by))}")
     if exists(path) && unread == "" {
         // The newest are kept, by when they were last wanted.
@@ -70,7 +74,12 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     // Another command may build the same.
     let output = "$path.${std.sys.Process.pid()}.new"
     let entry = "${game.package}.$COMMANDS_NAMESPACE.main"
-    let command = command_in(root, blood, ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"])
+    let build_args: Vec<str> = ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"]
+    if lto_mode != "off" {
+        build_args.push("--lto")
+        build_args.push(lto_mode.clone())
+    }
+    let command = command_in(root, blood, build_args)
     let built = run_blood_step(own_folder(root, ".gdblood")?, command, "blood build")?
     if !(built.status is .Code { code: 0 }) {
         let errors = with_real_names("${built.stdout}${built.stderr}".trim())
@@ -200,13 +209,17 @@ pub struct CaseEnd {
     pub each_waited: Vec<u64> = []
     /// Whether it was stopped because of `--limit`.
     pub is_late: bool = false
+    /// Whether `Trace.Buffer` reached its 100,000-entry cap during `--trace`.
+    pub trace_truncated: bool = false
+    /// Number of traced decisions dropped after hitting the cap.
+    pub trace_dropped: u64 = 0
 }
 
 @derive(std.Json)
-priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [], trace_truncated: bool = false, trace_dropped: u64 = 0 }
 
 @derive(std.Json)
-priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [], trace_truncated: bool = false, trace_dropped: u64 = 0 }
 
 /// Up to this many for each of `--jobs`, every case has a process of its own.
 pub const CASES_ALONE: u64 = 4
@@ -261,7 +274,7 @@ pub fn run_all_cases(calls: Vec<CaseCall>, opts: CaseRunOptions, folder: str) ->
                 let path = "${calls[i].output}.done"
                 let done: Option<CaseDone> = if exists(path) { (try std.json.decode<CaseDone>(read_file(path)?)).ok() } else { .None }
                 if done is .Some(end) {
-                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory, waited: end.waited }
+                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory, waited: end.waited, trace_truncated: end.trace_truncated, trace_dropped: end.trace_dropped }
                     continue
                 }
                 is_over = true
@@ -347,7 +360,7 @@ pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, more: u64, list: str, enviro
     for call in calls {
         let text = read_file("${call.output}.done")?
         let done = std.json.decode<CaseDone>(text) catch { std.json.Bad { .. } => fail Stopped { reason: "a run left no answer" } }
-        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, each: done.each.clone(), each_waited: done.each_waited.clone() })
+        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, each: done.each.clone(), each_waited: done.each_waited.clone(), trace_truncated: done.trace_truncated, trace_dropped: done.trace_dropped })
     }
     ends
 }
@@ -360,7 +373,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
             if errors != "" { tell(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
             let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
-            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, each: measured.each.clone(), each_waited: measured.each_waited.clone() }
+            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, each: measured.each.clone(), each_waited: measured.each_waited.clone(), trace_truncated: measured.trace_truncated, trace_dropped: measured.trace_dropped }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
         .Code { code: 1 } => CaseEnd { status: 1, why: errors.trim() }
