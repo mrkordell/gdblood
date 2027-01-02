@@ -22,6 +22,10 @@ pub struct RunOptions {
     pub shots_dir: str = ""
     /// Force headless execution regardless of script `shot` lines (used by `diff-shots --headless`).
     pub force_headless: bool = false
+    /// Requested renderer mode (`""`/`"auto"`, `"forward_plus"`, `"mobile"`, `"gl_compatibility"`).
+    pub renderer: str = ""
+    /// Display mode on Linux (`""`/`"xvfb"`, or `"inherit"`).
+    pub display: str = ""
     pub max_fps: Option<u64> = .None
     /// Opt-in flag to enable automatic Turn Deltas during `.play` script runs (off by default).
     pub turn_deltas: bool = false
@@ -57,6 +61,12 @@ pub struct ScriptResult {
     @std.Json(omit_empty) pub sheet: str = ""
     /// CPU frame-time summary attached when `--perf` is passed to `gdblood play run`.
     @std.Json(omit_empty, raw: true) pub perf: str = ""
+    @std.Json(omit_empty) pub renderer: str = ""
+    @std.Json(omit_empty) pub driver: str = ""
+    @std.Json(omit_empty) pub adapter: str = ""
+    @std.Json(omit_empty) pub requested_renderer: str = ""
+    @std.Json(omit_empty) pub renderer_mismatch: Option<bool> = .None
+    @std.Json(omit_empty) pub exit_code: Option<u8> = .None
 }
 
 /// Specification written by the build-once parent for each isolated `_run-worker` child.
@@ -75,6 +85,8 @@ pub struct RunWorkerSpec {
     pub shots: str = ""
     pub shots_dir: str = ""
     pub force_headless: bool = false
+    pub renderer: str = ""
+    pub display: str = ""
     @std.Json(omit_empty) pub max_fps: Option<u64> = .None
     pub turn_deltas: bool = false
     pub show_perf: bool = false
@@ -93,7 +105,10 @@ priv linear struct ActiveWorker {
 }
 
 priv fn ScriptResult.show(result: ScriptResult) -> str {
-    let out = "${if result.is_passed { "ok" } else { "FAILED" }}  ${result.file}${if result.line is .Some(line) { ":$line" } else { "" }}  ${result.text}\n"
+    let mismatch_suffix = if result.renderer_mismatch == .Some(true) && result.renderer != "" {
+        " ${format_renderer_badge(result.renderer, result.driver, result.requested_renderer, true)}"
+    } else { "" }
+    let out = "${if result.is_passed { "ok" } else { "FAILED" }}  ${result.file}${if result.line is .Some(line) { ":$line" } else { "" }}  ${result.text}$mismatch_suffix\n"
     for note in result.notes { out.push("    $note\n") }
     if result.perf != "" {
         let perf_line = format_perf_summary(result.perf)
@@ -159,6 +174,14 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             options.force_headless = true
             continue
         }
+        if word.starts_with("--renderer=") {
+            options.renderer = parse_renderer_option(word["--renderer=".len()..])?
+            continue
+        }
+        if word.starts_with("--display=") {
+            options.display = parse_display_option(word["--display=".len()..])?
+            continue
+        }
         if word.starts_with("--jobs=") {
             let raw = word["--jobs=".len()..].clone()
             let count = number_in(raw) ?? 0
@@ -182,6 +205,8 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             "--shot-on-fail" => { options.shots = words[i].clone() }
             "--sheet" => { options.sheet = words[i].clone() }
             "--shots-dir" => { options.shots_dir = words[i].clone() }
+            "--renderer" => { options.renderer = parse_renderer_option(words[i])? }
+            "--display" => { options.display = parse_display_option(words[i])? }
             "--max-fps" => { options.max_fps = .Some(std.num.max(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }, 1)) }
             "--jobs" | "-j" => {
                 let count = number_in(words[i]) ?? 0
@@ -276,15 +301,23 @@ priv fn session_of_at(script: PlayScript, script_file_for_save: str, options: Ru
     if scene != "" { session.scene = scene }
     if options.max_fps is .Some(most) { session.max_fps = most }
     if options.is_ui_only { session.is_ui_only = true }
+    let resolved_renderer = resolve_renderer_option(options.renderer, session.renderer, std.sys.Env.var("GDBLOOD_PLAY_RENDERER"))?
+    let resolved_display = resolve_display_option(options.display, session.display, std.sys.Env.var("GDBLOOD_PLAY_DISPLAY"))?
+    session.renderer = resolved_renderer.clone()
+    session.display = resolved_display
+    let explicit_headless = options.force_headless || session.is_headless
+    if headless_renderer_conflict(explicit_headless, resolved_renderer) is .Some(msg) {
+        fail Stopped { reason: "${script.path}: $msg" }
+    }
     if session.save != "" {
         if !is_absolute(session.save) { session.save = std.path.join(std.path.parent(with_slashes(script_file_for_save)) catch { NotFound { .. } => "." }, session.save) }
         if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
     }
-    // Preserve explicit `start --headless`; otherwise open a screen for shots, filmstrips, and rendered scene audits.
+    // Preserve explicit `start --headless`; otherwise open a screen for explicit renderers, shots, filmstrips, and rendered scene audits.
     if options.force_headless {
         session.is_headless = true
     } else if !session.is_headless {
-        session.is_headless = options.shots == "" && !script_needs_screen(script)
+        session.is_headless = !is_explicit_renderer(resolved_renderer) && options.shots == "" && !script_needs_screen(script)
     }
     session
 }
@@ -320,6 +353,8 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
         shots: spec.shots.clone()
         shots_dir: spec.shots_dir.clone()
         force_headless: spec.force_headless
+        renderer: spec.renderer.clone()
+        display: spec.display.clone()
         max_fps: spec.max_fps
         turn_deltas: spec.turn_deltas
         show_perf: spec.show_perf
@@ -352,17 +387,29 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
     0
 }
 
-@derive(Copy)
 pub struct PlayRunFlags {
     pub is_json: bool = false
     pub global_ui_only: bool = false
+    pub global_renderer: str = ""
+    pub global_display: str = ""
 }
 
 /// Returns the exit status: 0 if every session passed.
 pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, flags: PlayRunFlags, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let (is_json, global_ui_only) = (flags.is_json, flags.global_ui_only)
-    let options = read_run_options(words)?
+    let is_json = flags.is_json
+    let global_ui_only = flags.global_ui_only
+    let options = read_run_options(words) catch {
+        Stopped { reason } => {
+            if reason.contains("`--renderer`") || reason.contains("`--display`") {
+                std.sys.Stdio.eprintln("gdblood: $reason")
+                return 2
+            }
+            fail Stopped { reason }
+        }
+    }
     if global_ui_only { options.is_ui_only = true }
+    if options.renderer == "" && flags.global_renderer != "" { options.renderer = flags.global_renderer.clone() }
+    if options.display == "" && flags.global_display != "" { options.display = flags.global_display.clone() }
     if options.shots != "" {
         std.sys.Fs.make_dir_all(options.shots)?
         options.shots = resolved(options.shots)?
@@ -384,7 +431,15 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
     for path in options.files {
         let script = read_script(path, read_file(path)?)?
         for line in script.lines { check_command(line.command) catch { Stopped { reason } => fail Stopped { reason: "$path:${line.number}: $reason" } } }
-        let _ = session_of(script, options)?
+        let _ = session_of(script, options) catch {
+            Stopped { reason } => {
+                if reason.contains("cannot combine `--headless` with explicit `--renderer") || reason.contains("`--renderer`") || reason.contains("`--display`") {
+                    std.sys.Stdio.eprintln("gdblood: $reason")
+                    return 2
+                }
+                fail Stopped { reason }
+            }
+        }
         scripts.push(script)
         script_abs_paths.push(resolved(path)?)
     }
@@ -418,6 +473,7 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
 
     if jobs <= 1 {
         let failed: u64 = 0
+        let has_exit_two = false
         let all_shots: Vec<SheetShotEntry> = []
         let multi = scripts.len() > 1
         for i in 0..scripts.len() {
@@ -447,7 +503,10 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
             let released = stop_ans.text
             if options.show_perf && stop_ans.perf != "" { result.perf = stop_ans.perf }
             if released != "" { result.notes.push("the session ended, and $released") }
-            if !result.is_passed { failed += 1 }
+            if !result.is_passed {
+                failed += 1
+                if result.exit_code == .Some(2) { has_exit_two = true }
+            }
             let prefix = if multi { "${script_stem(scripts[i].path)}:" } else { "" }
             for cs in result.captured_shots {
                 all_shots.push(SheetShotEntry { label: "$prefix${cs.name}", path: cs.path.clone() })
@@ -470,7 +529,7 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
         }
         if failed == 0 { return 0 }
         if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
-        return 1
+        return if has_exit_two { 2 } else { 1 }
     }
 
     run_scripts_parallel(workspace, plain, here, gdblood, is_json, generated_dir, options, scripts, script_abs_paths, script_godot, jobs, run_rel)?
@@ -579,6 +638,7 @@ priv fn run_scripts_parallel(
     let next_to_launch: u64 = 0
     let next_to_emit: u64 = 0
     let failed: u64 = 0
+    let has_exit_two = false
     let all_shots: Vec<SheetShotEntry> = []
     let interrupted = false
     let fatal_stop: Option<Stopped> = .None
@@ -623,6 +683,8 @@ priv fn run_scripts_parallel(
                 shots: options.shots.clone()
                 shots_dir: w_shots_dir
                 force_headless: options.force_headless
+                renderer: options.renderer.clone()
+                display: options.display.clone()
                 max_fps: options.max_fps
                 turn_deltas: options.turn_deltas
                 show_perf: options.show_perf
@@ -713,7 +775,10 @@ priv fn run_scripts_parallel(
 
         while completed.contains(next_to_emit) {
             let result = completed.remove(next_to_emit) ?? break
-            if !result.is_passed { failed += 1 }
+            if !result.is_passed {
+                failed += 1
+                if result.exit_code == .Some(2) { has_exit_two = true }
+            }
             let prefix = "${script_stem(result.file)}:"
             for cs in result.captured_shots {
                 all_shots.push(SheetShotEntry { label: "$prefix${cs.name}", path: cs.path.clone() })
@@ -753,7 +818,7 @@ priv fn run_scripts_parallel(
     }
     if failed == 0 { return 0 }
     if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
-    1
+    if has_exit_two { 2 } else { 1 }
 }
 
 priv fn script_stem(path: str) -> str {
@@ -765,6 +830,14 @@ priv fn script_stem(path: str) -> str {
 priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: str, shots: str, persist_shots: bool) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let result = ScriptResult { file: script.path.clone() }
     let first = p.start_prepared(godot, mut result.waits)?
+    result.renderer = first.renderer.clone()
+    result.driver = first.driver.clone()
+    result.adapter = first.adapter.clone()
+    result.requested_renderer = first.requested_renderer.clone()
+    result.renderer_mismatch = first.renderer_mismatch
+    if first.error_kind == "renderer_mismatch" {
+        result.exit_code = .Some(2)
+    }
     if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
     let why = first.error.clone()
     if why == "" && has_fault(first.problems) { why = "the game has an error while it starts" }

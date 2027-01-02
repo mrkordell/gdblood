@@ -359,6 +359,7 @@ PARTS = [
     Part("game", "A new game: run, mistakes, exports", [
         Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
+        Check("3D starter and renderer honesty", 'mkdir -p "$work/pkg/starter3d" && python3 scripts/starter_3d_renderer_test.py "$work/pkg/starter3d" "$GODOT"', GAME, 600, godot="one"),
         Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
         Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', GAME, 600, godot="each"),
         Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', GAME, 600, godot="one"),
