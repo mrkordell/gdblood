@@ -16,6 +16,22 @@ const MAX_SIBLINGS := 12
 const MAX_CHILDREN := 200        # Of the node that `tree` was asked for.
 const MAX_ITEMS := 1000
 const MAX_COMMAND_HISTORY := 256
+const INPUT_HISTORY_VERBS := {
+	"press": true,
+	"click": true,
+	"click-world": true,
+	"drag": true,
+	"wheel": true,
+	"scroll": true,
+	"hover": true,
+	"hover-world": true,
+	"hold": true,
+	"release": true,
+	"key": true,
+	"type": true,
+	"action": true,
+	"set": true,
+}
 const NON_HISTORY_VERBS := {
 	"status": true,
 	"stop": true,
@@ -79,6 +95,9 @@ var is_peeking := false          # `play run` reads the variables of scripts, an
 # Lightweight history of succeeded mutating/playback commands, independent of `dvr_ring`
 # so F9 pins and `play reload --replay` work even under `--quiet` and `--ui-only`.
 var command_history: Array[String] = []
+# Pre-last-input snapshots so `play pins --to-test` distinguishes changed (`expect`) from unchanged (`expect still`) fields.
+var last_input_ui_before := {}
+var last_input_state_before := {}
 
 
 func keep_message(message: String) -> void:
@@ -349,6 +368,7 @@ func start_command(ask: Dictionary) -> void:
 	if perf:
 		perf.begin_command(" ".join(ask.words))
 	proofs.begin(ask)
+	_capture_before_input(ask)
 	turn.begin_turn(ask)
 	await run(ask)
 	_record_command_history(ask)
@@ -380,6 +400,36 @@ func _record_command_history(ask: Dictionary) -> void:
 	command_history.append(cmd_text)
 	if command_history.size() > MAX_COMMAND_HISTORY:
 		command_history.pop_front()
+
+
+func _capture_before_input(ask: Dictionary) -> void:
+	var words: PackedStringArray = ask.get("words", PackedStringArray())
+	if words.is_empty():
+		return
+	if not INPUT_HISTORY_VERBS.has(words[0]):
+		return
+	var ui_snap := {}
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node.name == "_GdBloodPlayOverlay":
+			continue
+		if node is CanvasItem or node is Node3D:
+			var key := short_path(node)
+			if not ui_snap.has(key):
+				ui_snap[key] = {
+					"text": player.names.words(node) if player != null and player.names != null else "",
+					"visible": node.is_visible_in_tree(),
+				}
+		var children := node.get_children()
+		for i in range(children.size() - 1, -1, -1):
+			stack.append(children[i])
+	last_input_ui_before = ui_snap
+	var is_ui_only := bool(ask.get("ui_only", false)) or OS.get_environment("GDBLOOD_PLAY_UI_ONLY") == "1"
+	if not is_ui_only and dvr != null:
+		last_input_state_before = dvr.capture_compact_snapshot(25000).get("nodes", {})
+	else:
+		last_input_state_before = {}
 
 
 func run(ask: Dictionary) -> void:

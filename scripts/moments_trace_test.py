@@ -549,10 +549,123 @@ def test_moments_pins_and_reload() -> None:
     print("  PASS: @save_state, enriched pins, pins --to-test/--from-file, and play reload")
 
 
+NO_SAVE_BLOOD = """namespace no_save_game
+
+@derive(gdblood.Class)
+pub struct NoSaveStage.State {
+    node: gdblood.Node2D
+    pub score: i64 = 0
+    pub max_hp: i64 = 100
+    pub status: str = "idle"
+}
+
+pub fn NoSaveStage._ready(me: NoSaveStage) needs { gdblood.Godot } {
+    let label = me.node().get_node_or_null("Hud/ScoreLabel")
+    if label is .Some(n) {
+        if gdblood.Label.downcast(n.as_object()) is .Some(lbl) {
+            lbl.set_text("score: ${me.score()}")
+        }
+    }
+}
+
+/// @handler
+pub fn NoSaveStage.on_bump(me: NoSaveStage) needs { gdblood.Godot } {
+    let next = me.edit { mut s =>
+        s.score += 1
+        s.status = "active"
+        s.score
+    }
+    let label = me.node().get_node_or_null("Hud/ScoreLabel")
+    if label is .Some(n) {
+        if gdblood.Label.downcast(n.as_object()) is .Some(lbl) {
+            lbl.set_text("score: $next")
+        }
+    }
+}
+"""
+
+NO_SAVE_TSCN = """[gd_scene format=3]
+
+[node name="NoSaveStage" type="NoSaveStage"]
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="ScoreLabel" type="Label" parent="Hud"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 220.0
+offset_bottom = 50.0
+text = "score: 0"
+
+[node name="BumpBtn" type="Button" parent="Hud"]
+offset_left = 20.0
+offset_top = 60.0
+offset_right = 160.0
+offset_bottom = 100.0
+text = "Bump"
+
+[connection signal="pressed" from="Hud/BumpBtn" to="." method="on_bump"]
+"""
+
+
+def test_pins_to_test_without_save_state() -> None:
+    print("[3/3] Testing pins --to-test + play run in a scene WITHOUT @save_state ...")
+    game_dir = WORK / "no_save_game"
+    if game_dir.exists():
+        shutil.rmtree(game_dir)
+    run_cmd([str(GDBLOOD), "new", str(game_dir)], cwd=ROOT)
+    (game_dir / "no_save_game/main.blood").write_text(NO_SAVE_BLOOD)
+    (game_dir / "godot/main.tscn").write_text(NO_SAVE_TSCN)
+
+    try:
+        run_cmd([str(GDBLOOD), "play", "start", "--headless", "--seed", "5"], cwd=game_dir)
+        run_cmd([str(GDBLOOD), "play", "press Bump"], cwd=game_dir)
+        run_cmd([str(GDBLOOD), "play", "step 2"], cwd=game_dir)
+
+        # Pin both the Blood node (mix of changed score/status and unchanged max_hp) and the Control label (changed text, unchanged visible).
+        blood_pin_val = json.loads(
+            run_cmd([str(GDBLOOD), "play", "--json", "pin", "No-save blood pin", "--at", "NoSaveStage"], cwd=game_dir).stdout
+        )["value"]
+        assert "save_path" not in blood_pin_val, blood_pin_val
+        assert "score" in blood_pin_val["changed_fields"] and "status" in blood_pin_val["changed_fields"], blood_pin_val
+        assert "max_hp" not in blood_pin_val["changed_fields"], blood_pin_val
+
+        ctrl_pin_val = json.loads(
+            run_cmd([str(GDBLOOD), "play", "--json", "pin", "No-save control pin", "--at", "Hud/ScoreLabel"], cwd=game_dir).stdout
+        )["value"]
+        assert "save_path" not in ctrl_pin_val, ctrl_pin_val
+        assert ctrl_pin_val["node_text_changed"] is True, ctrl_pin_val
+        assert ctrl_pin_val["node_visible_changed"] is False, ctrl_pin_val
+
+        blood_play = game_dir / "tests/no_save_blood.play"
+        ctrl_play = game_dir / "tests/no_save_ctrl.play"
+        run_cmd([str(GDBLOOD), "play", "pins", "--to-test", blood_pin_val["id"], str(blood_play)], cwd=game_dir)
+        run_cmd([str(GDBLOOD), "play", "pins", "--to-test", ctrl_pin_val["id"], str(ctrl_play)], cwd=game_dir)
+
+        blood_txt = blood_play.read_text()
+        assert "expect $NoSaveStage.score == 1\n" in blood_txt, blood_txt
+        assert 'expect $NoSaveStage.status == "active"\n' in blood_txt, blood_txt
+        assert "expect still $NoSaveStage.max_hp == 100\n" in blood_txt, blood_txt
+
+        ctrl_txt = ctrl_play.read_text()
+        assert 'expect $Hud/ScoreLabel.text == "score: 1"\n' in ctrl_txt, ctrl_txt
+        assert "expect still $Hud/ScoreLabel.visible == true\n" in ctrl_txt, ctrl_txt
+
+        run_cmd([str(GDBLOOD), "play", "stop"], cwd=game_dir)
+
+        # Actually execute both generated `.play` scripts end-to-end with `gdblood play run`!
+        run_cmd([str(GDBLOOD), "play", "run", str(blood_play), str(ctrl_play)], cwd=game_dir)
+    finally:
+        run_cmd([str(GDBLOOD), "play", "stop"], cwd=game_dir, check=False)
+
+    print("  PASS: pins --to-test + play run without @save_state")
+
+
 def main() -> int:
     WORK.mkdir(parents=True, exist_ok=True)
     test_game_trace_and_lto()
     test_moments_pins_and_reload()
+    test_pins_to_test_without_save_state()
     print("ALL TRACK 3 E2E TESTS PASSED")
     return 0
 

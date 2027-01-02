@@ -713,6 +713,11 @@ pub struct PinRecord {
     pub save_path: str = ""
     pub commands: Vec<str> = []
     pub pinned_fields: Vec<PinExpectField> = []
+    /// True when the pin recorded which fields of the pinned node changed on the last input.
+    pub has_changed_fields: bool = false
+    pub changed_fields: Vec<str> = []
+    pub node_text_changed: Option<bool> = .None
+    pub node_visible_changed: Option<bool> = .None
 }
 
 /// Parsed options for `gdblood play pins`.
@@ -942,6 +947,21 @@ priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecor
             if item.kind()? is .Str { commands.push(item.as_str()?) }
         }
     }
+    let has_changed_fields = false
+    let changed_fields: Vec<str> = []
+    if c.get_field("changed_fields")? is .Some(cf_cur) && cf_cur.kind()? is .Array {
+        has_changed_fields = true
+        let list = cf_cur
+        while list.next_elem()? is .Some(item) {
+            if item.kind()? is .Str { changed_fields.push(item.as_str()?) }
+        }
+    }
+    let node_text_changed: Option<bool> = if c.get_field("node_text_changed")? is .Some(tc) && tc.kind()? is .Bool {
+        .Some(tc.as_bool()?)
+    } else { .None }
+    let node_visible_changed: Option<bool> = if c.get_field("node_visible_changed")? is .Some(vc) && vc.kind()? is .Bool {
+        .Some(vc.as_bool()?)
+    } else { .None }
     let pinned_fields: Vec<PinExpectField> = []
     if node_path != "" {
         if c.get_field("state_snapshot")? is .Some(st) && st.kind()? is .Object {
@@ -976,6 +996,10 @@ priv fn read_pin_full(path: str, c: std.json.Cursor, total_len: u64) -> PinRecor
         save_path: c.str_or("save_path", "")?
         commands
         pinned_fields
+        has_changed_fields
+        changed_fields
+        node_text_changed
+        node_visible_changed
     }
 }
 
@@ -987,9 +1011,10 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
     if has_control_chars(pin.scene) {
         fail Stopped { reason: "pin `scene` contains control characters and cannot be exported" }
     }
-    if has_control_chars(emitted_save_arg) {
-        fail Stopped { reason: "pin `save_path` contains control characters and cannot be exported" }
+    if pin.scene.trim().starts_with("-") {
+        fail Stopped { reason: "pin `scene` cannot start with `-`: `${pin.scene}`" }
     }
+    validate_pin_save_path(emitted_save_arg)?
     let lines: Vec<str> = []
     let safe_id = sanitize_pin_comment(if pin.id == "" { "exported_pin" } else { pin.id.clone() })
     lines.push("# Generated from pin $safe_id")
@@ -1021,27 +1046,32 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
         }
     }
 
-    let expect_kw = if has_inputs { "expect" } else { "expect still" }
     let added_expect = false
     if pin.node_path != "" {
         let node_ref = format_pin_node_ref(pin.node_path)
         if !pin.pinned_fields.is_empty() {
             for field in pin.pinned_fields {
-                lines.push("$expect_kw $node_ref.${field.name} == ${field.rhs}")
+                let is_changed = has_inputs && (!pin.has_changed_fields || pin.changed_fields.contains(field.name))
+                let kw = if is_changed { "expect" } else { "expect still" }
+                lines.push("$kw $node_ref.${field.name} == ${field.rhs}")
                 added_expect = true
             }
         } else {
             if pin.node_text != "" {
                 let encoded = std.json.encode<str>(pin.node_text)
+                let text_changed = has_inputs && (pin.node_text_changed ?? true)
+                let kw = if text_changed { "expect" } else { "expect still" }
                 if CONTROL_TEXT_TYPES.contains(pin.node_type) {
-                    lines.push("$expect_kw $node_ref.text == $encoded")
+                    lines.push("$kw $node_ref.text == $encoded")
                 } else {
-                    lines.push("$expect_kw look $encoded")
+                    lines.push("$kw look $encoded")
                 }
                 added_expect = true
             }
             if pin.node_visible is .Some(vis) {
-                lines.push("$expect_kw $node_ref.visible == ${if vis { "true" } else { "false" }}")
+                let vis_changed = has_inputs && (pin.node_visible_changed ?? false)
+                let kw = if vis_changed { "expect" } else { "expect still" }
+                lines.push("$kw $node_ref.visible == ${if vis { "true" } else { "false" }}")
                 added_expect = true
             }
         }
@@ -1052,24 +1082,48 @@ pub fn generate_pin_play_script(pin: PinRecord, emitted_save_arg: str = "") -> s
     "${std.text.join(lines, "\n")}\n"
 }
 
-priv fn validate_pin_save_path(save_path: str) fails { Stopped } {
+/// Validates that a pin's `save_path` is a safe relative path (no control chars, no leading `-`,
+/// no absolute path or Windows drive prefix, and no empty/`.`/`..` segments).
+pub fn validate_pin_save_path(save_path: str) fails { Stopped } {
     if save_path == "" { return }
     if has_control_chars(save_path) {
         fail Stopped { reason: "invalid `save_path` in pin JSON: control characters are not allowed" }
     }
+    if save_path.trim().starts_with("-") {
+        fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: cannot start with `-`" }
+    }
+    if is_absolute(save_path) || save_path.starts_with("/") || save_path.starts_with("\\") || save_path.contains(":") {
+        fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: must be a relative path" }
+    }
     for seg in with_slashes(save_path).split("/") {
-        if seg == ".." {
-            fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: path traversal is not allowed" }
+        if seg == "" || seg == "." || seg == ".." {
+            fail Stopped { reason: "invalid `save_path` `$save_path` in pin JSON: path traversal or empty segments are not allowed" }
         }
     }
 }
 
-priv fn resolve_pin_source_save(workspace_root: str, pin_file_path: str, save_path: str) -> str needs { std.sys.Fs } {
+priv fn reject_symlink_path(base_dir: str, rel_path: str, label: str) needs { std.sys.Fs } fails { Stopped } {
+    if is_link(base_dir) {
+        fail Stopped { reason: "invalid `save_path` `$label`: symlinks are not allowed" }
+    }
+    let cur = base_dir.clone()
+    for seg in with_slashes(rel_path).split("/") {
+        if seg == "" { continue }
+        cur = std.path.join(cur, seg)
+        if is_link(cur) {
+            fail Stopped { reason: "invalid `save_path` `$label`: symlinks are not allowed" }
+        }
+    }
+}
+
+priv fn resolve_pin_source_save(workspace_root: str, pin_file_path: str, save_path: str) -> str needs { std.sys.Fs } fails { Stopped } {
     if save_path == "" { return "" }
-    if is_absolute(save_path) && exists(save_path) { return save_path.clone() }
+    validate_pin_save_path(save_path)?
+    reject_symlink_path(workspace_root, save_path, save_path)?
     let in_ws = std.path.join(workspace_root, save_path)
     if exists(in_ws) { return in_ws }
     let pin_dir = std.path.parent(with_slashes(pin_file_path)) catch { NotFound { .. } => "." }
+    reject_symlink_path(pin_dir, save_path, save_path)?
     let beside_pin = std.path.join(pin_dir, save_path)
     if exists(beside_pin) { return beside_pin }
     ""
@@ -1114,8 +1168,9 @@ priv fn write_pin_to_test(
 
     let emitted_save = ""
     let copied_save_dest = ""
+    let src_save = ""
     if pin.save_path != "" {
-        let src_save = resolve_pin_source_save(workspace_root, pin_file, pin.save_path)
+        src_save = resolve_pin_source_save(workspace_root, pin_file, pin.save_path)?
         if opts.out_path != "" && src_save != "" {
             let out_clean = with_slashes(opts.out_path)
             let out_dir = std.path.parent(out_clean) catch { NotFound { .. } => "." }
@@ -1134,11 +1189,8 @@ priv fn write_pin_to_test(
         if (try std.path.parent(with_slashes(opts.out_path))).ok() is .Some(parent) && parent != "" && parent != "." {
             std.sys.Fs.make_dir_all(parent)?
         }
-        if copied_save_dest != "" {
-            let src_save = resolve_pin_source_save(workspace_root, pin_file, pin.save_path)
-            if src_save != "" {
-                std.sys.Fs.write_atomic(copied_save_dest, std.sys.Fs.read(src_save)?.view_of())?
-            }
+        if copied_save_dest != "" && src_save != "" {
+            std.sys.Fs.write_atomic(copied_save_dest, std.sys.Fs.read(src_save)?.view_of())?
         }
         write_file(opts.out_path, script)?
     }

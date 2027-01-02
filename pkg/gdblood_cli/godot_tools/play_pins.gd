@@ -317,6 +317,31 @@ func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 		record["node_visible"] = bool(node_visible)
 	if not save_rel.is_empty():
 		record["save_path"] = save_rel
+	if not node_path.is_empty():
+		if not play.last_input_state_before.is_empty() and state_snap.has(node_path) and state_snap[node_path] is Dictionary:
+			var cur_fields: Dictionary = state_snap[node_path]
+			var changed_fields: Array[String] = []
+			if play.last_input_state_before.has(node_path) and play.last_input_state_before[node_path] is Dictionary:
+				var prev_fields: Dictionary = play.last_input_state_before[node_path]
+				for fname in cur_fields.keys():
+					var k := str(fname)
+					if not prev_fields.has(k) or JSON.stringify(cur_fields[fname]) != JSON.stringify(prev_fields[k]):
+						changed_fields.append(k)
+			else:
+				for fname in cur_fields.keys():
+					changed_fields.append(str(fname))
+			changed_fields.sort()
+			record["changed_fields"] = changed_fields
+		if not play.last_input_ui_before.is_empty():
+			if play.last_input_ui_before.has(node_path):
+				var prev_ui: Dictionary = play.last_input_ui_before[node_path]
+				record["node_text_changed"] = node_text != str(prev_ui.get("text", ""))
+				if node_visible != null:
+					record["node_visible_changed"] = bool(node_visible) != bool(prev_ui.get("visible", false))
+			else:
+				record["node_text_changed"] = true
+				if node_visible != null:
+					record["node_visible_changed"] = true
 
 	var json_path := pins_dir.path_join(pin_id + ".json")
 	var write_err: String = play.dvr._write_atomic(json_path, JSON.stringify(record, "  ") + "\n")
