@@ -169,7 +169,7 @@ on:
   pull_request:
 
 env:
-  GDBLOOD_VERSION: v0.7.0
+  GDBLOOD_VERSION: v0.7.1
   GODOT_VERSION: 4.7.2-stable
 
 jobs:

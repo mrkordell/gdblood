@@ -66,7 +66,9 @@ pub fn extract_source_bundle_entries(archive_bytes: [u8], tag: str, dest: str) -
         write_new_file_with_mode(out_path, entry.bytes.view_of(), make_exec)?
         count += 1
     }
-    if !exists(std.path.join(dest, "pkg/gdblood/package.blood")) || !exists(std.path.join(dest, "starter/my_game/main.blood")) {
+    if !exists(std.path.join(dest, "pkg/gdblood/package.blood"))
+        || !exists(std.path.join(dest, "starter/my_game/main.blood"))
+        || !exists(std.path.join(dest, "starter_existing/workspace.blood")) {
         fail Stopped { reason: "`$expected_prefix.tar.gz` is missing expected gdblood starter files" }
     }
     write_file(std.path.join(dest, SOURCE_READY_FILE), "$tag\n")?
@@ -84,6 +86,9 @@ pub fn ensure_source_bundle(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs
         fail Stopped { reason: "$cache_root is a symlink; refusing to cache gdblood sources through a symlink" }
     }
     let target = std.path.join(cache_root, tag)
+    if is_link(target) {
+        fail Stopped { reason: "$target is a symlink; refusing to use or replace a symlinked gdblood source cache" }
+    }
     if is_complete_source_bundle(target) {
         return target
     }

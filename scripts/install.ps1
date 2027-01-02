@@ -479,19 +479,27 @@ param(
         $bundledSkill = Join-Path (Join-Path $ToolsDir 'skills') 'gdblood'
         $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($HOME) { $HOME } else { '' }
         if ((-not $skipSkill) -and $userHome -and (Test-Path -LiteralPath (Join-Path $bundledSkill 'SKILL.md'))) {
-            $agentsSkillDst = Join-Path (Join-Path (Join-Path $userHome '.agents') 'skills') 'gdblood'
-            $agentsStage = Join-Path $tmpDir 'agents-skill-stage'
-            Copy-Item -LiteralPath $bundledSkill -Destination $agentsStage -Recurse -Force
-            Replace-Directory -StageDir $agentsStage -TargetDir $agentsSkillDst -BackupDir (Join-Path $tmpDir 'agents-skill-old')
-            Write-Info "Installed gdblood agent skill into $agentsSkillDst"
-
+            $skillTargets = @(
+                (Join-Path (Join-Path (Join-Path $userHome '.agents') 'skills') 'gdblood')
+            )
             $claudeRoot = Join-Path $userHome '.claude'
             if (Test-Path -LiteralPath $claudeRoot) {
-                $claudeSkillDst = Join-Path (Join-Path $claudeRoot 'skills') 'gdblood'
-                $claudeStage = Join-Path $tmpDir 'claude-skill-stage'
-                Copy-Item -LiteralPath $bundledSkill -Destination $claudeStage -Recurse -Force
-                Replace-Directory -StageDir $claudeStage -TargetDir $claudeSkillDst -BackupDir (Join-Path $tmpDir 'claude-skill-old')
-                Write-Info "Installed gdblood agent skill into $claudeSkillDst"
+                $skillTargets += (Join-Path (Join-Path $claudeRoot 'skills') 'gdblood')
+            }
+            foreach ($skillDst in $skillTargets) {
+                $skillParent = Split-Path -Parent $skillDst
+                New-Item -ItemType Directory -Force -Path $skillParent | Out-Null
+                $nonce = [Guid]::NewGuid().ToString('N')
+                $skillStage = Join-Path $skillParent ".gdblood-skill-stage-$nonce"
+                $skillBackup = Join-Path $skillParent ".gdblood-skill-old-$nonce"
+                try {
+                    Copy-Item -LiteralPath $bundledSkill -Destination $skillStage -Recurse -Force
+                    Replace-Directory -StageDir $skillStage -TargetDir $skillDst -BackupDir $skillBackup
+                    Write-Info "Installed gdblood agent skill into $skillDst"
+                } finally {
+                    Remove-TreeSafe $skillStage
+                    Remove-TreeSafe $skillBackup
+                }
             }
         }
 

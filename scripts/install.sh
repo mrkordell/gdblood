@@ -31,6 +31,9 @@ BLOOD_BASE_URL="${GDBLOOD_BLOOD_BASE_URL:-$DEFAULT_BLOOD_BASE_URL}"
 BLOOD_INSTALLER_URL="${GDBLOOD_BLOOD_INSTALLER_URL:-$DEFAULT_BLOOD_INSTALLER_URL}"
 MAKE_SYMLINKS=1
 INSTALL_SKILL=1
+if [ "${GDBLOOD_NO_SKILL:-0}" = "1" ]; then
+  INSTALL_SKILL=0
+fi
 CUSTOM_BLOOD_BASE=0
 
 if [ -n "${GDBLOOD_BLOOD_BASE_URL:-}" ]; then
@@ -479,20 +482,33 @@ if [ "$INSTALL_SKILL" -eq 1 ] && [ -f "$TOOLS_DIR/skills/gdblood/SKILL.md" ] && 
     dst="$1"
     parent="$(dirname "$dst")"
     mkdir -p "$parent"
+    stage="$parent/.gdblood-skill-stage-$$"
+    old="$parent/.gdblood-skill-old-$$"
+    remove_tree "$stage"
+    remove_tree "$old"
+    if ! cp -R "$TOOLS_DIR/skills/gdblood" "$stage"; then
+      remove_tree "$stage"
+      return 1
+    fi
     if [ -L "$dst" ]; then
       rm -f "$dst"
     fi
-    stage="$TMP_DIR/agent-skill-stage-$$"
-    remove_tree "$stage"
-    cp -R "$TOOLS_DIR/skills/gdblood" "$stage"
     if [ -e "$dst" ]; then
-      old="$TMP_DIR/agent-skill-old-$$"
-      remove_tree "$old"
-      mv "$dst" "$old"
-      mv "$stage" "$dst"
+      if ! mv "$dst" "$old"; then
+        remove_tree "$stage"
+        return 1
+      fi
+      if ! mv "$stage" "$dst"; then
+        mv "$old" "$dst" 2>/dev/null || true
+        remove_tree "$stage"
+        return 1
+      fi
       remove_tree "$old"
     else
-      mv "$stage" "$dst"
+      if ! mv "$stage" "$dst"; then
+        remove_tree "$stage"
+        return 1
+      fi
     fi
   }
   install_skill_dir "$HOME/.agents/skills/gdblood"
