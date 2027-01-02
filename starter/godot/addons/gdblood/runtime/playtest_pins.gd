@@ -321,11 +321,19 @@ func _build_ui() -> void:
 	add_child(_toast_panel)
 
 
+func _focus_note_edit() -> void:
+	if not _is_open or _note_edit == null or not is_instance_valid(_note_edit):
+		return
+	_note_edit.grab_focus()
+	_note_edit.caret_column = _note_edit.text.length()
+
+
 func _select_tool(tool_name: String) -> void:
 	_active_tool = tool_name
 	for k in _tool_buttons.keys():
 		var b: Button = _tool_buttons[k]
 		b.set_pressed_no_signal(k == tool_name)
+	_focus_note_edit()
 
 
 func _on_note_submitted(_text: String) -> void:
@@ -363,16 +371,22 @@ func _input(event: InputEvent) -> void:
 				vp.set_input_as_handled()
 				submit_pin()
 				return
-			if has_cmd and kev.keycode == KEY_Z and (_note_edit == null or not _note_edit.has_focus()):
-				vp.set_input_as_handled()
-				undo_stroke()
-				return
+			if has_cmd and kev.keycode == KEY_Z:
+				var can_undo_stroke := _note_edit == null or not _note_edit.has_focus() or (_note_edit.text.is_empty() and not _strokes.is_empty())
+				if can_undo_stroke:
+					vp.set_input_as_handled()
+					undo_stroke()
+					return
 		if _note_edit == null or not _note_edit.has_focus():
 			vp.set_input_as_handled()
 		return
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if _drawing and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			vp.set_input_as_handled()
+			_finish_stroke(mb.position)
+			return
 		if _toolbar != null and _toolbar.get_global_rect().has_point(mb.position):
 			return
 		vp.set_input_as_handled()
@@ -381,6 +395,8 @@ func _input(event: InputEvent) -> void:
 				_begin_stroke(mb.position)
 			else:
 				_finish_stroke(mb.position)
+		elif not mb.pressed:
+			_focus_note_edit()
 		return
 
 	if event is InputEventMouseMotion:
@@ -441,6 +457,7 @@ func _update_stroke(pos: Vector2) -> void:
 
 func _finish_stroke(pos: Vector2) -> void:
 	if not _drawing:
+		_focus_note_edit()
 		return
 	_update_stroke(pos)
 	_drawing = false
@@ -451,6 +468,7 @@ func _finish_stroke(pos: Vector2) -> void:
 	_active_stroke = {}
 	if _sketch_canvas != null:
 		_sketch_canvas.queue_redraw()
+	_focus_note_edit()
 
 
 func add_stroke(tool: String, points: Array, color := DEFAULT_STROKE_COLOR) -> bool:
@@ -476,12 +494,14 @@ func add_stroke(tool: String, points: Array, color := DEFAULT_STROKE_COLOR) -> b
 
 func undo_stroke() -> void:
 	if _strokes.is_empty():
+		_focus_note_edit()
 		return
 	var popped: Dictionary = _strokes.pop_back()
 	var pts: Array = popped.get("points", [])
 	_total_points = maxi(0, _total_points - pts.size())
 	if _sketch_canvas != null:
 		_sketch_canvas.queue_redraw()
+	_focus_note_edit()
 
 
 func clear_strokes() -> void:
@@ -491,6 +511,7 @@ func clear_strokes() -> void:
 	_total_points = 0
 	if _sketch_canvas != null:
 		_sketch_canvas.queue_redraw()
+	_focus_note_edit()
 
 
 func open_overlay(override_screen_pos := Vector2(-1.0, -1.0)) -> void:
@@ -612,12 +633,28 @@ func submit_pin(override_note := "") -> Dictionary:
 
 	# 2. Optional _play_save_state(abs_path) hook.
 	var save_name := ""
-	var save_node := _find_save_state_node(tree.root)
-	if save_node != null:
+	var save_state_note := ""
+	var build_kind := str(Engine.get_meta("gdblood_build", ""))
+	var inspect_env := OS.get_environment("GDBLOOD_INSPECT") == "1"
+	var save_nodes := _find_save_state_nodes(tree.root)
+	if save_nodes.size() == 1:
 		var save_abs := out_dir.path_join(pin_id + ".save")
-		var _save_ret: Variant = await save_node._play_save_state(save_abs)
+		var save_ret: Variant = await save_nodes[0]._play_save_state(save_abs)
 		if FileAccess.file_exists(save_abs):
 			save_name = pin_id + ".save"
+		else:
+			var err_msg := ""
+			if (save_ret is Array or save_ret is PackedStringArray) and save_ret.size() >= 2:
+				err_msg = str(save_ret[1]).strip_edges()
+			elif save_ret is Dictionary and save_ret.has("error"):
+				err_msg = str(save_ret["error"]).strip_edges()
+			save_state_note = "_play_save_state failed: %s" % err_msg if not err_msg.is_empty() else "_play_save_state did not write a save file"
+	elif save_nodes.size() > 1:
+		save_state_note = "multiple nodes define _play_save_state (%d found)" % save_nodes.size()
+	elif build_kind == "release":
+		save_state_note = "no @save_state (release build omits _play_save_state)"
+	elif not inspect_env:
+		save_state_note = "no @save_state (set GDBLOOD_INSPECT=1 in a debug build for Blood @save_state and internal state_snapshot)"
 
 	# 3. Bounded state snapshot & optional traces.
 	var state_snap := _capture_state_snapshot(tree.root)
@@ -659,6 +696,8 @@ func submit_pin(override_note := "") -> Dictionary:
 		record["annotated_shot_path"] = annotated_name
 	if not save_name.is_empty():
 		record["save_path"] = save_name
+	if not save_state_note.is_empty():
+		record["save_state_note"] = save_state_note
 
 	# 4. Atomic write: <pin_id>.json.tmp -> flush/close -> rename -> <pin_id>.json.
 	var tmp_path := out_dir.path_join(pin_id + ".json.tmp")
@@ -677,7 +716,16 @@ func submit_pin(override_note := "") -> Dictionary:
 		return {"error": "cannot commit %s: %s" % [final_path, error_string(ren_err)]}
 
 	_close_and_resume()
-	_show_toast("Pin saved (%s)" % pin_id)
+	var toast_msg := "Pin saved (%s)" % pin_id
+	if not save_name.is_empty():
+		toast_msg = "Pin saved (%s + .save)" % pin_id
+	elif build_kind == "release" and not save_state_note.is_empty():
+		toast_msg = "Pin saved (%s; release build: no @save_state)" % pin_id
+	elif not inspect_env and not save_state_note.is_empty():
+		toast_msg = "Pin saved (%s; set GDBLOOD_INSPECT=1 for @save_state/state)" % pin_id
+	elif not save_state_note.is_empty():
+		toast_msg = "Pin saved (%s; %s)" % [pin_id, save_state_note]
+	_show_toast(toast_msg)
 	return record
 
 
@@ -896,7 +944,7 @@ func _capture_build_info() -> Dictionary:
 	}
 
 
-func _find_save_state_node(root: Node) -> Node:
+func _find_save_state_nodes(root: Node) -> Array[Node]:
 	var found: Array[Node] = []
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
@@ -908,7 +956,7 @@ func _find_save_state_node(root: Node) -> Node:
 		var children := node.get_children()
 		for i in range(children.size() - 1, -1, -1):
 			stack.append(children[i])
-	return found[0] if found.size() == 1 else null
+	return found
 
 
 func _plain_value(val: Variant, depth := 0) -> Variant:
