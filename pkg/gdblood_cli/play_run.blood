@@ -773,30 +773,47 @@ priv fn Player.play_script_prepared(mut p: Player, script: PlayScript, godot: st
     // The line of the last input, and whether it has shown that it did something.
     let input: Option<u64> = .None
     let has_done = true
+    let in_hold_chord = false
+    let chord_releasing = false
     let before: Map<u64, bool> = Map.new()
     let at: u64 = 0
     while why == "" && at < script.lines.len() {
         let line = script.lines[at]
         result.line = .Some(line.number)
-        // What it set going may have shown up to here.
-        if !has_done && (line.is_input() || line.verb == "expect") {
+        let is_chord_step = in_hold_chord && (line.verb == "release" || (!chord_releasing && (line.verb == "hold" || line.verb == "mouse-delta")))
+        // What it set going may have shown up to here. Sibling actions in a `hold` chord share the deferred proof window.
+        if !has_done && ((line.is_input() && !is_chord_step) || line.verb == "expect") {
             why = did_nothing(script, input, mut result)
             break
         }
-        let asked = if line.is_input() { script.expected_after(at) } else { [] }
+        let starts_new_input = line.is_input() && !is_chord_step
+        let asked = if starts_new_input { script.expected_after(at) } else { [] }
         let conditions: Vec<str> = []
         for i in asked { conditions.push(script.lines[i].command["expect ".len()..script.lines[i].command.len()].trim().clone()) }
-        let asking = Proving { input_line: if line.is_input() { line.number } else if input is .Some(last) { script.lines[last].number } else { 0 }, is_anywhere: line.is_anywhere, expects: conditions }
+        let asking = Proving {
+            input_line: if starts_new_input { line.number } else if input is .Some(last) { script.lines[last].number } else { 0 }
+            is_anywhere: line.is_anywhere
+            expects: conditions
+        }
         let answer = p.ask_proving(line.command, .Some(asking))?
-        if line.is_input() {
+        if starts_new_input {
             input = .Some(at)
             score.inputs += 1
             if line.is_quiet { score.quiet += 1 }
             has_done = line.is_quiet
+            in_hold_chord = line.verb == "hold"
+            chord_releasing = false
             before = Map.new()
             for i in 0..std.num.min(asked.len(), answer.before.len()) { before.insert(asked[i], answer.before[i]) }
             result.input = line.command.clone()
             result.did = []
+        } else if is_chord_step {
+            score.inputs += 1
+            if line.is_quiet { score.quiet += 1 }
+            if line.verb == "release" { chord_releasing = true }
+        } else if line.verb == "expect" {
+            in_hold_chord = false
+            chord_releasing = false
         }
         for did in answer.did { if !result.did.contains(did) { result.did.push(did.clone()) } }
         if !answer.did.is_empty() { has_done = true }

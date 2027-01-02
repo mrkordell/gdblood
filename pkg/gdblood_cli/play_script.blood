@@ -24,7 +24,7 @@ pub struct PlayScript {
 }
 
 /// What a player does. Each of these has to do something, and an `expect` proves something about the last of them.
-pub const INPUT_VERBS: Vec<str> = ["press", "click", "click-world", "drag", "wheel", "hover", "hover-world", "hold", "release", "key", "type", "action", "set"]
+pub const INPUT_VERBS: Vec<str> = ["press", "click", "click-world", "drag", "drag-world", "wheel", "hover", "hover-world", "hold", "release", "mouse-delta", "key", "type", "action", "set", "call"]
 
 /// Built-in frame-time metrics exposed in `expect` expressions (exempt from pre-input `expected_after` / `doubt`).
 priv const PERF_METRICS: Vec<str> = ["max_frame_ms", "p95_frame_ms", "avg_frame_ms", "last_frame_ms", "frame_count", "step_max_frame_ms", "step_p95_frame_ms", "step_avg_frame_ms"]
@@ -95,11 +95,18 @@ pub fn parse_command_line(number: u64, raw: str) -> ScriptLine {
 /// A `#` at the start or after a space begins a comment, but not inside quotes.
 priv fn without_comment(text: str) -> str {
     let quote: u8 = 0
+    let is_escaped = false
     for i in 0..text.len() {
         let c = text.byte(i)
         if quote != 0 {
-            if c == quote { quote = 0 }
-        } else if c == '"' || (c == '\'' && (i == 0 || text.byte(i - 1) == ' ')) {
+            if is_escaped {
+                is_escaped = false
+            } else if c == '\\' && quote == '"' {
+                is_escaped = true
+            } else if c == quote {
+                quote = 0
+            }
+        } else if c == '"' || (c == '\'' && (i == 0 || !is_name_byte(text.byte(i - 1)))) {
             quote = c
         } else if c == '#' && (i == 0 || text.byte(i - 1) == ' ') {
             return text[0..i].trim()
@@ -152,14 +159,34 @@ priv fn is_place(word: str) -> bool {
 
 /// What the lines after the input `at` expect of it, with the places of these lines. One that uses a value which is
 /// only kept after the input cannot be asked before it.
+///
+/// A `hold` arms a deferred proof window across sibling `hold`, `mouse-delta`, `step`, and `release` chords before any
+/// `expect`, so `hold W` -> `step 30` -> `release W` -> `expect ...` evaluates its `before` baseline before `hold W`.
 pub fn PlayScript.expected_after(script: PlayScript, at: u64) -> Vec<u64> {
     let found: Vec<u64> = []
     let kept: Vec<str> = []
+    let is_hold = script.lines[at].verb == "hold"
+    let saw_expect = false
+    let saw_release = false
     for i in at + 1..script.lines.len() {
         let line = script.lines[i]
-        if line.is_input() { break }
+        if line.is_input() {
+            if is_hold && !saw_expect {
+                if line.verb == "release" {
+                    saw_release = true
+                    continue
+                }
+                if !saw_release && (line.verb == "hold" || line.verb == "mouse-delta") {
+                    continue
+                }
+            }
+            break
+        }
         if line.verb == "keep" { kept.push(kept_name(line.command)) }
-        if line.verb == "expect" && !uses_perf_metric(line.command) && !kept.any({ name => has_name(line.command, name) }) { found.push(i) }
+        if line.verb == "expect" {
+            saw_expect = true
+            if !uses_perf_metric(line.command) && !kept.any({ name => has_name(line.command, name) }) { found.push(i) }
+        }
     }
     found
 }
@@ -258,13 +285,17 @@ pub fn split_reason(command: str) -> (str, str) {
     (condition.clone(), inner[at..].clone())
 }
 
-/// `Counter.total` for each function that Godot can call and that can only read: it borrows everything, and has no
-/// service to change something with.
+/// `Counter.total` for each function that Godot can call and that can only read: either a pure method with no `needs`
+/// and no `mut` parameter, or a read-only `/// @query` method (verified at runtime by `play_proofs.gd`).
 pub fn pure_functions(functions: Vec<FunctionDeclaration>) -> Vec<str> {
     let found: Vec<str> = []
     for function in functions {
+        let no_mut = !function.parameters.any({ parameter => parameter.convention == "mut" })
+        let is_query = function.markers.any({ marker => marker.word == "query" })
         let is_given = function.markers.any({ marker => marker.word == "method" || marker.word == "static" })
-        if is_given && function.needs.is_empty() && !function.parameters.any({ parameter => parameter.convention == "mut" }) { found.push("${owner_class(function)}.${plain_name(function.name)}") }
+        if (is_query && no_mut && function.result != "()") || (is_given && function.needs.is_empty() && no_mut) {
+            found.push("${owner_class(function)}.${plain_name(function.name)}")
+        }
     }
     found
 }
@@ -278,7 +309,7 @@ pub fn way_to_read(functions: Vec<FunctionDeclaration>, called: str) -> str {
         let given: Vec<str> = ["state: ${state_type(class_name)}"]
         for parameter in function.parameters.slice(1, function.parameters.len()) { given.push("${if parameter.convention == "" { "" } else { "${parameter.convention} " }}${parameter.name}: ${parameter.type_text}") }
         let me = function.parameters[0].name.clone()
-        return ", because it gets the object. If it only reads, make it a rule of the state: replace its first line, in line ${function.line}, by\n    pub fn ${state_type(class_name)}.${function.name}(${std.text.join(given, ", ")})${if function.result == "()" { "" } else { " -> ${function.result}" }} {\nand write `state.score` in it for `$me.score()`. `/// @method` stays above it"
+        return ", because it gets the object. If it only reads, make it a rule of the state: replace its first line, in line ${function.line}, by\n    pub fn ${state_type(class_name)}.${function.name}(${std.text.join(given, ", ")})${if function.result == "()" { "" } else { " -> ${function.result}" }} {\nand write `state.score` in it for `$me.score()`. `/// @method` stays above it. If it genuinely needs read-only Godot scene access, mark it `/// @query` instead"
     }
     ". Read a field instead"
 }

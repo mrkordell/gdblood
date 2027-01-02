@@ -1,0 +1,147 @@
+namespace gdblood_cli
+
+test "play lint accepts valid scripts including hold/release chords, mouse-delta, call, drag-world, and group" {
+    let valid = """
+        # Action script
+        start --headless --seed 1
+        hold Shift
+        hold W
+        mouse-delta 60,-15 steps 4
+        step 20
+        release W
+        release Shift
+        expect $$Player.position.z < -0.5
+        call $$Player.set_note("stay quiet #42")
+        click-world group:enemies --index 0
+        drag-world 0,0,0 2,0,0 right steps 5
+        expect $$Player.items.size() > 0
+        """
+    provide { std.sys.SystemFs } {
+        let issues = lint_play_text("tests/action.play", valid)
+        assert issues.is_empty()
+    }
+}
+
+test "play lint reports all errors in a single pass" {
+    let bad = """
+        start --headless --bogus-flag
+        teleprt 1,2
+        click "unclosed
+        mouse-delta NaN,0 steps 0
+        mouse-delta 10,20 steps 601
+        click-world 1,2,3,4
+        drag-world 1,abc 2,3 steps 999
+        camera set 1,2
+        camera2d set 1,2,3 zoom 0
+        call $$Player.score
+        expect $$Player.items.len() == 3
+        wait $$Player.items.len() > 0
+        click 320,200
+        click Buy --unknown-flag
+        hold W
+        release W
+        hold Space
+        """
+    provide { std.sys.SystemFs } {
+        let issues = lint_play_text("tests/bad.play", bad)
+        let codes: Vec<str> = [issue.code.clone() for issue in issues]
+        assert codes.contains("unknown_flag")
+        assert codes.contains("unknown_verb")
+        assert codes.contains("unclosed_quote")
+        assert codes.contains("bad_coords")
+        assert codes.contains("invalid_argument")
+        assert codes.contains("call_without_parens")
+        assert codes.contains("gdscript_len")
+        assert codes.contains("pixel_without_anywhere")
+        assert codes.contains("untested_hold")
+        assert codes.contains("unclosed_hold")
+        // All diagnostics in one pass (at least 10 distinct issues).
+        assert issues.len() >= 10
+    }
+}
+
+test "play lint ignores .len() inside string literals and apostrophes in unquoted names" {
+    let script = """
+        start --headless
+        press Don't Save
+        expect $$Label.text == "items.len() is fine in quotes"
+        """
+    provide { std.sys.SystemFs } {
+        let issues = lint_play_text("tests/quotes.play", script)
+        assert issues.is_empty()
+    }
+}
+
+test "play lint matches play_server.gd scene path resolution for res:// and godot/main.tscn" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        try {
+            let tmp = std.path.join(session_base_dir(), "gdblood-play-lint-test-${std.os.current_pid()}")
+            let godot_dir = std.path.join(tmp, "godot")
+            std.sys.Fs.make_dir_all(godot_dir)?
+            defer { let _ = try std.sys.Fs.remove_tree(tmp) }
+            write_file(std.path.join(godot_dir, "main.tscn"), "[gd_scene format=3]\n")?
+
+            assert scene_exists_like_server("res://main.tscn", godot_dir, tmp)
+            assert scene_exists_like_server("godot/main.tscn", godot_dir, tmp)
+            assert scene_exists_like_server("main.tscn", godot_dir, tmp)
+            assert !scene_exists_like_server("res://missing.tscn", godot_dir, tmp)
+            assert !scene_exists_like_server("godot/missing.tscn", godot_dir, tmp)
+
+            let ctx = PlayLintContext { project_dir: godot_dir.clone(), workspace_root: tmp.clone() }
+            assert lint_play_text("tests/a.play", "start --scene godot/main.tscn\nexpect still true\n", ctx).is_empty()
+            assert lint_play_text("tests/b.play", "start res://main.tscn\nexpect still true\n", ctx).is_empty()
+            let missing = lint_play_text("tests/c.play", "start --scene res://nope.tscn\nexpect still true\n", ctx)
+            assert missing.len() == 1 && missing[0].code == "missing_scene"
+        } catch { _ => { assert false } }
+    }
+}
+
+test "play lint discovers tests/*.play cleanly for single-game, empty, and multi-game workspaces" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        try {
+            let tmp = std.path.join(session_base_dir(), "gdblood-play-discover-${std.os.current_pid()}")
+            std.sys.Fs.make_dir_all(std.path.join(tmp, "tests"))?
+            std.sys.Fs.make_dir_all(std.path.join(tmp, "game_a/tests"))?
+            std.sys.Fs.make_dir_all(std.path.join(tmp, "game_b/tests"))?
+            defer { let _ = try std.sys.Fs.remove_tree(tmp) }
+
+            let ws_single = GameWorkspace {
+                root: tmp.clone()
+                packages: [Package { name: "game_a", folder: "game_a" }]
+                games: [Game { package: "game_a", project_folder: "godot", extension: "res://a.gdextension", libraries: [] }]
+            }
+            // 0 .play files -> empty list.
+            assert discover_play_scripts(ws_single, ws_single.games[0]).is_empty()
+
+            write_file(std.path.join(tmp, "tests/smoke.play"), "start --headless\nexpect still true\n")?
+            write_file(std.path.join(tmp, "game_a/tests/a.play"), "start --headless\nexpect still true\n")?
+            write_file(std.path.join(tmp, "game_b/tests/b.play"), "start --headless\nexpect still true\n")?
+
+            let single_found = discover_play_scripts(ws_single, ws_single.games[0])
+            assert single_found == ["game_a/tests/a.play", "tests/smoke.play"]
+
+            let ws_multi = GameWorkspace {
+                root: tmp.clone()
+                packages: [Package { name: "game_a", folder: "game_a" }, Package { name: "game_b", folder: "game_b" }]
+                games: [
+                    Game { package: "game_a", project_folder: "game_a/godot", extension: "res://a.gdextension", libraries: [] }
+                    Game { package: "game_b", project_folder: "game_b/godot", extension: "res://b.gdextension", libraries: [] }
+                ]
+            }
+            // Multi-game workspace only picks up game_a's own tests, not root tests/ or game_b's tests.
+            assert discover_play_scripts(ws_multi, ws_multi.games[0]) == ["game_a/tests/a.play"]
+            assert discover_play_scripts(ws_multi, ws_multi.games[1]) == ["game_b/tests/b.play"]
+        } catch { _ => { assert false } }
+    }
+}
+
+test "PLAY_USAGE documents Track 2 verbs while staying concise" {
+    let lines = PLAY_USAGE.trim().lines()
+    assert lines[0].starts_with("Usage: gdblood play start")
+    assert lines.len() <= 30
+    assert PLAY_USAGE.contains("play lint")
+    assert PLAY_USAGE.contains("mouse-delta")
+    assert PLAY_USAGE.contains("drag-world")
+    assert PLAY_USAGE.contains("group:")
+    assert PLAY_USAGE.contains("call ")
+}

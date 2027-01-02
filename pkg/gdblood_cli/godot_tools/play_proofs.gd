@@ -45,7 +45,7 @@ var named := RegEx.create_from_string("^(\"[^\"]+\"|'[^']+')\\s+(enabled|disable
 
 func begin(ask: Dictionary) -> void:
 	is_asked = ask.get("proves", false)
-	if ask.words[0] in ["key", "type", "action", "press", "click", "click-world", "drag", "wheel", "hover", "hover-world", "hold", "release"]:
+	if ask.words[0] in ["key", "type", "action", "press", "click", "click-world", "drag", "drag-world", "wheel", "hover", "hover-world", "hold", "release", "mouse-delta", "call"]:
 		has_no_mouse = ask.words[0] in ["key", "type", "action"]
 	expected = ask.get("expects", [])
 	pure = ask.get("pure", pure)
@@ -234,6 +234,19 @@ func tell() -> void:
 
 # What is true?
 
+# O(1) per live Blood node: snapshots `gdblood_state_version` to guard against illegal mutation during `@query` evaluation.
+func blood_versions() -> Dictionary:
+	var found := {}
+	for node in play.root.find_children("*", "", true, false):
+		if node is Eye or node is Ear or (play.dvr != null and play.dvr._in_overlay_tree(node)):
+			continue
+		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
+			var version: Variant = node.get("gdblood_state_version")
+			if version is int:
+				found[node.get_instance_id()] = version
+	return found
+
+
 # {"is"} or {"error"}. `look "Build it"`, `"Undo" enabled`, or an expression. Never moves the mouse. The names that the game
 # itself gives take many questions, which `wait` does not ask in each frame.
 func truth(condition: String, asks_game := true) -> Dictionary:
@@ -244,11 +257,18 @@ func truth(condition: String, asks_game := true) -> Dictionary:
 	var said := named.search(condition)
 	if said:
 		return truth_of(play.player.unquoted(said.get_string(1)), said.get_string(2), asks_game)
+	var guard_query := not pure.is_empty() and without_strings(condition, false).contains("(")
+	var before_versions := blood_versions() if guard_query else {}
 	var found: Variant = play.evaluate(condition)
 	if play.reply.has("error"):
 		var error: String = play.reply.error
 		play.reply.erase("error")
 		return {"error": error + (". This is GDScript: `.size()`" if ".len()" in condition else "")}
+	if guard_query:
+		var after_versions := blood_versions()
+		for id in after_versions:
+			if before_versions.has(id) and before_versions[id] != after_versions[id] and is_instance_id_valid(id):
+				return {"error": "@query evaluation in `%s` mutated Blood state on %s during `expect`/`wait`" % [condition, play.player.name_of(instance_from_id(id))], "mutated": true}
 	if not found is bool:
 		return {"error": "`%s` is %s, and has to be true or false" % [condition, play.show(found)]}
 	return {"is": found}
@@ -287,7 +307,13 @@ func ask_before() -> void:
 		return
 	var answers := []
 	for condition in expected:
-		var is_true: bool = (is_words(condition) or changer_in(condition) == "") and not play.reply.has("error") and truth(condition).get("is", false)
+		var is_true := false
+		if (is_words(condition) or changer_in(condition) == "") and not play.reply.has("error"):
+			var checked := truth(condition)
+			if checked.get("mutated", false):
+				play.reply.error = checked.error
+				return
+			is_true = checked.get("is", false)
 		play.reply.erase("error")
 		answers.append(is_true)
 	play.reply.before = answers

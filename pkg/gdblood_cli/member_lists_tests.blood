@@ -83,6 +83,32 @@ test "each marker becomes a line of the list" {
     assert numbers == 7 && !calls.contains("m.property")
 }
 
+test "standalone @query binds as a method and rejects mut, unit return, double markers, and obvious mutations" {
+    let ok = plan_with("""
+        /// @query
+        pub fn Counter.read_count(me: Counter) -> i64 needs { gdblood.Godot } {
+            // comments mentioning me.edit() and .emit() are fine
+            let _ = "me.edit() .queue_free()"
+            me.read() { s => s.count }
+        }
+        """)
+    assert problems_of(ok) == ""
+    assert has_line(ok.files[0].text, ["method0(", "\"read_count\"", "Counter.read_count"])
+    assert ok.class_docs[0].contains("name=\"read_count\"")
+
+    // Forbidden alongside other markers.
+    for other in ["method", "handler", "steps", "background"] {
+        assert problems_of(plan_with("/// @$other\n/// @query\npub fn Counter.bad(me: Counter) -> i64 { 0 }")).contains("one marker is enough")
+    }
+    // Rejects () return, mut parameter, and obvious body mutations.
+    assert only_says(plan_with("/// @query\npub fn Counter.unit_q(me: Counter) {}"), "must return a value (not `()`)")
+    assert only_says(plan_with("/// @query\npub fn Counter.State.mut_q(mut s: Counter.State) -> i64 { s.count }"), "cannot take `mut s`")
+    assert only_says(plan_with("/// @query\npub fn Counter.edit_q(me: Counter) -> i64 needs { gdblood.Godot } { me.edit() { mut s => s.count += 1 }; 0 }"), "cannot call `me.edit`")
+    assert only_says(plan_with("/// @query\npub fn Counter.emit_q(me: Counter) -> i64 needs { gdblood.Godot } { me.emit(Counter.Counted { count: 1 }); 0 }"), "cannot call `.emit(...)`")
+    assert only_says(plan_with("/// @query\npub fn Counter.qf_q(me: Counter) -> i64 needs { gdblood.Godot } { me.node().queue_free(); 0 }"), "cannot call `.queue_free(...)`")
+    assert only_says(plan_with("/// @query\npub fn Counter.free_q(me: Counter) -> i64 needs { gdblood.Godot } { me.node().free(); 0 }"), "cannot call `.free(...)`")
+}
+
 test "each line of a list knows which function it is for" {
     let plan = plan_with("""
         /// @method

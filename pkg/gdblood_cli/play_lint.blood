@@ -1,0 +1,1023 @@
+// Static zero-Godot validator for `.play` scripts (`gdblood play lint` and auto-run inside `gdblood check`).
+namespace gdblood_cli
+
+@derive(std.Json)
+pub struct PlayLintIssue {
+    pub file: str
+    pub line: u64
+    /// `"error"` or `"warning"`.
+    pub severity: str
+    pub code: str
+    pub message: str
+    @std.Json(omit_empty) pub fix: str = ""
+}
+
+@derive(std.Json)
+pub struct PlayLintReport {
+    pub ok: bool
+    pub files: Vec<str> = []
+    pub errors: u64 = 0
+    pub warnings: u64 = 0
+    pub issues: Vec<PlayLintIssue> = []
+}
+
+priv struct PlayLintContext {
+    project_dir: str = ""
+    workspace_root: str = ""
+    script_parent_dir: str = ""
+}
+
+priv struct OpenHold {
+    name: str
+    line: u64
+    had_activity: bool = false
+    is_quiet: bool = false
+}
+
+priv const FORBIDDEN_SCRIPT_VERBS: Vec<str> = ["start", "stop", "again", "run", "log", "replay", "lint"]
+priv const START_BOOL_FLAGS: Vec<str> = ["--headless", "--ui-only"]
+priv const START_VALUE_FLAGS: Vec<str> = ["--game", "--save", "--scene", "--size", "--max-fps", "--patience", "--seed"]
+priv const PLAY_HAND_BUTTONS: Vec<str> = ["left", "right", "middle"]
+priv const PLAY_HAND_MODIFIERS: Vec<str> = ["shift", "ctrl", "alt", "meta"]
+
+/// Runs `gdblood play lint [FILE.play ..] [--json]`.
+pub fn run_play_lint_command(here: str, is_json: bool, args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let want_json = is_json
+    let files: Vec<str> = []
+    for arg in args {
+        if arg == "--json" {
+            want_json = true
+        } else if arg.starts_with("-") {
+            fail Stopped { reason: "`play lint` has no option `$arg`. Usage: `gdblood play lint [FILE.play ..] [--json]`" }
+        } else {
+            files.push(arg.clone())
+        }
+    }
+    let (workspace_root, project_dir) = resolve_lint_dirs(here)
+    if files.is_empty() {
+        files = discover_play_scripts_in_dir(workspace_root, project_dir)
+        if files.is_empty() {
+            let empty = PlayLintReport { ok: true }
+            if want_json {
+                std.sys.Stdio.write_out("${std.json.encode<PlayLintReport>(empty)}\n")?
+            } else {
+                std.sys.Stdio.write_out("ok: 0 .play files found\n")?
+            }
+            return 0
+        }
+    }
+    let report = lint_play_files(files, project_dir, workspace_root)?
+    if want_json {
+        std.sys.Stdio.write_out("${std.json.encode<PlayLintReport>(report)}\n")?
+    } else {
+        std.sys.Stdio.write_out(format_play_lint_report(report))?
+    }
+    if report.ok { 0 } else { 1 }
+}
+
+priv fn resolve_lint_dirs(here: str) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let plain = (try project_without_blood(here)).ok() ?? .None
+    if plain is .Some(project) {
+        return (project.clone(), project)
+    }
+    if (try find_workspace(here)).ok() is .Some(ws_root) {
+        if (try GameWorkspace.open(ws_root)).ok() is .Some(ws) {
+            if (try ws.choose_game("", here)).ok() is .Some(game) {
+                let pdir = if game.project_folder == "" { ws.root.clone() } else { std.path.join(ws.root, game.project_folder) }
+                return (ws.root.clone(), pdir)
+            }
+            return (ws.root.clone(), "")
+        }
+        return (ws_root, "")
+    }
+    (here.clone(), "")
+}
+
+/// Discovers `tests/**/*.play` scripts belonging to `game` inside `workspace`.
+/// In a multi-game workspace, scopes discovery strictly to `game`'s package and project folders.
+pub fn discover_play_scripts(workspace: GameWorkspace, game: Game) -> Vec<str> needs { std.sys.Fs } {
+    let dirs: Vec<str> = []
+    if workspace.games.len() <= 1 {
+        dirs.push("tests")
+    }
+    if workspace.find_package(game.package) is .Some(pkg) && pkg.folder != "" && pkg.folder != "." {
+        let pkg_tests = with_slashes(std.path.join(pkg.folder, "tests"))
+        if !dirs.contains(pkg_tests) { dirs.push(pkg_tests) }
+    }
+    if game.project_folder != "" && game.project_folder != "." {
+        let proj_tests = with_slashes(std.path.join(game.project_folder, "tests"))
+        if !dirs.contains(proj_tests) { dirs.push(proj_tests) }
+    }
+    let found: Vec<str> = []
+    for rel_dir in dirs {
+        collect_play_files_under(workspace.root, rel_dir, mut found)
+    }
+    found.sort_by { a, b => std.text.cmp(a, b) }
+    found
+}
+
+priv fn discover_play_scripts_in_dir(workspace_root: str, project_dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = []
+    if workspace_root != "" {
+        collect_play_files_under(workspace_root, "tests", mut found)
+    }
+    if project_dir != "" && project_dir != workspace_root {
+        let sub_found: Vec<str> = []
+        collect_play_files_under(project_dir, "tests", mut sub_found)
+        for rel in sub_found {
+            let abs = with_slashes(std.path.join(project_dir, rel))
+            if !found.contains(abs) { found.push(abs) }
+        }
+    }
+    found.sort_by { a, b => std.text.cmp(a, b) }
+    found
+}
+
+priv fn collect_play_files_under(base_root: str, rel_dir: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    let abs_dir = std.path.join(base_root, rel_dir)
+    let entries = (try std.sys.Fs.list(abs_dir)).ok() ?? return
+    for entry in entries {
+        if entry.name.starts_with(".") { continue }
+        let child_rel = with_slashes(std.path.join(rel_dir, entry.name))
+        if entry.kind is .Dir {
+            collect_play_files_under(base_root, child_rel, mut out)
+        } else if entry.name.ends_with(".play") {
+            if !out.contains(child_rel) { out.push(child_rel) }
+        }
+    }
+}
+
+/// Lints all given `.play` files on disk in one pass and aggregates all diagnostics.
+pub fn lint_play_files(files: Vec<str>, project_dir: str, workspace_root: str) -> PlayLintReport needs { std.sys.Fs } fails { Stopped } {
+    let report = PlayLintReport { ok: true }
+    for path in files {
+        report.files.push(path.clone())
+        let disk_path = if is_absolute(path) || exists(path) {
+            path.clone()
+        } else if workspace_root != "" && exists(std.path.join(workspace_root, path)) {
+            std.path.join(workspace_root, path)
+        } else {
+            path.clone()
+        }
+        if !exists(disk_path) {
+            report.issues.push(PlayLintIssue {
+                file: path.clone()
+                line: 1
+                severity: "error"
+                code: "missing_file"
+                message: "file not found: `$path`"
+            })
+            continue
+        }
+        let text = read_file(disk_path)?
+        let parent_dir = std.path.parent(with_slashes(disk_path)) catch { NotFound { .. } => "." }
+        let ctx = PlayLintContext { project_dir: project_dir.clone(), workspace_root: workspace_root.clone(), script_parent_dir: parent_dir }
+        let file_issues = lint_play_text(path, text, ctx)
+        for issue in file_issues { report.issues.push(issue.clone()) }
+    }
+    for issue in report.issues {
+        if issue.severity == "warning" { report.warnings += 1 } else { report.errors += 1 }
+    }
+    report.ok = report.errors == 0
+    report
+}
+
+/// Converts a `PlayLintReport` to human-readable text output.
+pub fn format_play_lint_report(report: PlayLintReport) -> str {
+    let out = ""
+    for issue in report.issues {
+        out.push("${issue.file}:${issue.line}: ${issue.severity}[${issue.code}]: ${issue.message}\n")
+        if issue.fix != "" { out.push("  fix: ${issue.fix}\n") }
+    }
+    if report.ok {
+        let count = report.files.len()
+        let warn_note = if report.warnings == 0 { "" } else { " (${report.warnings} ${if report.warnings == 1 { "warning" } else { "warnings" }})" }
+        out.push("ok: $count play ${if count == 1 { "script" } else { "scripts" }} clean$warn_note\n")
+    } else {
+        out.push("FAILED: ${report.errors} ${if report.errors == 1 { "error" } else { "errors" }} across ${report.files.len()} ${if report.files.len() == 1 { "file" } else { "files" }}\n")
+    }
+    out
+}
+
+/// Statically validates the full contents of a single `.play` script, reporting all diagnostics in one pass.
+pub fn lint_play_text(path: str, text: str, ctx: PlayLintContext = PlayLintContext {}) -> Vec<PlayLintIssue> needs { std.sys.Fs } {
+    let issues: Vec<PlayLintIssue> = []
+    let is_started = false
+    let checks: u64 = 0
+    let number: u64 = 0
+    let open_holds: Vec<OpenHold> = []
+    for raw in text.split("\n") {
+        number += 1
+        let trimmed = raw.trim().clone()
+        if trimmed == "" || trimmed.starts_with("#") { continue }
+        let is_literal_line = trimmed.starts_with("type ") || trimmed.starts_with("say ")
+        if !is_literal_line && has_unclosed_quote(trimmed) {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: number
+                severity: "error"
+                code: "unclosed_quote"
+                message: "unclosed quote on line"
+                fix: "close the opening quote before the end of the line"
+            })
+        }
+        let line = parse_command_line(number, raw)
+        if line.command == "" { continue }
+        if !is_started {
+            if line.verb != "start" {
+                issues.push(PlayLintIssue {
+                    file: path.clone()
+                    line: number
+                    severity: "error"
+                    code: "missing_start"
+                    message: "the first line has to be `start`, with the options of `gdblood play start`"
+                })
+                is_started = true
+                // Continue validating this line as a normal command so all diagnostics appear in one pass.
+            } else {
+                lint_start_line(path, number, line.command, ctx, mut issues)
+                is_started = true
+                continue
+            }
+        }
+        if FORBIDDEN_SCRIPT_VERBS.contains(line.verb) {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: number
+                severity: "error"
+                code: "forbidden_verb"
+                message: "`${line.verb}` has no place in a `.play` session. Each file is one game, from its start to its end"
+            })
+            continue
+        }
+        if !VERBS.contains(line.verb) {
+            let near = closest_names(line.verb, VERBS.clone(), 2, 1.0)
+            let fix = if near.is_empty() { "see `gdblood play help` for valid commands" } else { "did you mean `${near[0]}`?" }
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: number
+                severity: "error"
+                code: "unknown_verb"
+                message: "`play` has no command `${line.verb}`"
+                fix
+            })
+            continue
+        }
+        if line.verb == "expect" || line.verb == "audit" || line.verb == "shot" { checks += 1 }
+        if needs_command_arg(line.verb) && line.command.trim() == line.verb {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: number
+                severity: "error"
+                code: "missing_argument"
+                message: "`${line.verb}` requires an argument"
+            })
+            continue
+        }
+        lint_command_flags(path, line, mut issues)
+        lint_command_body(path, line, mut issues)
+        update_hold_tracking(path, line, mut open_holds, mut issues)
+    }
+    if !is_started {
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: 1
+            severity: "error"
+            code: "missing_start"
+            message: "file is empty; its first line has to be `start`"
+        })
+        return issues
+    }
+    for held in open_holds {
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: held.line
+            severity: "error"
+            code: "unclosed_hold"
+            message: "unclosed `hold` (`${held.name}` held on line ${held.line} and never released)"
+            fix: "add a matching `release` before the end of the script"
+        })
+    }
+    if checks == 0 {
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: number
+            severity: "error"
+            code: "no_checks"
+            message: "script has no `expect`, `audit`, or `shot`, so it cannot fail"
+            fix: "add at least one `expect`, `audit`, or `shot` line"
+        })
+    }
+    issues
+}
+
+/// Checks whether a line has an unclosed `"` or `'` outside `#` comments (ignoring apostrophes inside words like `Don't`).
+pub fn has_unclosed_quote(line: str) -> bool {
+    let quote: u8 = 0
+    let escaped = false
+    for i in 0..line.len() {
+        let c = line.byte(i)
+        if quote != 0 {
+            if escaped {
+                escaped = false
+            } else if c == '\\' && quote == '"' {
+                escaped = true
+            } else if c == quote {
+                quote = 0
+            }
+        } else if c == '"' {
+            quote = c
+        } else if c == '\'' && (i == 0 || !is_word_byte(line.byte(i - 1))) {
+            quote = c
+        } else if c == '#' && (i == 0 || line.byte(i - 1) == ' ') {
+            return false
+        }
+    }
+    quote != 0
+}
+
+priv fn needs_command_arg(verb: str) -> bool {
+    verb == "wait" || verb == "get" || verb == "set" || verb == "call" || verb == "type" || verb == "press"
+        || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click"
+        || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag"
+        || verb == "drag-world" || verb == "hold" || verb == "mouse-delta" || verb == "wheel"
+        || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom"
+        || verb == "record" || verb == "say" || verb == "pin"
+}
+
+priv fn lint_start_line(
+    path: str,
+    line_num: u64,
+    command: str,
+    ctx: PlayLintContext,
+    mut issues: Vec<PlayLintIssue>,
+) needs { std.sys.Fs } {
+    let words = split_quoted(command)
+    let args = words.slice(1, words.len())
+    let scene = ""
+    let save = ""
+    let i: u64 = 0
+    if !args.is_empty() && args[0].starts_with("res://") {
+        scene = args[0].clone()
+        i = 1
+    }
+    while i < args.len() {
+        let tok = args[i].clone()
+        i += 1
+        if START_BOOL_FLAGS.contains(tok) { continue }
+        if START_VALUE_FLAGS.contains(tok) {
+            if i >= args.len() {
+                issues.push(PlayLintIssue {
+                    file: path.clone()
+                    line: line_num
+                    severity: "error"
+                    code: "missing_option_value"
+                    message: "`start` option `$tok` needs a value"
+                })
+                break
+            }
+            let val = args[i].clone()
+            i += 1
+            match tok {
+                "--scene" => { scene = val }
+                "--save" => { save = val }
+                "--max-fps" => {
+                    let n = number_in(val) ?? 0
+                    if n == 0 {
+                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--max-fps` needs a positive integer, got `$val`" })
+                    }
+                }
+                "--patience" | "--seed" => {
+                    if number_in(val) is .None {
+                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`$tok` needs a non-negative integer, got `$val`" })
+                    }
+                }
+                "--size" => {
+                    let dims = val.split("x")
+                    let ok_dims = dims.len() == 2 && (number_in(dims[0]) ?? 0) > 0 && (number_in(dims[1]) ?? 0) > 0
+                    if !ok_dims {
+                        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_option", message: "`--size` needs WxH (e.g. `1280x720`), got `$val`" })
+                    }
+                }
+                _ => {}
+            }
+            continue
+        }
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: line_num
+            severity: "error"
+            code: "unknown_flag"
+            message: "`start` has no option `$tok`"
+        })
+    }
+    if scene != "" && ctx.project_dir != "" && !scene_exists_like_server(scene, ctx.project_dir, ctx.workspace_root) {
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: line_num
+            severity: "error"
+            code: "missing_scene"
+            message: "scene `$scene` does not exist in `${ctx.project_dir}`"
+            fix: "check the `--scene` path (`res://...` or relative to the project folder)"
+        })
+    }
+    if save != "" && ctx.script_parent_dir != "" {
+        let save_path = if is_absolute(save) { save.clone() } else { std.path.join(ctx.script_parent_dir, save) }
+        if !exists(save_path) {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: line_num
+                severity: "error"
+                code: "missing_save"
+                message: "save file `$save` does not exist (looked at `$save_path`)"
+            })
+        }
+    }
+}
+
+/// Matches `play_server.gd:136` scene path resolution (`res://...`, project-relative, and `<project_folder>/main.tscn`).
+pub fn scene_exists_like_server(scene: str, project_dir: str, workspace_root: str) -> bool needs { std.sys.Fs } {
+    if scene.starts_with("res://") {
+        let rel = scene["res://".len()..].clone()
+        return rel != "" && exists(std.path.join(project_dir, rel))
+    }
+    let clean = with_slashes(scene)
+    if exists(std.path.join(project_dir, clean)) { return true }
+    let folder = file_name(with_slashes(project_dir))
+    if folder != "" && clean.starts_with("$folder/") {
+        let stripped = clean["$folder/".len()..].clone()
+        if stripped != "" && exists(std.path.join(project_dir, stripped)) { return true }
+    }
+    if workspace_root != "" && exists(std.path.join(workspace_root, clean)) { return true }
+    false
+}
+
+/// Extracts `--flag` tokens that appear outside quotes on a command line.
+priv fn unquoted_flags(command: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let tokens = tokenize_preserving_quote_flag(command)
+    let i: u64 = 1
+    while i < tokens.len() {
+        let (tok, is_quoted) = tokens[i]
+        if !is_quoted && tok.starts_with("--") && tok.len() > 2 {
+            let next_val = if i + 1 < tokens.len() { tokens[i + 1].0.clone() } else { "" }
+            out.push((tok.clone(), next_val))
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn tokenize_preserving_quote_flag(text: str) -> Vec<(str, bool)> {
+    let tokens: Vec<(str, bool)> = []
+    let buf = std.bytes.Bytes.new()
+    let quote: u8 = 0
+    let escaped = false
+    let in_tok = false
+    let tok_quoted = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if quote != 0 {
+            if escaped {
+                buf.push_byte(c)
+                escaped = false
+            } else if c == '\\' && quote == '"' {
+                escaped = true
+            } else if c == quote {
+                quote = 0
+            } else {
+                buf.push_byte(c)
+            }
+        } else if c == '"' || (c == '\'' && (i == 0 || !is_word_byte(text.byte(i - 1)))) {
+            quote = c
+            in_tok = true
+            tok_quoted = true
+        } else if c == ' ' || c == '\t' {
+            if in_tok {
+                let taken = std.mem.take(mut buf)
+                tokens.push((taken.into_str_lossy(), tok_quoted))
+                in_tok = false
+                tok_quoted = false
+            }
+        } else {
+            buf.push_byte(c)
+            in_tok = true
+        }
+    }
+    if in_tok { tokens.push((buf.into_str_lossy(), tok_quoted)) }
+    tokens
+}
+
+priv fn allowed_flags_for(verb: str) -> Vec<str> {
+    let flags: Vec<str> = ["--quiet", "--ui-only"]
+    match verb {
+        "press" | "click" | "click-world" | "hover" | "hover-world" => {
+            flags.push("--frames")
+            flags.push("--index")
+        }
+        "drag" | "drag-world" | "key" | "action" | "wait" => { flags.push("--frames") }
+        "look" | "tree" => {
+            flags.push("--interactive")
+            flags.push("--filter")
+            flags.push("--max-depth")
+        }
+        "audit" | "ui-audit" | "scene-audit" => {
+            flags.push("--ui")
+            flags.push("--scene")
+            flags.push("--errors")
+            flags.push("--geometry")
+            flags.push("--clearance")
+            flags.push("--ignore")
+            flags.push("--fail-on")
+            flags.push("--max-nodes")
+        }
+        "filmstrip" => {
+            flags.push("--frames")
+            flags.push("--shots")
+        }
+        "diff-shot" => {
+            flags.push("--out")
+            flags.push("--threshold")
+            flags.push("--expect-same")
+        }
+        "zoom" => {
+            flags.push("--scale")
+            flags.push("--out")
+            flags.push("--from-diff")
+            flags.push("--pad")
+            flags.push("--threshold")
+        }
+        "diff" => {
+            flags.push("--since")
+            flags.push("--save")
+        }
+        "trace" => {
+            flags.push("--tag")
+            flags.push("--actor")
+            flags.push("--clear")
+        }
+        "pin" => { flags.push("--at") }
+        "pins" => { flags.push("--clear") }
+        "record" => { flags.push("--shots") }
+        _ => {}
+    }
+    flags
+}
+
+priv fn lint_command_flags(path: str, line: ScriptLine, mut issues: Vec<PlayLintIssue>) {
+    // Expressions and free-form text commands can contain arbitrary `--` tokens.
+    if line.verb == "type" || line.verb == "say" || line.verb == "expect" || line.verb == "get" || line.verb == "set" || line.verb == "call" || line.verb == "keep" {
+        return
+    }
+    let allowed = allowed_flags_for(line.verb)
+    for (flag, next_val) in unquoted_flags(line.command) {
+        if !allowed.contains(flag) {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: line.number
+                severity: "error"
+                code: "unknown_flag"
+                message: "`${line.verb}` has no option `$flag`"
+            })
+            continue
+        }
+        if flag == "--frames" || flag == "--index" || flag == "--max-depth" || flag == "--shots" || flag == "--threshold" || flag == "--scale" || flag == "--pad" || flag == "--max-nodes" {
+            if next_val == "" || number_in(next_val) is .None {
+                issues.push(PlayLintIssue {
+                    file: path.clone()
+                    line: line.number
+                    severity: "error"
+                    code: "invalid_option"
+                    message: "`$flag` needs a non-negative integer"
+                })
+            }
+        }
+    }
+}
+
+priv fn lint_command_body(path: str, line: ScriptLine, mut issues: Vec<PlayLintIssue>) {
+    let verb = line.verb
+    let rest = if line.command.len() > verb.len() { line.command[verb.len()..].trim().clone() } else { "" }
+    if verb == "expect" || verb == "wait" {
+        if has_gdscript_len_call(rest) {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: line.number
+                severity: "error"
+                code: "gdscript_len"
+                message: "`.len()` is Blood syntax; GDScript expressions in `$verb` use `.size()`"
+                fix: "replace `.len()` with `.size()`"
+            })
+        }
+    }
+    if verb == "keep" {
+        let has_eq = rest.contains("=")
+        let eq_at = (try rest.find("=")).ok() ?? 0
+        let kname = if has_eq { rest[0..eq_at].trim().clone() } else { "" }
+        let kval = if has_eq && eq_at + 1 < rest.len() { rest[eq_at + 1..].trim().clone() } else { "" }
+        if !has_eq || !is_ident_name(kname) || kval == "" || kval.starts_with("=") {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: line.number
+                severity: "error"
+                code: "invalid_keep"
+                message: "write `keep` as `keep before = $$Player.score`"
+            })
+        }
+    }
+    if verb == "call" && !has_unquoted_paren(rest) {
+        issues.push(PlayLintIssue {
+            file: path.clone()
+            line: line.number
+            severity: "error"
+            code: "call_without_parens"
+            message: "`call` requires a method call with `(...)`, e.g. `call $$Node.method()`"
+            fix: "use `get` to read a property, or add `(...)` to invoke a method"
+        })
+    }
+    if (verb == "step" || verb == "frames") && rest != "" {
+        let n = number_in(rest) ?? 0
+        if n == 0 {
+            issues.push(PlayLintIssue {
+                file: path.clone()
+                line: line.number
+                severity: "error"
+                code: "invalid_argument"
+                message: "`$verb` takes a positive integer number of frames, got `$rest`"
+            })
+        }
+    }
+    if (verb == "click" || verb == "drag" || verb == "wheel" || verb == "hover" || verb == "hold") && !line.is_anywhere {
+        let words = line.command.split(" ")
+        let last: u64 = if verb == "drag" { 3 } else { 2 }
+        for i in 1..std.num.min(last, words.len()) {
+            let parts = words[i].split(",")
+            if parts.len() == 2 && number_in(parts[0]) is .Some(_) && number_in(parts[1]) is .Some(_) {
+                issues.push(PlayLintIssue {
+                    file: path.clone()
+                    line: line.number
+                    severity: "error"
+                    code: "pixel_without_anywhere"
+                    message: "pixel coordinate `${words[i]}` needs `anywhere` or a named target"
+                    fix: "name the target or end the line with `anywhere`"
+                })
+                break
+            }
+        }
+    }
+    if verb == "mouse-delta" {
+        lint_mouse_delta(path, line.number, rest, mut issues)
+    } else if verb == "click-world" || verb == "hover-world" {
+        lint_world_target_command(path, line.number, verb, rest, mut issues)
+    } else if verb == "drag-world" {
+        lint_drag_world(path, line.number, rest, mut issues)
+    } else if verb == "camera" {
+        lint_camera_command(path, line.number, rest, mut issues)
+    } else if verb == "camera2d" {
+        lint_camera2d_command(path, line.number, rest, mut issues)
+    }
+}
+
+priv fn lint_mouse_delta(path: str, line_num: u64, rest: str, mut issues: Vec<PlayLintIssue>) {
+    let tokens = strip_known_flags(tokenize_preserving_quote_flag(rest))
+    if tokens.is_empty() {
+        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "`mouse-delta` needs finite coordinates `dx,dy` (e.g. `mouse-delta 60,-20`)" })
+        return
+    }
+    if !is_vec2_str(tokens[0].0) {
+        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed coordinates `${tokens[0].0}` in `mouse-delta`; expected finite `dx,dy`" })
+    }
+    if tokens.len() == 1 { return }
+    if tokens.len() == 3 && std.text.lower(tokens[1].0) == "steps" {
+        let n = number_in(tokens[2].0) ?? 0
+        if n == 0 || n > 600 {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "`mouse-delta` steps must be an integer between 1 and 600, got `${tokens[2].0}`" })
+        }
+        return
+    }
+    issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "write `mouse-delta` as `mouse-delta dx,dy [steps N]`" })
+}
+
+priv fn lint_world_target_command(path: str, line_num: u64, verb: str, rest: str, mut issues: Vec<PlayLintIssue>) {
+    let tokens = strip_known_flags(tokenize_preserving_quote_flag(rest))
+    if tokens.is_empty() {
+        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "missing_argument", message: "`$verb` needs a world target" })
+        return
+    }
+    let (tok, is_quoted) = tokens[0]
+    if !is_quoted && tok.contains(",") && !tok.starts_with("@") && !tok.starts_with("group:") {
+        if !is_vec2_str(tok) && !is_vec3_str(tok) {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed world coordinates `$tok` in `$verb`; expected finite `x,y` or `x,y,z`" })
+        }
+    }
+}
+
+priv fn lint_drag_world(path: str, line_num: u64, rest: str, mut issues: Vec<PlayLintIssue>) {
+    let tokens = strip_known_flags(tokenize_preserving_quote_flag(rest))
+    if tokens.len() < 2 {
+        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "missing_argument", message: "`drag-world` needs `<from>` and `<to>` targets" })
+        return
+    }
+    for idx in 0..2u64 {
+        let (tok, is_quoted) = tokens[idx]
+        if !is_quoted && tok.contains(",") && !tok.starts_with("@") && !tok.starts_with("group:") {
+            if !is_vec2_str(tok) && !is_vec3_str(tok) {
+                issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed world coordinates `$tok` in `drag-world`; expected finite `x,y` or `x,y,z`" })
+            }
+        }
+    }
+    let i: u64 = 2
+    while i < tokens.len() {
+        let low = std.text.lower(tokens[i].0)
+        if low == "steps" {
+            if i + 1 >= tokens.len() {
+                issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "`drag-world steps` needs an integer between 1 and 600" })
+                break
+            }
+            let n = number_in(tokens[i + 1].0) ?? 0
+            if n == 0 || n > 600 {
+                issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "`drag-world` steps must be between 1 and 600, got `${tokens[i + 1].0}`" })
+            }
+            i += 2
+            continue
+        }
+        let ok_hand = true
+        for part in low.split("+") {
+            if !PLAY_HAND_BUTTONS.contains(part) && !PLAY_HAND_MODIFIERS.contains(part) { ok_hand = false }
+        }
+        if !ok_hand {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "unexpected argument `${tokens[i].0}` in `drag-world`" })
+        }
+        i += 1
+    }
+}
+
+priv fn lint_camera_command(path: str, line_num: u64, rest: str, mut issues: Vec<PlayLintIssue>) {
+    if rest == "" || rest == "info" || rest == "get" { return }
+    if rest.starts_with("set ") {
+        let after = rest["set ".len()..].trim()
+        let pos_str = if (try after.find(" look-at ")).ok() is .Some(at) { after[0..at].trim() } else { after }
+        if !is_vec3_str(pos_str) {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed coordinates `$pos_str` in `camera set`; expected finite `x,y,z`" })
+        }
+        return
+    }
+    if rest.starts_with("turn ") {
+        let after = rest["turn ".len()..].trim()
+        if !is_vec2_str(after) {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed angles `$after` in `camera turn`; expected finite `yaw,pitch`" })
+        }
+        return
+    }
+    if !rest.starts_with("look-at ") {
+        issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "unknown `camera` subcommand `$rest`" })
+    }
+}
+
+priv fn lint_camera2d_command(path: str, line_num: u64, rest: str, mut issues: Vec<PlayLintIssue>) {
+    if rest == "" || rest == "inspect" || rest == "info" || rest == "get" { return }
+    if rest.starts_with("set ") {
+        let after = rest["set ".len()..].trim()
+        let (pos_str, zoom_str) = if (try after.find(" zoom ")).ok() is .Some(at) {
+            (after[0..at].trim(), after[at + " zoom ".len()..].trim())
+        } else {
+            (after, "")
+        }
+        if !is_vec2_str(pos_str) {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed coordinates `$pos_str` in `camera2d set`; expected finite `x,y`" })
+        }
+        if zoom_str != "" && !is_positive_float_str(zoom_str) && !is_positive_vec2_str(zoom_str) {
+            issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "bad_coords", message: "malformed zoom `$zoom_str` in `camera2d set`; expected positive number or `zx,zy`" })
+        }
+        return
+    }
+    issues.push(PlayLintIssue { file: path.clone(), line: line_num, severity: "error", code: "invalid_argument", message: "unknown `camera2d` subcommand `$rest`" })
+}
+
+priv fn strip_known_flags(tokens: Vec<(str, bool)>) -> Vec<(str, bool)> {
+    let out: Vec<(str, bool)> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        let (tok, is_quoted) = tokens[i]
+        if !is_quoted && (tok == "--quiet" || tok == "--ui-only") {
+            i += 1
+            continue
+        }
+        if !is_quoted && (tok == "--frames" || tok == "--index") {
+            i += 2
+            continue
+        }
+        out.push((tok.clone(), is_quoted))
+        i += 1
+    }
+    out
+}
+
+priv fn update_hold_tracking(path: str, line: ScriptLine, mut open_holds: Vec<OpenHold>, mut issues: Vec<PlayLintIssue>) {
+    let verb = line.verb
+    let rest = if line.command.len() > verb.len() { line.command[verb.len()..].trim().clone() } else { "" }
+    if verb == "hold" {
+        for name in held_names_of_hold(rest) {
+            open_holds.push(OpenHold { name: name.clone(), line: line.number, had_activity: false, is_quiet: line.is_quiet })
+        }
+        return
+    }
+    if verb == "step" || verb == "frames" || verb == "wait" || verb == "mouse-delta" || verb == "expect" || verb == "audit" || verb == "shot" {
+        for i in 0..open_holds.len() { open_holds[i].had_activity = true }
+        return
+    }
+    if verb == "release" {
+        let targets = held_names_of_release(rest)
+        if targets.is_empty() {
+            for held in open_holds {
+                if !held.had_activity && !held.is_quiet {
+                    issues.push(PlayLintIssue {
+                        file: path.clone()
+                        line: held.line
+                        severity: "error"
+                        code: "untested_hold"
+                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no `step`, `wait`, `mouse-delta`, or `expect` in between"
+                        fix: "add `step N` (or `wait`/`expect`) before `release`, or end `hold` with `quiet`"
+                    })
+                }
+            }
+            open_holds.clear()
+            return
+        }
+        let remaining: Vec<OpenHold> = []
+        for held in open_holds {
+            if targets.contains(held.name) {
+                if !held.had_activity && !held.is_quiet {
+                    issues.push(PlayLintIssue {
+                        file: path.clone()
+                        line: held.line
+                        severity: "error"
+                        code: "untested_hold"
+                        message: "`hold` (`${held.name}`) on line ${held.line} is released on line ${line.number} with no `step`, `wait`, `mouse-delta`, or `expect` in between"
+                        fix: "add `step N` (or `wait`/`expect`) before `release`, or end `hold` with `quiet`"
+                    })
+                }
+            } else {
+                remaining.push(held.clone())
+            }
+        }
+        open_holds = remaining
+    }
+}
+
+priv fn held_names_of_hold(rest: str) -> Vec<str> {
+    let trimmed = rest.trim().clone()
+    if trimmed == "" { return ["input"] }
+    let tokens = split_quoted(trimmed)
+    if tokens.is_empty() { return ["input"] }
+    // `hold key Left` or `hold W` or `hold Ctrl+W`
+    if tokens.len() == 2 && std.text.lower(tokens[0]) == "key" {
+        return split_key_chord(tokens[1])
+    }
+    if tokens.len() == 1 && !tokens[0].contains(",") && !trimmed.starts_with("\"") && !trimmed.starts_with("'") {
+        return split_key_chord(tokens[0])
+    }
+    // Mouse button hold: `hold 300,200 right shift` or `hold Crate`
+    let names: Vec<str> = []
+    let button = "left"
+    for i in 1..tokens.len() {
+        for part in std.text.lower(tokens[i]).split("+") {
+            if PLAY_HAND_BUTTONS.contains(part) { button = part.clone() }
+            else if PLAY_HAND_MODIFIERS.contains(part) && !names.contains(part) { names.push(part.clone()) }
+        }
+    }
+    names.push(button)
+    names
+}
+
+priv fn held_names_of_release(rest: str) -> Vec<str> {
+    let trimmed = rest.trim().clone()
+    if trimmed == "" { return [] }
+    let low = std.text.lower(trimmed)
+    if low.starts_with("mouse ") {
+        return [low["mouse ".len()..].trim().clone()]
+    }
+    if low.starts_with("key ") {
+        return split_key_chord(low["key ".len()..].trim())
+    }
+    split_key_chord(low)
+}
+
+priv fn split_key_chord(word: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in std.text.lower(word).split("+") {
+        let clean = part.trim().clone()
+        if clean != "" && !out.contains(clean) { out.push(clean) }
+    }
+    if out.is_empty() { [std.text.lower(word)] } else { out }
+}
+
+/// Returns true when `.len()` appears outside string literals in an `expect`/`wait` expression.
+pub fn has_gdscript_len_call(expr: str) -> bool {
+    let stripped = strip_string_literals(expr)
+    stripped.contains(".len()")
+}
+
+priv fn has_unquoted_paren(expr: str) -> bool {
+    strip_string_literals(expr).contains("(")
+}
+
+priv fn strip_string_literals(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let quote: u8 = 0
+    let escaped = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if quote != 0 {
+            if escaped {
+                escaped = false
+            } else if c == '\\' && quote == '"' {
+                escaped = true
+            } else if c == quote {
+                quote = 0
+                out.push_byte(c)
+            } else {
+                out.push_byte(' ')
+            }
+        } else {
+            if c == '"' || (c == '\'' && (i == 0 || !is_word_byte(text.byte(i - 1)))) { quote = c }
+            out.push_byte(c)
+        }
+    }
+    out.into_str_lossy()
+}
+
+priv fn is_ident_name(word: str) -> bool {
+    if word == "" || (word.byte(0) >= '0' && word.byte(0) <= '9') { return false }
+    for i in 0..word.len() { if !is_word_byte(word.byte(i)) { return false } }
+    true
+}
+
+/// Checks whether `raw` is a finite decimal float (rejects `NaN`, `Inf`, empty, and non-numeric strings).
+pub fn is_finite_float_str(raw: str) -> bool {
+    let s = raw.trim().clone()
+    if s == "" { return false }
+    let i: u64 = 0
+    if s.byte(0) == '+' || s.byte(0) == '-' { i = 1 }
+    if i >= s.len() { return false }
+    let digits: u64 = 0
+    let seen_dot = false
+    let seen_exp = false
+    while i < s.len() {
+        let c = s.byte(i)
+        if c >= '0' && c <= '9' {
+            digits += 1
+            i += 1
+        } else if c == '.' && !seen_dot && !seen_exp {
+            seen_dot = true
+            i += 1
+        } else if (c == 'e' || c == 'E') && !seen_exp && digits > 0 {
+            seen_exp = true
+            i += 1
+            if i < s.len() && (s.byte(i) == '+' || s.byte(i) == '-') { i += 1 }
+            let exp_digits: u64 = 0
+            while i < s.len() && s.byte(i) >= '0' && s.byte(i) <= '9' {
+                exp_digits += 1
+                i += 1
+            }
+            if exp_digits == 0 { return false }
+        } else {
+            return false
+        }
+    }
+    digits > 0
+}
+
+priv fn is_positive_float_str(raw: str) -> bool {
+    let s = raw.trim().clone()
+    if !is_finite_float_str(s) || s.starts_with("-") { return false }
+    // Reject `0`, `0.0`, `+0.0`.
+    let has_nonzero = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == 'e' || c == 'E' { break }
+        if c >= '1' && c <= '9' { has_nonzero = true }
+    }
+    has_nonzero
+}
+
+priv fn unwrap_parens(raw: str) -> str {
+    let s = raw.trim().clone()
+    if s.starts_with("(") && s.ends_with(")") && s.len() >= 2 { return s[1..s.len() - 1].trim().clone() }
+    s
+}
+
+pub fn is_vec2_str(raw: str) -> bool {
+    let parts = unwrap_parens(raw).split(",")
+    parts.len() == 2 && is_finite_float_str(parts[0]) && is_finite_float_str(parts[1])
+}
+
+priv fn is_positive_vec2_str(raw: str) -> bool {
+    let parts = unwrap_parens(raw).split(",")
+    parts.len() == 2 && is_positive_float_str(parts[0]) && is_positive_float_str(parts[1])
+}
+
+pub fn is_vec3_str(raw: str) -> bool {
+    let parts = unwrap_parens(raw).split(",")
+    parts.len() == 3 && is_finite_float_str(parts[0]) && is_finite_float_str(parts[1]) && is_finite_float_str(parts[2])
+}

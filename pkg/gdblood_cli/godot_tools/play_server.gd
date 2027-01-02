@@ -403,6 +403,8 @@ func run(ask: Dictionary) -> void:
 			proofs.ask_before()
 			proofs.note("it was set")
 			await assign(rest)
+		"call":
+			await invoke_call(rest)
 		"press":
 			await player.press(rest, count)
 		"hover":
@@ -443,8 +445,12 @@ func run(ask: Dictionary) -> void:
 			await player.hold(rest)
 		"release":
 			await player.release(rest)
+		"mouse-delta":
+			await player.mouse_delta(rest)
 		"drag":
 			await player.drag(rest, count)
+		"drag-world":
+			await player.drag_world(rest, count)
 		"wheel", "scroll":
 			await player.wheel(rest)
 		"action":
@@ -677,25 +683,53 @@ func more_than(shown: int, count: int) -> String:
 
 
 func look_at(expression: String) -> void:
+	var may_mutate := calls_game(expression)
 	var found: Variant = evaluate(expression)
 	reply.text = show(found)
 	if not reply.has("error"):
 		reply.value = plain(found)
-		if calls_game(expression):
+		if may_mutate:
 			await frames(1)
 
 
-# Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
-# `set`: a game shows much of what changed only at the end of a frame.
+# Explicit action verb `call $Node.method(args...)`: requires an actual method/function call with `(...)`.
+func invoke_call(expression: String) -> void:
+	var expr := expression.strip_edges()
+	if expr.is_empty():
+		reply.error = "write it as: call $Node.method(args...)"
+		return
+	var bare: String = proofs.without_strings(expr, false)
+	var has_call := false
+	for i in bare.length():
+		if bare[i] == "(" and not proofs.opens_value(bare, i):
+			has_call = true
+			break
+	if not has_call:
+		reply.error = "`call` requires a method call with `(...)`, e.g. `call $Node.method()`. Use `get` to read a property"
+		return
+	proofs.ask_before()
+	if reply.has("error"):
+		return
+	var found: Variant = evaluate(expr)
+	if reply.has("error"):
+		return
+	proofs.note("called `%s`" % expr)
+	reply.text = show(found)
+	reply.value = plain(found)
+	await frames(1)
+
+
+# Whether the expression calls a method of an object that is not known to only read.
+# Pure `only_reads` / `/// @query` calls skip the unnecessary extra `await frames(1)` on `get`.
 func calls_game(expression: String) -> bool:
-	for found in parts_in(expression):
-		var called := method.search(expression, found.get_end())
-		if called and called.get_start() == found.get_end() and read_part(found) is Object:
-			return true
-	for found in function.search_all(expression):
-		if current_scene and current_scene.has_method(found.get_string(1)):
-			return true
-	return false
+	var bare: String = proofs.without_strings(expression, false)
+	if not bare.contains("("):
+		return false
+	var changer: String = proofs.changer_in(expression)
+	if reply.has("error"):
+		reply.erase("error")
+		return true
+	return not changer.is_empty()
 
 
 # The value as JSON can hold it: a vector is {"x": 1, "y": 2}, a node {"node": "Shop/Buy", "class": "Button"}.
@@ -990,6 +1024,27 @@ func parts_in(text: String) -> Array[RegExMatch]:
 	return part.search_all(proofs.without_strings(text))
 
 
+func _unwrap_unit_enums(value: Variant, depth := 0) -> Variant:
+	if depth > 16:
+		return value
+	if value is Dictionary:
+		if value.size() == 1 and value.has(null) and value[null] is String:
+			return value[null]
+		if value.size() > MAX_ITEMS:
+			return value
+		var out := {}
+		for k in value:
+			out[k] = _unwrap_unit_enums(value[k], depth + 1)
+		return out
+	if value is Array and value.size() <= MAX_ITEMS:
+		var items := []
+		items.resize(value.size())
+		for i in value.size():
+			items[i] = _unwrap_unit_enums(value[i], depth + 1)
+		return items
+	return value
+
+
 func read_part(found: RegExMatch) -> Variant:
 	var target := found.get_string(1) + found.get_string(2)
 	if target.is_empty():
@@ -1014,11 +1069,14 @@ func read_part(found: RegExMatch) -> Variant:
 				reply.error = "%s has no `%s`%s" % [where, name, ". Its fields: %s" % ", ".join(names) if names is Array else ""]
 				return null
 		elif value is Dictionary:
-			value = value.get(name)
+			if name == "_variant" and value.has(null) and value[null] is String:
+				value = value[null]
+			else:
+				value = value.get(name)
 		else:
 			value = value[name] if value != null else null
 		where += "." + name
-	return value
+	return _unwrap_unit_enums(value)
 
 
 func evaluate(text: String) -> Variant:

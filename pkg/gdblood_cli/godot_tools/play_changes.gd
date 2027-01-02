@@ -15,6 +15,7 @@ const NEW_SECONDS := 5.0         # What a game shows for a moment is gone by the
 const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
 const ONCE := " (changed once without input before)"
 const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
+const MAX_TRACKED_TRANSFORMS := 256  # Bound per-frame spatial diffs to protect large-scene performance.
 # What a player reads and presses comes first.
 enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 
@@ -36,17 +37,30 @@ var digits := RegEx.create_from_string("\\d+([.,:]\\d+)*")
 # How everything stands now, by the nodes' ids.
 func look() -> Dictionary:
 	var seen := {}
+	var tracked_transforms := 0
 	var left: Array[Node] = [play.root]
 	while left:
 		var node: Node = left.pop_back()
 		if node.name == "_GdBloodPlayOverlay":
 			continue
 		var text: Variant = play.handles.text_of(node) if (play.handles and node is LineEdit and node.secret) else node.get("text")
+		var is_blood := ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION
+		var version: Variant = node.get("gdblood_state_version") if is_blood else null
+		var xform: Variant = null
+		if tracked_transforms < MAX_TRACKED_TRANSFORMS and (
+			node is CharacterBody3D or node is RigidBody3D
+			or node is CharacterBody2D or node is RigidBody2D
+			or (is_blood and (node is Node3D or node is Node2D))
+		):
+			xform = node.global_transform
+			tracked_transforms += 1
 		seen[node.get_instance_id()] = {"path": play.short_path(node), "class": node.get_class(), "part": part_of(node),
 			"parent": node.get_parent().get_instance_id() if node.get_parent() else 0,
 			"text": text if text is String else null, "visible": node.get("visible"),
 			"value": node.value if node is Range else null, "disabled": node.disabled if node is BaseButton else null,
-			"on": node.button_pressed if node is BaseButton and node.toggle_mode and not node is OptionButton and not node is MenuButton else null}
+			"on": node.button_pressed if node is BaseButton and node.toggle_mode and not node is OptionButton and not node is MenuButton else null,
+			"version": version if version is int else null,
+			"xform": xform}
 		var children := node.get_children()
 		children.reverse()       # So the answer is in the order of the tree.
 		left.append_array(children)
@@ -93,6 +107,11 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 			add(found, "%s on %s" % [now.path, now.on], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "on" if now.on else "off"], "", id, now.path)
 		if now.value != was.value:
 			add(found, "%s value" % now.path, HIDDEN if now.part == HIDDEN else BUTTON, "%s is at %s, and was at %s" % [named(id, now), now.value, was.value], "", id, now.path)
+		if now.version != null and was.version != null and now.version != was.version:
+			add(found, "%s state" % now.path, REST, "the state of %s changed" % named(id, now), "", id, now.path)
+		if now.xform != null and was.xform != null and typeof(now.xform) == typeof(was.xform) and not now.xform.is_equal_approx(was.xform):
+			var moved_verb := "turned" if now.xform.origin.is_equal_approx(was.xform.origin) else "moved"
+			add(found, "%s %s" % [now.path, moved_verb], REST, "%s %s" % [named(id, now), moved_verb], "", id, now.path)
 	for id in before.nodes:
 		var was: Dictionary = before.nodes[id]
 		if not after.nodes.has(id) and after.nodes.has(was.parent):
@@ -244,6 +263,7 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
 	date(last)
 	var first := last
+	var is_held: bool = not play.player.kept.is_empty()
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
@@ -251,7 +271,11 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 		var is_done: bool = is_over.is_valid() and is_over.call()
 		var ends := is_done or i == frames - 1
 		if (i + 1) % pause == 0 or ends:
-			notice()
+			if is_held:
+				last = look()
+				date(last)
+			else:
+				notice()
 		if ends:
 			var found := between(first, last)
 			# What an input set going may show only now.
