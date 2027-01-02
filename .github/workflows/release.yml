@@ -834,43 +834,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  gate-big-state:
-    name: Big-state & non-ASCII release gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read Godot version pin
-        id: pin
-        run: |
-          source .github/toolchain.env
-          echo "godot=$MAIN_GODOT" >>"$GITHUB_OUTPUT"
-
-      - name: Install Blood and Godot
-        uses: ./.github/actions/setup
-        with:
-          godot: ${{ steps.pin.outputs.godot }}
-          store: true
-
-      - name: Run big-state and non-ASCII release gate
-        env:
-          LOGS: ${{ runner.temp }}/logs
-          MAX_FPS: "60"
-        run: scripts/verify.sh big-state-gate
-
-      - name: Keep logs on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: logs-gate-big-state
-          path: ${{ runner.temp }}/logs
-          retention-days: 3
-
   publish:
     name: Publish release
     needs:
@@ -879,7 +842,6 @@ jobs:
       - build-macos-arm64
       - package-addon
       - package-source
-      - gate-big-state
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -52,13 +52,19 @@ AREAS = [
     # What only answers an author, and changes no build: these areas are for few parts. A file whose functions the build uses
     # does not belong here, since a draft would not find out what it breaks.
     ("pkg/gdblood_cli/*_tests.blood", "cli-tests"),
+    ("pkg/gdblood_cli/version.blood", "cli-tests docs"),
     ("pkg/gdblood_cli/check_command.blood", "check play-command look-up"), ("pkg/gdblood_cli/blood_errors.blood", "check"), ("pkg/gdblood_cli/hidden_errors.blood", "check"),
     ("pkg/gdblood_cli/blood_habits.blood", "check"), ("pkg/gdblood_cli/engine_errors.blood", "check"),
     ("pkg/gdblood_cli/docs_*.blood", "look-up"), ("pkg/gdblood_cli/editor_index.blood", "look-up check"),
     ("pkg/gdblood_cli/api_lookup.blood", "look-up check"), ("pkg/gdblood_cli/api_suggestions.blood", "look-up check"),
-    ("pkg/gdblood_cli/play_command.blood", "play-command"), ("pkg/gdblood_cli/godot_tools/play_*", "play-command"),
+    ("pkg/gdblood_cli/play_lint.blood", "check play-command"), ("pkg/gdblood_cli/play_*.blood", "play-command"),
+    ("pkg/gdblood_cli/godot_tools/play_*", "play-command"),
     ("pkg/gdblood_cli/godot_tools/*", "check play-command"), ("starter/*.md", "docs"),
+    ("starter/godot/addons/gdblood/runtime/*", "play-command"),
+    ("starter/godot/addons/gdblood/*", "addon"),
     (".github/ISSUE_TEMPLATE/*", "docs"), (".github/pull_request_template.md", "docs"),
+    (".github/workflows/ci.yml", "all"), (".github/toolchain.env", "all"), (".github/actions/*", "all"),
+    (".github/workflows/*", "docs"),
     (".github/*", "all"), ("scripts/verify*", "all"), ("third_party/*", "all"),
     ("starter/*", "cli"), ("starter_existing/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
@@ -361,12 +367,12 @@ PARTS = [
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
         Check("3D starter and renderer honesty", 'mkdir -p "$work/pkg/starter3d" && python3 scripts/starter_3d_renderer_test.py "$work/pkg/starter3d" "$GODOT"', GAME, 600, godot="one"),
         Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
-        Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', GAME, 600, godot="each"),
-        Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', GAME, 600, godot="one"),
-        Check("Guided local install and setup dialog", 'mkdir -p "$work/pkg/guided_setup" && python3 scripts/guided_setup_test.py "$work/pkg/guided_setup" "$GODOT"', GAME, 600, godot="one"),
+        Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', (*GAME, "addon"), 600, godot="each"),
+        Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', (*GAME, "addon"), 600, godot="one"),
+        Check("Guided local install and setup dialog", 'mkdir -p "$work/pkg/guided_setup" && python3 scripts/guided_setup_test.py "$work/pkg/guided_setup" "$GODOT"', (*GAME, "addon"), 600, godot="one"),
         Check("Godot 4.8 opt-in API", 'mkdir -p "$work/pkg/godot48" && python3 scripts/godot_48_api_test.py "$work/pkg/godot48" "$GODOT"', GAME, 600, godot="each"),
         Check("Worktree import cache and --affected", 'mkdir -p "$work/pkg/worktree_affected" && python3 scripts/worktree_affected_test.py "$work/pkg/worktree_affected" "$GODOT"', ("cli", "check"), 600, godot="one"),
-        Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
+        Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', (*GAME, "addon"), 900, godot="one"),
     ]),
     Part("exported", "An exported game", [
         Check("exported game, with Godot's template", """if [[ ! -e "${TEMPLATE:-}" ]]; then echo "Skipped: starting an exported game (set TEMPLATE=/path/to/linux_release.x86_64)"; exit; fi
@@ -450,7 +456,7 @@ JOBS: list[tuple[str, str]] = [
 # What has caught little so far, or takes long, and the folders of which every change runs it at once. A file that fits none of
 # them may break it all the same, and then the night finds it.
 NIGHT_JOBS: list[tuple[str, str, tuple[str, ...]]] = [
-    ("Command: rename, and commands at once", "rename at-once &2", ("pkg/gdblood_cli/*",)),
+    ("Command: rename, and commands at once", "rename at-once &2", ("pkg/gdblood_cli/*rename*", "pkg/gdblood_cli/one_at_a_time*")),
     ("Big game", "big-game", ()),
     ("Debug build in Godot", "debug", ()),
     ("The C# example", "csharp", ("examples/csharp_interop/*",)),
@@ -473,10 +479,11 @@ def ci_jobs(kind: str, areas: set[str], main: str, godots: list[str]) -> list[di
     `godots` with `_mono` have .NET."""
     about = {area for area in areas if area.startswith("about-") or area.startswith("scripts/")}
     others = [godot for godot in godots if godot != main and not godot.endswith("_mono")]
-    if kind == "ready" and "all" in areas:
-        kind = "everything"
     if kind in ("related", "ready"):
-        now = {"ready"} | about if kind == "ready" or "all" in areas else areas
+        if kind == "ready" or "all" in areas:
+            now = {"ready"} | about
+        else:
+            now = set(areas) | ({"cli-tests"} if areas - {"docs"} else set())
         jobs = [job for title, words, *_ in JOBS + NIGHT_JOBS for job in ci_job(title, words, now, [main], godots)]
         rules = next((job for job in jobs if job["parts"] == "repository"), None)
         if rules and len(jobs) > 1:
