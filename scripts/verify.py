@@ -364,6 +364,7 @@ PARTS = [
         Check("Playtester DevX without Blood", 'mkdir -p "$work/pkg/playtester" && scripts/playtester_devx_test.sh "$work/pkg/playtester" "$GODOT"', GAME, 600, godot="one"),
         Check("Guided local install and setup dialog", 'mkdir -p "$work/pkg/guided_setup" && python3 scripts/guided_setup_test.py "$work/pkg/guided_setup" "$GODOT"', GAME, 600, godot="one"),
         Check("Godot 4.8 opt-in API", 'mkdir -p "$work/pkg/godot48" && python3 scripts/godot_48_api_test.py "$work/pkg/godot48" "$GODOT"', GAME, 600, godot="each"),
+        Check("Worktree import cache and --affected", 'mkdir -p "$work/pkg/worktree_affected" && python3 scripts/worktree_affected_test.py "$work/pkg/worktree_affected" "$GODOT"', ("cli", "check"), 600, godot="one"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),
     Part("exported", "An exported game", [

@@ -549,6 +549,287 @@ pub fn GameWorkspace.packages_of(workspace: GameWorkspace, game: Game) -> Vec<st
     names
 }
 
+/// How `--affected` selects changed files in git.
+@derive(Eq)
+pub enum AffectedFilter {
+    /// Working tree changes (staged + unstaged) vs `HEAD`, plus untracked files.
+    WorkingTree
+    /// Changes relative to an explicit git base ref (`--affected=BASE`), plus untracked files for single refs.
+    Since { base: str }
+}
+
+/// Explicit test execution scope. Unlike an empty `Vec<str>`, `.Packages { packages: [] }` means
+/// zero affected Blood packages (skip `blood test`), never "run all packages".
+@derive(Eq)
+pub enum TestScope {
+    All
+    Packages { packages: Vec<str> }
+}
+
+/// Parses `--affected` or `--affected=BASE`. Returns `.None` if `word` is not an `--affected` flag.
+/// Rejects empty `BASE` (`--affected=`) and leading-`-` refs (option injection defense).
+pub fn parse_affected_flag(word: str) -> Option<AffectedFilter> fails { Stopped } {
+    if word == "--affected" { return .Some(.WorkingTree) }
+    if !word.starts_with("--affected=") { return .None }
+    let base = word["--affected=".len()..word.len()].clone()
+    if base == "" {
+        fail Stopped { reason: "`--affected=` requires a git base ref (for example `--affected=HEAD~1`), or use bare `--affected` for uncommitted changes" }
+    }
+    validate_git_base_ref(base)?
+    .Some(.Since { base })
+}
+
+priv fn validate_git_base_ref(base: str) fails { Stopped } {
+    if base.starts_with("-") {
+        fail Stopped { reason: "invalid `--affected` base ref `$base`: ref must not start with `-`" }
+    }
+    if base.contains("...") {
+        for part in base.split("...") {
+            if part.starts_with("-") {
+                fail Stopped { reason: "invalid `--affected` base ref `$base`: ref must not start with `-`" }
+            }
+        }
+    } else if base.contains("..") {
+        for part in base.split("..") {
+            if part.starts_with("-") {
+                fail Stopped { reason: "invalid `--affected` base ref `$base`: ref must not start with `-`" }
+            }
+        }
+    }
+}
+
+/// Splits NUL-delimited (`-z`) git output into forward-slash normalized paths.
+pub fn split_nul_paths(bytes: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] != 0u8 { continue }
+        if i > start {
+            let text = std.text.from_utf8_slice(bytes[start..i]) catch {
+                std.Malformed { .. } => {
+                    let buf = std.bytes.Bytes.with_capacity(i - start)
+                    buf.push_bytes(bytes[start..i])
+                    buf.into_str_lossy()
+                }
+            }
+            let norm = normalize_rel_path(text)
+            if norm != "" { out.push(norm) }
+        }
+        start = i + 1
+    }
+    if start < bytes.len() {
+        let text = std.text.from_utf8_slice(bytes[start..bytes.len()]) catch {
+            std.Malformed { .. } => {
+                let buf = std.bytes.Bytes.with_capacity(bytes.len() - start)
+                buf.push_bytes(bytes[start..bytes.len()])
+                buf.into_str_lossy()
+            }
+        }
+        let norm = normalize_rel_path(text)
+        if norm != "" { out.push(norm) }
+    }
+    out
+}
+
+/// Normalizes a relative path (`\` -> `/`, strips leading `./` and trailing `/`).
+pub fn normalize_rel_path(raw: str) -> str {
+    let path = raw.replace("\\", "/")
+    while path.starts_with("./") { path = path[2..path.len()].clone() }
+    while path.len() > 1 && path.ends_with("/") { path = path[0..path.len() - 1].clone() }
+    if path == "." { "" } else { path }
+}
+
+/// Strips `ws_prefix` (workspace relative path inside git toplevel) from a repo-relative path.
+/// Returns `.None` if `repo_rel` lies outside the workspace.
+pub fn strip_workspace_prefix(repo_rel: str, ws_prefix: str) -> Option<str> {
+    let norm = normalize_rel_path(repo_rel)
+    if norm == "" { return .None }
+    let prefix = normalize_rel_path(ws_prefix)
+    if prefix == "" { return .Some(norm) }
+    if norm == prefix { return .Some("") }
+    let head = "$prefix/"
+    if norm.starts_with(head) { .Some(norm[head.len()..norm.len()].clone()) } else { .None }
+}
+
+/// Computes the affected `TestScope` for `game` given workspace-relative `changed_paths`.
+///
+/// Falls back to `.All` if any root/engine/manifest/Godot config changed (`workspace.blood`,
+/// `gdblood/**`, `*.gdextension`, `project.godot`, or an unmapped/deleted `package.blood`).
+/// Matches paths to packages by exact folder boundary using longest matching prefix, then
+/// computes full-workspace transitive reverse closure over BOTH `dependencies` and
+/// `test_dependencies`, intersected with `workspace.packages_of(game)`.
+pub fn GameWorkspace.affected_scope_for_paths(workspace: GameWorkspace, game: Game, changed_paths: Vec<str>) -> TestScope {
+    let direct: Set<str> = Set.new()
+    for raw in changed_paths {
+        let path = normalize_rel_path(raw)
+        if path == "" { continue }
+        if is_global_scope_change(workspace, path) { return .All }
+        if longest_matching_package(workspace, path) is .Some(pkg_name) {
+            direct.insert(pkg_name)
+        }
+    }
+    if direct.is_empty() { return .Packages { packages: [] } }
+
+    // Full-workspace reverse dependency graph over BOTH `dependencies` and `test_dependencies`.
+    let reverse: Map<str, Vec<str>> = Map.new()
+    for pkg in workspace.packages {
+        for dep in pkg.dependencies { add_reverse_edge(mut reverse, dep, pkg.name) }
+        for dep in pkg.test_dependencies { add_reverse_edge(mut reverse, dep, pkg.name) }
+    }
+
+    let affected: Set<str> = Set.new()
+    let pending: Vec<str> = []
+    for name in direct.items_view() {
+        if affected.insert(name.clone()) { pending.push(name.clone()) }
+    }
+    while !pending.is_empty() {
+        let cur = pending.pop() catch { NotFound { .. } => break }
+        if reverse.get_view(cur) is .Some(dependents) {
+            for dep_name in dependents {
+                if affected.insert(dep_name.clone()) { pending.push(dep_name.clone()) }
+            }
+        }
+    }
+
+    let scoped: Vec<str> = []
+    for name in workspace.packages_of(game) {
+        if affected.contains(name) { scoped.push(name.clone()) }
+    }
+    .Packages { packages: scoped }
+}
+
+priv fn add_reverse_edge(mut reverse: Map<str, Vec<str>>, dep: str, dependent: str) {
+    let list = reverse.lookup(dep) ?? []
+    if !list.contains(dependent) { list.push(dependent.clone()) }
+    reverse.insert(dep.clone(), list)
+}
+
+priv fn is_global_scope_change(workspace: GameWorkspace, path: str) -> bool {
+    if path == "workspace.blood" { return true }
+    if path == "gdblood" || path.starts_with("gdblood/") { return true }
+    if path.ends_with(".gdextension") { return true }
+    if path == "project.godot" || path.ends_with("/project.godot") { return true }
+    if path == "package.blood" || path.ends_with("/package.blood") {
+        let is_known_manifest = workspace.packages.any({ pkg =>
+            let folder = normalize_rel_path(pkg.folder)
+            let expected = if folder == "" { "package.blood" } else { "$folder/package.blood" }
+            expected == path
+        })
+        if !is_known_manifest { return true }
+    }
+    false
+}
+
+/// Exact folder-boundary match (`path == folder || path.starts_with("$folder/")`) picking the
+/// longest matching package folder prefix.
+priv fn longest_matching_package(workspace: GameWorkspace, path: str) -> Option<str> {
+    let best_name: Option<str> = .None
+    let best_len: u64 = 0
+    for pkg in workspace.packages {
+        let folder = normalize_rel_path(pkg.folder)
+        let matches = if folder == "" {
+            true
+        } else {
+            path == folder || path.starts_with("$folder/")
+        }
+        if !matches { continue }
+        let score = folder.len() + 1
+        if best_name is .None || score > best_len {
+            best_name = .Some(pkg.name.clone())
+            best_len = score
+        }
+    }
+    best_name
+}
+
+/// Resolves changed files via git and returns the affected `TestScope` for `game`.
+/// Fails with `Stopped` (exit `2`) on missing git, non-git workspace, or invalid `BASE`.
+/// Falls back cleanly to `.All` on unborn `HEAD` (0 commits) for bare `--affected`.
+pub fn GameWorkspace.resolve_affected_scope(workspace: GameWorkspace, game: Game, filter: AffectedFilter) -> TestScope needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let git = std.sys.which("git", .AllowScripts) ?? fail Stopped { reason: "`--affected` requires git, which is not installed or not on PATH" }
+    let top_out = std.sys.Process.run_status(git_command(workspace.root, git, ["rev-parse", "--show-toplevel"])) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    if !(top_out.status is .Code { code: 0 }) {
+        fail Stopped { reason: "`--affected` requires a git repository (${workspace.root} is not inside a git work tree)" }
+    }
+    let raw_top: str = top_out.stdout.trim().clone()
+    let git_root = with_slashes((try resolved(raw_top)).ok() ?? raw_top)
+    while git_root.len() > 1 && git_root.ends_with("/") { git_root = git_root[0..git_root.len() - 1].clone() }
+    let ws_root = with_slashes((try resolved(workspace.root)).ok() ?? workspace.root.clone())
+    while ws_root.len() > 1 && ws_root.ends_with("/") { ws_root = ws_root[0..ws_root.len() - 1].clone() }
+    let ws_prefix = if ws_root == git_root {
+        ""
+    } else if ws_root.starts_with("$git_root/") {
+        ws_root[git_root.len() + 1..ws_root.len()].clone()
+    } else {
+        ""
+    }
+
+    let raw_paths: Vec<str> = []
+    match filter {
+        .WorkingTree => {
+            let head = std.sys.Process.run_status(git_command(git_root, git, ["rev-parse", "--verify", "-q", "HEAD"])) catch {
+                std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+            }
+            if !(head.status is .Code { code: 0 }) {
+                // Unborn HEAD (brand-new git repo with 0 commits): fall back cleanly to `.All`.
+                return .All
+            }
+            let diff = run_git_bytes(git_root, git, ["diff", "--name-only", "-z", "--no-renames", "HEAD", "--"])?
+            for p in split_nul_paths(diff.view_of()) { raw_paths.push(p.clone()) }
+            let untracked = run_git_bytes(git_root, git, ["ls-files", "--others", "--exclude-standard", "-z"])?
+            for p in split_nul_paths(untracked.view_of()) { raw_paths.push(p.clone()) }
+        }
+        .Since { base } => {
+            validate_git_base_ref(base)?
+            if base.contains("..") {
+                let diff = run_git_bytes(git_root, git, ["diff", "--name-only", "-z", "--no-renames", "--end-of-options", base.clone(), "--"]) catch {
+                    Stopped { reason } => fail Stopped { reason: "invalid `--affected` git base `$base`: $reason" }
+                }
+                for p in split_nul_paths(diff.view_of()) { raw_paths.push(p.clone()) }
+            } else {
+                let verify = std.sys.Process.run_status(git_command(git_root, git, ["rev-parse", "--verify", "-q", "--end-of-options", "${base}^{commit}"])) catch {
+                    std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+                }
+                if !(verify.status is .Code { code: 0 }) {
+                    fail Stopped { reason: "invalid `--affected` git base `$base`: not a valid commit in this repository" }
+                }
+                let diff = run_git_bytes(git_root, git, ["diff", "--name-only", "-z", "--no-renames", "--end-of-options", base.clone(), "--"])?
+                for p in split_nul_paths(diff.view_of()) { raw_paths.push(p.clone()) }
+                let untracked = run_git_bytes(git_root, git, ["ls-files", "--others", "--exclude-standard", "-z"])?
+                for p in split_nul_paths(untracked.view_of()) { raw_paths.push(p.clone()) }
+            }
+        }
+    }
+
+    let ws_paths: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for repo_rel in raw_paths {
+        let .Some(rel) = strip_workspace_prefix(repo_rel, ws_prefix) else { continue }
+        if rel == "" { continue }
+        if (rel == "package.blood" || rel.ends_with("/package.blood")) && !exists(std.path.join(workspace.root, rel)) {
+            return .All
+        }
+        if seen.insert(rel.clone()) { ws_paths.push(rel) }
+    }
+    workspace.affected_scope_for_paths(game, ws_paths)
+}
+
+priv fn run_git_bytes(folder: str, git: str, words: Vec<str>) -> Vec<u8> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let out = std.sys.run_bytes(git_command(folder, git, words), 0) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    if out.spawn is .Some(err) { fail stop_on_io(err) }
+    if !(out.status is .Code { code: 0 }) {
+        let err_buf = std.bytes.Bytes.with_capacity(out.stderr.len())
+        err_buf.push_bytes(out.stderr.view_of())
+        let msg: str = err_buf.into_str_lossy().trim().clone()
+        fail Stopped { reason: if msg == "" { "git failed" } else { msg } }
+    }
+    out.stdout
+}
+
 /// Fails when a game's `package.blood` does not allow the two symbols of its entry file. Blood would
 /// name a file the author did not write.
 pub fn GameWorkspace.check_symbols(workspace: GameWorkspace) fails { Stopped } {

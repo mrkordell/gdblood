@@ -5,7 +5,7 @@ namespace gdblood_cli
 // not looked at.
 
 pub const CHECK_USAGE: str = """
-    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--test-timeout SECONDS] [--targets LIST] [--quick]
+    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--test-timeout SECONDS] [--targets LIST] [--affected[=BASE]] [--quick]
 
     Steps. The first three find all mistakes in the code at once, and each of the others waits for those before it:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
@@ -23,6 +23,8 @@ pub const CHECK_USAGE: str = """
     --test-timeout SECONDS (or GDBLOOD_TEST_TIMEOUT) sets the per-test timeout passed to `blood test --timeout`.
     --targets LIST (for example `linux,macos,windows` or `all`) verifies cross-target builds in `.gdblood/cross/<target>/`
     without touching native editor libraries, and exits 2 with setup hints if a requested cross SDK is missing.
+    --affected (uncommitted changes vs HEAD) or --affected=BASE scopes Blood tests to packages affected by git changes
+    (including transitive reverse dependents over deps and test_deps), while still running scenes and run checks.
     --quick stops after the tests (or after `--targets` cross-builds when `--targets` is set). The exit code is 0 for good, 1 for not good, and 2 if it could not check.
     """
 
@@ -51,6 +53,8 @@ priv struct CheckOptions {
     targets: Vec<BuildTarget> = []
     /// Whether `--targets` included `all`.
     targets_all: bool = false
+    /// Git change filter from `--affected` or `--affected=BASE`.
+    affected: Option<AffectedFilter> = .None
 }
 
 /// Per-test timeout from `GDBLOOD_TEST_TIMEOUT`, or `.None` when unset/empty.
@@ -70,6 +74,10 @@ priv struct CheckState {
     done: Vec<str> = []
     /// Workspace packages outside this game's dependency closure, not checked or tested.
     other_packages: Vec<str> = []
+    /// Game packages skipped by `--affected` because no changed files reached them.
+    skipped_packages: Vec<str> = []
+    /// Whether `--affected` narrowed the test scope.
+    affected_active: bool = false
     test_count: u64 = 0
     tests_ran: u64 = 0
     tests_cached: u64 = 0
@@ -143,6 +151,8 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env 
             let (parsed, is_all) = parse_targets_list(value, BuildTarget.host()?)?
             for target in parsed { if !options.targets.contains(target) { options.targets.push(target) } }
             if is_all { options.targets_all = true }
+        } else if parse_affected_flag(word)? is .Some(filter) {
+            options.affected = .Some(filter)
         } else if word.starts_with("-") || options.game != "" {
             fail Stopped { reason: "`check` does not know `$word`\n$CHECK_USAGE" }
         } else {
@@ -240,7 +250,8 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
     let targets_json = if state.cross_targets.is_empty() { "" } else { ",\"cross_targets\":${std.json.encode<Vec<str>>(state.cross_targets)}" }
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\"$targets_json,\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    let skipped_pkgs_json = if !state.affected_active && state.skipped_packages.is_empty() { "" } else { ",\"skipped_packages\":${std.json.encode<Vec<str>>(state.skipped_packages)}" }
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)}$skipped_pkgs_json,\"frames\":${state.frames},\"build\":\"${state.build}\"$targets_json,\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
 }
 
 /// How the `tests` step is described in `GOOD: ...`.
@@ -297,9 +308,12 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     if !state.other_packages.is_empty() {
         left.push(other_packages_note(state.game, state.other_packages))
     }
+    if !state.skipped_packages.is_empty() {
+        left.push("unaffected packages skipped by --affected: ${some_of(state.skipped_packages)}")
+    }
     if !state.skipped.is_empty() {
         left.push(show_skipped(state.skipped, state.test_count))
-    } else if state.test_count == 0 {
+    } else if state.test_count == 0 && state.skipped_packages.is_empty() {
         left.push("the rules of the game: it has no tests")
     }
     if !state.done.contains("run") {
@@ -330,12 +344,16 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     for target in requested_targets {
         let _ = prepare_cross_toolchain(target, workspace.root)?
     }
+    let test_scope = match options.affected {
+        .Some(filter) => workspace.resolve_affected_scope(game, filter)?
+        .None => TestScope.All
+    }
     let begin = std.sys.Clock.now()
     let has_turn = false
     let checked = in_turn(workspace.root) {
         has_turn = true
         state.note_turn(begin)
-        check_code(workspace, gdblood, game, options.is_quick, options.test_timeout, mut state)?
+        check_code(workspace, gdblood, game, options.is_quick, options.test_timeout, test_scope, mut state)?
     } catch {
         Stopped { reason } => {
             if !has_turn { state.note_turn(begin) }
@@ -431,7 +449,7 @@ priv struct CheckedCode {
 }
 
 /// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
-priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, test_scope: TestScope, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     state.game = game.package.clone()
     state.other_packages = other_workspace_packages(workspace, game)
     let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
@@ -456,7 +474,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick:
     if !is_quick || !has_error(found) { knowledge.add_edits(mut found)? }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
-    for problem in check_tests(mut knowledge, test_timeout, mut state)? { found.push(problem.clone()) }
+    for problem in check_tests(mut knowledge, test_timeout, test_scope, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("tests")
     CheckedCode { found, knowledge: .Some(knowledge) }
@@ -662,8 +680,17 @@ priv fn GameKnowledge.trace_generated(k: GameKnowledge, mut problems: Vec<Proble
 }
 
 /// Runs the game's tests as `gdblood test` does, so that the two never differ.
-priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let packages = k.workspace.packages_of(k.game)
+priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, test_scope: TestScope, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let all_packages = k.workspace.packages_of(k.game)
+    let packages: Vec<str> = match test_scope {
+        .All => all_packages.clone()
+        .Packages { packages: scoped } => {
+            state.affected_active = true
+            state.skipped_packages = [pkg.clone() for pkg in all_packages if !scoped.contains(pkg)]
+            if scoped.is_empty() { return [] }
+            scoped
+        }
+    }
     let written: u64 = 0
     for package in packages { written += k.source.count_tests(package) }
     if written == 0 { return [] }
@@ -672,7 +699,11 @@ priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: 
         words.push("--timeout")
         words.push("$seconds")
     }
-    for package in tested_packages(k.workspace, k.game) { words.push(package.clone()) }
+    let blood_targets: Vec<str> = match test_scope {
+        .All => tested_packages(k.workspace, k.game)
+        .Packages { packages: scoped } => scoped
+    }
+    for package in blood_targets { words.push(package.clone()) }
     let (text, _) = blood_answer(k.workspace.root, words, test_timeout is .None)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
     if report.picked == 0 {
