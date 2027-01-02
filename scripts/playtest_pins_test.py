@@ -182,11 +182,61 @@ func _run() -> void:
 \t\tget_tree().quit(1)
 \t\treturn
 
-\t# 2. Open, draw pen/arrow/box strokes, and submit pin.
+\t# 2. Open, draw a real mouse pen stroke (press -> motion -> release) and verify
+\t# the note LineEdit IMMEDIATELY regains keyboard focus after drawing (plus Ctrl+Z stroke undo when empty).
 \t# Note: E2EDriver has a full-screen MOUSE_FILTER_IGNORE PostFxOverlay ColorRect in a deeper CanvasLayer;
 \t# hit-testing MUST skip it and still pick Main/Box/Button!
 \tawait overlay.open_overlay(center)
-\toverlay.add_stroke("pen", [[40.0, 40.0], [90.0, 60.0], [140.0, 90.0]])
+\tvar press := InputEventMouseButton.new()
+\tpress.button_index = MOUSE_BUTTON_LEFT
+\tpress.pressed = true
+\tpress.position = Vector2(40.0, 40.0)
+\tInput.parse_input_event(press)
+\tvar move := InputEventMouseMotion.new()
+\tmove.position = Vector2(120.0, 80.0)
+\tInput.parse_input_event(move)
+\tvar rel := InputEventMouseButton.new()
+\trel.button_index = MOUSE_BUTTON_LEFT
+\trel.pressed = false
+\trel.position = Vector2(140.0, 90.0)
+\tInput.parse_input_event(rel)
+\tawait get_tree().process_frame
+\tvar note_edit: LineEdit = overlay._note_edit
+\tif note_edit == null or not note_edit.has_focus():
+\t\tprinterr("PINS_E2E_FAIL: note LineEdit lost focus after mouse pen stroke")
+\t\tget_tree().quit(1)
+\t\treturn
+\tif overlay._strokes.size() != 1:
+\t\tprinterr("PINS_E2E_FAIL: expected 1 mouse stroke, got %d" % overlay._strokes.size())
+\t\tget_tree().quit(1)
+\t\treturn
+\t# Ctrl+Z while note is empty must undo the stroke and keep focus on note_edit.
+\tvar undo_ev := InputEventKey.new()
+\tundo_ev.keycode = KEY_Z
+\tundo_ev.ctrl_pressed = true
+\tundo_ev.pressed = true
+\tInput.parse_input_event(undo_ev)
+\tawait get_tree().process_frame
+\tif overlay._strokes.size() != 0 or not note_edit.has_focus():
+\t\tprinterr("PINS_E2E_FAIL: Ctrl+Z did not undo stroke or lost note focus (strokes=%d focus=%s)" % [overlay._strokes.size(), str(note_edit.has_focus())])
+\t\tget_tree().quit(1)
+\t\treturn
+\t# Real typing immediately after a stroke must reach _note_edit without clicking it.
+\tInput.parse_input_event(press)
+\tInput.parse_input_event(move)
+\tInput.parse_input_event(rel)
+\tawait get_tree().process_frame
+\tvar key_ev := InputEventKey.new()
+\tkey_ev.keycode = KEY_A
+\tkey_ev.unicode = 65
+\tkey_ev.pressed = true
+\tInput.parse_input_event(key_ev)
+\tawait get_tree().process_frame
+\tif note_edit.text != "A":
+\t\tprinterr("PINS_E2E_FAIL: typing after pen stroke did not reach note_edit (got '%s')" % note_edit.text)
+\t\tget_tree().quit(1)
+\t\treturn
+\tnote_edit.text = ""
 \toverlay.add_stroke("arrow", [[100.0, 120.0], [220.0, 160.0]])
 \toverlay.add_stroke("box", [[60.0, 80.0], [240.0, 200.0]])
 \tvar saved: Dictionary = await overlay.submit_pin("Button misaligned on click")
@@ -197,6 +247,15 @@ func _run() -> void:
 \tif overlay.is_overlay_open() or get_tree().paused:
 \t\tprinterr("PINS_E2E_FAIL: submit_pin did not close overlay and resume game")
 \t\tget_tree().quit(1)
+\t\treturn
+\tif mode == "no_inspect":
+\t\tvar toast_text := str(overlay._toast_label.text) if overlay._toast_label != null else ""
+\t\tif not toast_text.contains("GDBLOOD_INSPECT=1"):
+\t\t\tprinterr("PINS_E2E_FAIL: expected GDBLOOD_INSPECT=1 hint in toast, got '%s'" % toast_text)
+\t\t\tget_tree().quit(1)
+\t\t\treturn
+\t\tprint("PINS_E2E_NO_INSPECT_OK:" + str(saved.get("id", "")))
+\t\tget_tree().quit(0)
 \t\treturn
 
 \t# 3. Captured-mouse 3D target picking: add a 3D Camera + Wall + center crosshair Label under MOUSE_MODE_CAPTURED;
@@ -314,7 +373,7 @@ def main() -> int:
         "GDBLOOD_PIN_GAME": "pins_demo",
         "GDBLOOD_PIN_CHANNEL": "playtest",
         "GDBLOOD_PIN_BUILD_ID": "bld_e2e_01",
-        "GDBLOOD_PIN_VERSION": "0.8.3",
+        "GDBLOOD_PIN_VERSION": "0.8.4",
         "GDBLOOD_PIN_COMMIT": "deadbeef",
         "PINS_E2E_MODE": "capture",
         "GDBLOOD_SAY_BUILD": None,
@@ -358,7 +417,7 @@ def main() -> int:
     assert pin["build"]["game"] == "pins_demo", pin
     assert pin["build"]["channel"] == "playtest", pin
     assert pin["build"]["build_id"] == "bld_e2e_01", pin
-    assert pin["build"]["version"] == "0.8.3", pin
+    assert pin["build"]["version"] == "0.8.4", pin
     assert pin["build"]["git_commit"] == "deadbeef", pin
     assert pin["renderer"]["method"], pin
 
@@ -431,7 +490,30 @@ def main() -> int:
     )
     assert "PINS_E2E_ABSENT_OK" in (hl_proc.stdout + hl_proc.stderr), hl_proc.stdout + hl_proc.stderr
 
-    print("ok: playtest pins live E2E test passed (auto-attach, clean+annotated PNG, @save_state, pin.json v1, --from-file -> play run, GDBLOOD_PINS=0 & headless guards)")
+    # 5. Verify plain debug run WITHOUT GDBLOOD_INSPECT=1 explains missing @save_state in pin.json + toast.
+    no_inspect_outbox = WORK / "pin_outbox_no_inspect"
+    if no_inspect_outbox.exists():
+        shutil.rmtree(no_inspect_outbox)
+    no_inspect_outbox.mkdir(parents=True)
+    ni_env = {
+        **capture_env,
+        "GDBLOOD_PIN_OUTBOX": str(no_inspect_outbox),
+        "GDBLOOD_INSPECT": None,
+        "PINS_E2E_MODE": "no_inspect",
+    }
+    ni_proc = run_cmd(
+        godot_graphical_cmd(GODOT, ["--path", str(game_dir / "godot"), "res://e2e_driver.tscn"]),
+        cwd=game_dir,
+        env=ni_env,
+    )
+    assert "PINS_E2E_NO_INSPECT_OK:" in (ni_proc.stdout + ni_proc.stderr), ni_proc.stdout + ni_proc.stderr
+    ni_pins = sorted(no_inspect_outbox.glob("pin_*.json"))
+    assert len(ni_pins) == 1, ni_pins
+    ni_data = json.loads(ni_pins[0].read_text())
+    assert not ni_data.get("save_path"), ni_data
+    assert "GDBLOOD_INSPECT=1" in ni_data.get("save_state_note", ""), ni_data
+
+    print("ok: playtest pins live E2E test passed (auto-attach, post-stroke focus + Ctrl+Z, clean+annotated PNG, @save_state, no-inspect hint, pin.json v1, --from-file -> play run, GDBLOOD_PINS=0 & headless guards)")
     return 0
 
 
