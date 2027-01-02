@@ -179,6 +179,25 @@ test "play lint validates Track 1 --renderer and --display start options" {
     }
 }
 
+test "play lint handles Track 3 save-state, pins flags, and forbids reload inside scripts" {
+    provide { std.sys.SystemFs } {
+        let valid = """
+            start --headless
+            save-state .gdblood/checkpoint.save
+            pins --to-test pin-1 out.play
+            pins --from-file exported.json out.play
+            expect still true
+            """
+        assert lint_play_text("tests/t3.play", valid).is_empty()
+
+        let missing_arg = lint_play_text("tests/t3_missing.play", "start --headless\nsave-state\nexpect still true\n")
+        assert missing_arg.len() == 1 && missing_arg[0].code == "missing_argument"
+
+        let bad_reload = lint_play_text("tests/t3_reload.play", "start --headless\nreload --replay\nexpect still true\n")
+        assert bad_reload.len() == 1 && bad_reload[0].code == "forbidden_verb"
+    }
+}
+
 test "PLAY_USAGE documents Track 2 verbs while staying concise" {
     let lines = PLAY_USAGE.trim().lines()
     assert lines[0].starts_with("Usage: gdblood play start")

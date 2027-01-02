@@ -97,7 +97,7 @@ test "standalone @query binds as a method and rejects mut, unit return, double m
     assert ok.class_docs[0].contains("name=\"read_count\"")
 
     // Forbidden alongside other markers.
-    for other in ["method", "handler", "steps", "background"] {
+    for other in ["method", "handler", "steps", "background", "save_state"] {
         assert problems_of(plan_with("/// @$other\n/// @query\npub fn Counter.bad(me: Counter) -> i64 { 0 }")).contains("one marker is enough")
     }
     // Rejects () return, mut parameter, and obvious body mutations.
@@ -234,6 +234,12 @@ test "what tells play about a place has the same name in every class" {
     let taking = plan_with("/// @load_save\npub fn Counter.load($me, move path: str) -> Result<str, str> { .Ok(\"\") }")
     assert problems_of(taking) == "" && taking.files[0].text.contains("{ me, move _1 => gdblood.load_result(Counter.load(me, move _1)) }")
     assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
+    let saving = plan_with("/// @save_state\npub fn Counter.save($me, path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(saving) == ""
+    assert saving.files[0].text.contains("m.method1(\"_play_save_state\", [\"path\"], { me, path => gdblood.load_result(Counter.save(me, path)) })")
+    let taking_save = plan_with("/// @save_state\npub fn Counter.save($me, move path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(taking_save) == "" && taking_save.files[0].text.contains("{ me, move _1 => gdblood.load_result(Counter.save(me, move _1)) }")
+    assert only_says(plan_with("/// @save_state\npub fn Counter.save($me, path: str) -> bool { true }"), "return `Result<str, str>`")
     assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
     assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")
     let aliased2d = plan_with("""

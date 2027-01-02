@@ -64,7 +64,11 @@ pub struct GameCommand {
 pub const COMMANDS_NAMESPACE: str = "game_commands"
 
 // What `gdblood game` itself takes, so that no argument can have the name.
-priv const TAKEN_OPTIONS: Vec<str> = ["game", "help", "jobs", "json", "limit", "only", "out", "set", "show", "skip", "tolerance", "with"]
+priv const TAKEN_OPTIONS: Vec<str> = ["game", "help", "jobs", "json", "limit", "lto", "only", "out", "set", "show", "skip", "tolerance", "trace", "with"]
+
+priv fn is_tasks_service(service: str) -> bool { service == "std.tasks.Tasks" || service == "Tasks" }
+
+priv fn is_trace_service(service: str) -> bool { service == "gdblood_state.Trace" || service == "Trace" }
 
 priv const CASE_INPUT: str = "CaseInput"
 priv const CASE_PLACES: str = "CasePlaces"
@@ -83,6 +87,8 @@ pub fn Source.find_commands(source: Source, mut plan: GeneratedPlan) -> Vec<Game
 priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclaration, mut plan: GeneratedPlan) -> Option<GameCommand> {
     let file = source.files[function.file]
     let name = own_name(function)
+    let has_tasks = function.needs.any({ service => is_tasks_service(service) })
+    let has_trace = function.needs.any({ service => is_trace_service(service) })
     let refusal = if function.namespace_name == "" {
         "the file needs a namespace before a function can be a command"
     } else if file.is_test() {
@@ -91,8 +97,10 @@ priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclar
         "`$name` has to be `pub` to be a command"
     } else if function.is_generic {
         "`$name` takes a type, and a command cannot. Write a function for one type"
-    } else if function.needs.any({ service => service != "std.tasks.Tasks" && service != "Tasks" }) {
-        "`$name` needs ${std.text.join(function.needs, ", ")}, and a command runs without Godot and gets everything as arguments. It may only need `std.tasks.Tasks`"
+    } else if function.needs.any({ service => !is_tasks_service(service) && !is_trace_service(service) }) {
+        "`$name` needs ${std.text.join(function.needs, ", ")}, and a command runs without Godot and gets everything as arguments. It may only need `std.tasks.Tasks` or `gdblood_state.Trace`"
+    } else if has_tasks && has_trace {
+        "`$name` needs both `std.tasks.Tasks` and `gdblood_state.Trace`, and parallel task scheduling would record traced decisions in non-deterministic order. Trace a deterministic single-threaded entry point or remove one of the two services"
     } else { "" }
     if refusal != "" {
         plan.report(file, function.line, refusal)
@@ -280,8 +288,15 @@ pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: G
         "        let done = match call.command {"
     ] { code.file.push_line(line) }
     for i in 0..own.len() {
+        let needs = source.declared.functions[own[i].function].needs
+        let has_tasks = needs.any({ service => is_tasks_service(service) })
+        let has_trace = needs.any({ service => is_trace_service(service) })
         let call = "try command$i(mut call)"
-        if !source.declared.functions[own[i].function].needs.is_empty() { call = "provide { std.tasks.PoolTasks } { $call }" }
+        if has_tasks {
+            call = "provide { std.tasks.PoolTasks } { $call }"
+        } else if has_trace {
+            call = "if call.trace_out != \"\" { provide { gdblood.CaseTraceBuffer } { $call } } else { provide { gdblood.CaseTraceOff } { $call } }"
+        }
         code.file.push_line("            ${std.json.encode<str>(own[i].name)} => $call")
     }
     for line in ["            _ => return 2", "        }", "        runs.note(call, move done)", "    }", "    runs.status", "}"] { code.file.push_line(line) }
@@ -318,9 +333,11 @@ priv fn Source.checked_call(source: Source, command: GameCommand, passed: Vec<st
 
 priv fn Source.write_command(source: Source, command: GameCommand, index: u64, mut code: CommandCode, mut plan: GeneratedPlan) {
     let function = source.declared.functions[command.function]
-    let tasks: str = if function.needs.is_empty() { "" } else { ", std.tasks.Tasks" }
+    let has_tasks = function.needs.any({ service => is_tasks_service(service) })
+    let has_trace = function.needs.any({ service => is_trace_service(service) })
+    let extra_needs: str = if has_tasks { ", std.tasks.Tasks" } else if has_trace { ", gdblood.CaseTrace" } else { "" }
     code.push(command, source, "")
-    code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio$tasks } fails { gdblood.CaseStopped } {")
+    code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio$extra_needs } fails { gdblood.CaseStopped } {")
     for i in 0..command.arguments.len() {
         let argument = command.arguments[i]
         let (name, type_text) = ("a$i", argument.full_type.clone())
@@ -354,6 +371,7 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
     code.push(command, source, if command.changes_first { "    $run" } else { "    let result: ${command.full_result} = $run" })
     let result: str = if command.changes_first { "own0" } else { "result" }
     code.push(command, source, "    call.stop()")
+    if has_trace { code.push(command, source, "    call.flush_trace()?") }
     code.push(command, source, "    let out = call.writer()")
     let is_object = source.plain_struct(function.namespace_name, command.result) is .Some(_)
     // A file has an object, and any other result is its only field.

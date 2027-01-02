@@ -158,3 +158,146 @@ test "compute_metric_stats keeps extreme finite floats strictly finite for RFC 8
     let decoded = std.json.decode<Vec<MetricStats>>(encoded)?
     assert decoded.len() == 2
 }
+
+test "GameOptions parses --trace and --lto and rejects invalid values" {
+    let opts = GameOptions.read(["compare", "sim", "case.json", "--trace", "--lto", "full", "--set", "speed=2.0", "--json"])?
+    assert opts.has_trace
+    assert opts.lto == "full"
+    assert opts.changes.len() == 1 && opts.changes[0] == ("speed", "2.0")
+
+    let run_opts = GameOptions.read(["run", "sim", "case.json", "--trace", "--lto=thin"])?
+    assert run_opts.has_trace && run_opts.lto == "thin"
+
+    let default_opts = GameOptions.read(["run", "sim"])?
+    assert !default_opts.has_trace && default_opts.lto == "off"
+
+    assert (try GameOptions.read(["run", "sim", "--lto", "fast"])).is_err()
+    assert (try GameOptions.read(["profile", "sim", "--lto", "invalid"])).is_err()
+
+    let prof_trace = GameOptions.read(["profile", "sim", "--trace"])?
+    assert (try validate_profile_options(prof_trace)).is_err()
+
+    let prof_lto = GameOptions.read(["profile", "sim", "--lto", "full"])?
+    validate_profile_options(prof_lto)?
+}
+
+test "compare_traces pinpoints first differing decision, handles uninstrumented baselines, and formats text and JSON" {
+    let d0 = TraceDecision {
+        tick: 1
+        actor: 10
+        tag: "ai"
+        seen: "hp=100"
+        options: [TraceChoiceOption { name: "advance", score: 8.0, note: "open" }]
+        choice: "advance"
+        reason: "highest score"
+    }
+    let d1_old = TraceDecision {
+        tick: 2
+        actor: 10
+        tag: "ai"
+        seen: "hp=25"
+        options: [
+            TraceChoiceOption { name: "advance", score: 6.0 }
+            TraceChoiceOption { name: "retreat", score: 5.5 }
+        ]
+        choice: "advance"
+        reason: "still pushing"
+    }
+    let d1_new = TraceDecision {
+        tick: 2
+        actor: 10
+        tag: "ai"
+        seen: "hp=25"
+        options: [
+            TraceChoiceOption { name: "advance", score: 3.0 }
+            TraceChoiceOption { name: "retreat", score: 9.0, note: "low hp" }
+        ]
+        choice: "retreat"
+        reason: "low morale"
+    }
+
+    let diff = compare_traces(
+        LoadedTrace { entries: [d0.clone(), d1_old] },
+        LoadedTrace { entries: [d0.clone(), d1_new.clone()] },
+        "abc1234",
+    )
+    assert diff.is_different()
+    assert diff.kind == "different"
+    assert diff.index == .Some(1)
+    assert diff.tick == .Some(2)
+    assert diff.actor == .Some(10)
+    assert diff.tag == "ai"
+    assert diff.old_choice == "advance" && diff.new_choice == "retreat"
+    assert diff.old_reason == "still pushing" && diff.new_reason == "low morale"
+
+    let text = format_trace_diff(diff)
+    assert text.contains("[#1] tick=2 actor=10 tag=ai")
+    assert text.contains("choice: advance -> retreat")
+    assert text.contains("retreat=9.0 (low hp)")
+    assert text.contains("reason: still pushing -> low morale")
+
+    let round = std.json.decode<TraceDiff>(std.json.encode<TraceDiff>(diff))?
+    assert round.kind == "different" && round.index == .Some(1) && round.new_choice == "retreat"
+
+    let uninst = compare_traces(LoadedTrace { entries: [] }, LoadedTrace { entries: [d0.clone()] }, "oldhash")
+    assert !uninst.is_different() && uninst.kind == "old_uninstrumented"
+    assert uninst.note.contains("predates Trace instrumentation")
+
+    let same = compare_traces(LoadedTrace { entries: [d0.clone()] }, LoadedTrace { entries: [d0.clone()] }, "abc1234")
+    assert !same.is_different() && same.kind == "same"
+
+    let extra = compare_traces(LoadedTrace { entries: [d0.clone()] }, LoadedTrace { entries: [d0.clone(), d1_new.clone()] }, "abc1234")
+    assert extra.is_different() && extra.kind == "extra_in_new" && extra.index == .Some(1)
+
+    let parsed_arr = parse_trace_json("a.trace.json", std.json.encode<Vec<TraceDecision>>([d0.clone()]))?
+    assert parsed_arr.entries.len() == 1 && !parsed_arr.truncated
+
+    let parsed_env = parse_trace_json("b.trace.json", "{\"entries\":[${std.json.encode<TraceDecision>(d0)}],\"truncated\":true,\"dropped\":4}")?
+    assert parsed_env.entries.len() == 1 && parsed_env.truncated && parsed_env.dropped == 4
+}
+
+test "command code generation handles Trace independently from Tasks and rejects Tasks + Trace together" {
+    let trace_only = SourceFile.read(
+        "rules/sim.blood",
+        "rules",
+        """
+        namespace rules
+        /// @command
+        pub fn sim(seed: i64) -> i64 needs { gdblood_state.Trace } { seed }
+        """,
+    )
+    let game_file = SourceFile.read("my_game/main.blood", "my_game", "namespace my_game\n")
+    let plan = plan_generated(
+        [trace_only, game_file],
+        Bindings {},
+        [GamePackages { packages: ["my_game", "rules"] }],
+    )
+    assert plan.problems.is_empty()
+    let cmd_file = plan.files.find({ f => f.file_name == "game_commands.blood" })
+    assert cmd_file is .Some(_)
+    if cmd_file is .Some(generated) {
+        assert generated.text.contains("gdblood.CaseTraceBuffer")
+        assert generated.text.contains("gdblood.CaseTraceOff")
+        assert generated.text.contains("gdblood.CaseTrace")
+        assert generated.text.contains("call.flush_trace()?")
+        assert !generated.text.contains("PoolTasks")
+        assert !generated.text.contains("std.tasks.Tasks")
+        assert !generated.text.contains("gdblood_state.Trace")
+    }
+
+    let both_file = SourceFile.read(
+        "rules/both.blood",
+        "rules",
+        """
+        namespace rules
+        /// @command
+        pub fn bad_sim(seed: i64) -> i64 needs { std.tasks.Tasks, gdblood_state.Trace } { seed }
+        """,
+    )
+    let bad_plan = plan_generated(
+        [both_file, SourceFile.read("my_game/main.blood", "my_game", "namespace my_game\n")],
+        Bindings {},
+        [GamePackages { packages: ["my_game", "rules"] }],
+    )
+    assert bad_plan.problems.any({ p => p.message.contains("std.tasks.Tasks") && p.message.contains("gdblood_state.Trace") && p.message.contains("non-deterministic") })
+}

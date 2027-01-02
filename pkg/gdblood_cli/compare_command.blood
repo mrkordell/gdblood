@@ -11,6 +11,8 @@ pub struct Against {
     /// The program of another version, or results.
     pub program: Option<GameProgram> = .None
     pub results: str = ""
+    /// True when comparing HEAD with `--set` against HEAD without `--set`.
+    pub is_counterfactual: bool = false
 }
 
 /// What came of one case.
@@ -40,6 +42,8 @@ priv struct ComparedCase {
     old_memory: Option<u64> = .None
     /// Numeric leaf pairs `(metric_path, old_value, new_value)` collected when `--stats` is enabled.
     metrics: Vec<(str, f64, f64)> = []
+    /// First differing pure-Blood `Trace` decision when `--trace` is enabled.
+    trace_diff: Option<TraceDiff> = .None
 }
 
 // For more cases than these, only their number is shown.
@@ -95,12 +99,23 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
         return 0
     }
     validate_compare_options(options)?
-    let program = open_program(root, root, gdblood, options.game, here)?
+    let program = open_program(root, root, gdblood, options.game, here, options.lto)?
     let command = find_command(program.commands, options.command)?
     let set = options.cases(command)?
+    // Counterfactual mode: `--set` with no `--with` compares HEAD with `--set` against HEAD without `--set`.
+    let is_counterfactual = options.with == "" && !options.changes.is_empty()
     // Cases that say what they want need nothing else to compare with.
-    let is_wanted = options.with == "" && set.is_of_lines()
-    let against = if is_wanted { Against { label: "what the cases want", name: "the `want` of the case" } } else { find_against(root, gdblood, here, options, program)? }
+    let is_wanted = options.with == "" && !is_counterfactual && set.is_of_lines()
+    if options.has_trace && is_wanted {
+        fail Stopped { reason: "--trace needs a baseline to compare traces against: pass --with COMMIT|FOLDER or --set FIELD=VALUE" }
+    }
+    let against = if is_wanted {
+        Against { label: "what the cases want", name: "the `want` of the case" }
+    } else if is_counterfactual {
+        Against { label: "this code without --set", name: "baseline (without --set)", program: .Some(program.clone()), is_counterfactual: true }
+    } else {
+        find_against(root, gdblood, here, options, program)?
+    }
     if against.results.ends_with(".json") && set.cases.len() > 1 { fail Stopped { reason: "--with ${against.name} is the result of one case, and there are ${set.cases.len()}. Name the folder with all of them" } }
     let folder = results_folder(root)?
     defer remove_results(folder)
@@ -108,11 +123,29 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
     for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
     let cases = set.cases.clone()
     let calls: Vec<CaseCall> = []
-    for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i.new" }) }
+    for i in 0..cases.len() {
+        let words = options.words(command, cases[i])?
+        if options.has_trace {
+            words.push("--trace-out")
+            words.push("$folder/$i.new.trace.json")
+        }
+        calls.push(CaseCall { program: program.path.clone(), words, output: "$folder/$i.new" })
+    }
     if against.program is .Some(other) {
+        let old_options = if against.is_counterfactual {
+            let base = options.clone()
+            base.changes = []
+            base
+        } else {
+            options.clone()
+        }
         let old_command = find_command(other.commands, options.command) catch { Stopped { reason } => fail Stopped { reason: "in ${against.name}, $reason. A commit from before the command cannot run it: compare with files that the older version wrote, --with FOLDER" } }
         for i in 0..cases.len() {
-            let words = options.words(old_command, cases[i]) catch { Stopped { reason } => fail Stopped { reason: "in ${against.name}, $reason" } }
+            let words = old_options.words(old_command, cases[i]) catch { Stopped { reason } => fail Stopped { reason: "in ${against.name}, $reason" } }
+            if options.has_trace {
+                words.push("--trace-out")
+                words.push("$folder/$i.old.trace.json")
+            }
             calls.push(CaseCall { program: other.path.clone(), words, output: "$folder/$i.old" })
         }
     }
@@ -122,8 +155,10 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
     for i in 0..cases.len() {
         let old_end: Option<CaseEnd> = if against.program is .Some(_) { .Some(ends[cases.len() + i].clone()) } else { .None }
         let old_path = if against.program is .Some(_) { "$folder/$i.old.json" } else { find_results(against.results, cases[i], command.name) }
+        let new_trace_path = "$folder/$i.new.trace.json"
+        let old_trace_path = if against.program is .Some(_) { "$folder/$i.old.trace.json" } else { sibling_trace_path(old_path) }
         let wanted: Option<(u64, u64)> = if is_wanted { cases[i].line } else { .None }
-        let answer = compare_case(command, cases[i], set, wanted, against, ends[i], old_end, "$folder/$i.new.json", old_path, options) catch {
+        let answer = compare_case(command, cases[i], set, wanted, against, ends[i], old_end, "$folder/$i.new.json", old_path, new_trace_path, old_trace_path, options) catch {
             Stopped { reason } => ComparedCase { label: cases[i].label(command), status: 2, text: reason }
         }
         if answer.found is .Some(found) && explained < MOST_SHOWN_CASES {
@@ -175,7 +210,7 @@ priv fn find_against(root: str, gdblood: str, here: str, options: GameOptions, p
     if with != "" && exists(with) {
         let path = resolved(with) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
         if !exists(std.path.join(path, "workspace.blood")) { return Against { label: "the results in $with", name: with.clone(), results: with.clone() } }
-        let other = open_program(root, path, gdblood, options.game, path) catch { Stopped { reason } => fail Stopped { reason: "in $with: $reason" } }
+        let other = open_program(root, path, gdblood, options.game, path, options.lto) catch { Stopped { reason } => fail Stopped { reason: "in $with: $reason" } }
         if other.source == program.source { fail Stopped { reason: "the rules in $with are the same as here, nothing compared" } }
         return Against { label: "the code in $with", name: with.clone(), program: .Some(other) }
     }
@@ -197,7 +232,7 @@ priv fn find_against(root: str, gdblood: str, here: str, options: GameOptions, p
             let source = write_commit(root, commit.hash)?
             // Where the command was started says which game is meant, there as here.
             let place = if here.starts_with("$root/") { std.path.join(source, here[root.len() + 1..].clone()) } else { source.clone() }
-            open_program(root, source, gdblood, options.game, place)?
+            open_program(root, source, gdblood, options.game, place, options.lto)?
         }?
     } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
@@ -248,6 +283,8 @@ priv fn compare_case(
     old_end: Option<CaseEnd>,
     new_path: str,
     old_path: str,
+    new_trace_path: str,
+    old_trace_path: str,
     options: GameOptions,
 ) -> ComparedCase needs { std.sys.Fs } fails { Stopped } {
     let answer = ComparedCase { label: one.label(command) }
@@ -297,6 +334,31 @@ priv fn compare_case(
         if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
         answer.found = .Some(FoundDifferences { comparison: found, old, new, has_places: command.has_places, time_field })
     }
+    if options.has_trace {
+        if !exists(old_trace_path) {
+            if against.program is .Some(_) {
+                fail Stopped { reason: "${against.name} did not produce a trace file (.trace.json); it may use an older binary without --trace support" }
+            }
+            fail Stopped { reason: "there is no $old_trace_path to compare traces with (run `gdblood game run --trace --out ...` to record traces)" }
+        }
+        if !exists(new_trace_path) {
+            fail Stopped { reason: "this run did not produce $new_trace_path" }
+        }
+        let old_trace = read_trace_file(old_trace_path)?
+        if old_end is .Some(oe) {
+            old_trace.truncated = old_trace.truncated || oe.trace_truncated
+            if oe.trace_dropped > old_trace.dropped { old_trace.dropped = oe.trace_dropped }
+        }
+        let new_trace = read_trace_file(new_trace_path)?
+        new_trace.truncated = new_trace.truncated || end.trace_truncated
+        if end.trace_dropped > new_trace.dropped { new_trace.dropped = end.trace_dropped }
+        let tdiff = compare_traces(old_trace, new_trace, against.name, options.tolerance)
+        if tdiff.is_different() && answer.status == 0 {
+            answer.status = 1
+            answer.text = "result values match, but traced decisions differ"
+        }
+        answer.trace_diff = .Some(tdiff)
+    }
     answer
 }
 
@@ -311,7 +373,17 @@ priv struct NamedPlace { line: u64, name: str }
 
 /// Runs the case again, for the name of the place that happens first, and to see whether the rule gives the same as before.
 priv fn explain_difference(mut answer: ComparedCase, found: FoundDifferences, call: CaseCall, folder: str, against: str, limit: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let again = CaseCall { program: call.program.clone(), words: call.words.clone(), output: "${call.output}.again" }
+    let words: Vec<str> = []
+    let idx: u64 = 0
+    while idx < call.words.len() {
+        if call.words[idx] == "--trace-out" && idx + 1 < call.words.len() {
+            idx += 2
+            continue
+        }
+        words.push(call.words[idx].clone())
+        idx += 1
+    }
+    let again = CaseCall { program: call.program.clone(), words, output: "${call.output}.again" }
     let first = NamedPlace { line: 0, name: "" }
     let earliest = found.comparison.earliest(found.old, found.time_field)
     if found.has_places {
@@ -354,16 +426,25 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     let inexact: u64 = 0
     let shown: u64 = 0
     let left_out: Vec<str> = []
+    let trace_notes: Vec<str> = []
     for answer in answers {
         if answer.status == 0 {
             same += 1
             inexact += answer.inexact
             for name in answer.left_out { if !left_out.contains(name) { left_out.push(name.clone()) } }
+            if answer.trace_diff is .Some(td) {
+                let note = format_trace_diff(td)
+                if note != "" { trace_notes.push("${answer.label}:\n$note") }
+            }
             continue
         }
         shown += 1
         if shown > MOST_SHOWN_CASES { continue }
         out.push("${answer.label}: ${if answer.status == 2 { "NOT COMPARED: " } else { "" }}${answer.text}\n")
+        if answer.trace_diff is .Some(td) {
+            let note = format_trace_diff(td)
+            if note != "" { out.push(note) }
+        }
         if !answer.marks.is_empty() { out.push("  marked: ${std.text.join(answer.marks, ", ")}\n") }
         if !answer.is_steady { out.push("  NOT STEADY: this code gave two results for the same case, so the difference may not come from your change\n") }
     }
@@ -378,6 +459,7 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     if inexact > 0 { out.push(", $inexact ${if inexact == 1 { "number is" } else { "numbers are" }} not exact") }
     if !left_out.is_empty() { out.push("; not compared: ${std.text.join(left_out, ", ")}") }
     out.push("\n")
+    for note in trace_notes { out.push(note) }
     out
 }
 
@@ -418,7 +500,8 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"memory_bytes\":${std.json.encode<Option<u64>>(one.memory)},\"old_memory_bytes\":${std.json.encode<Option<u64>>(one.old_memory)},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
+        let trace_json = if one.trace_diff is .Some(td) { ",\"trace\":${std.json.encode<TraceDiff>(td)}" } else { "" }
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"memory_bytes\":${std.json.encode<Option<u64>>(one.memory)},\"old_memory_bytes\":${std.json.encode<Option<u64>>(one.old_memory)},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}$trace_json}")
     }
     let stats_json = if has_stats { ",\"stats\":${std.json.encode<Vec<MetricStats>>(stats)}" } else { "" }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]$stats_json}\n"

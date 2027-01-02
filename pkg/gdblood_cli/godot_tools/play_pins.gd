@@ -173,7 +173,7 @@ func _on_prompt_submitted(text: String) -> void:
 	var pos := pending_pos
 	var node: Node = pending_node if (pending_node != null and is_instance_valid(pending_node)) else null
 	_close_prompt(false)
-	save_pin(note, pos, node)
+	await save_pin(note, pos, node)
 
 
 func _in_overlay(node: Node) -> bool:
@@ -227,6 +227,29 @@ func _handle_for_node(node: Node) -> String:
 	return ""
 
 
+func _capture_camera_state() -> Variant:
+	var cam3d := play.root.get_camera_3d()
+	if cam3d != null and is_instance_valid(cam3d):
+		var pos3 := cam3d.global_position
+		var rot3 := cam3d.global_rotation_degrees
+		return {
+			"kind": "3d",
+			"position": [snappedf(pos3.x, 0.001), snappedf(pos3.y, 0.001), snappedf(pos3.z, 0.001)],
+			"rotation_deg": [snappedf(rot3.x, 0.01), snappedf(rot3.y, 0.01), snappedf(rot3.z, 0.01)],
+			"fov": snappedf(cam3d.fov, 0.01),
+		}
+	var cam2d := play.root.get_camera_2d()
+	if cam2d != null and is_instance_valid(cam2d):
+		var pos2 := cam2d.global_position
+		var zoom2 := cam2d.zoom
+		return {
+			"kind": "2d",
+			"position": [snappedf(pos2.x, 0.01), snappedf(pos2.y, 0.01)],
+			"zoom": [snappedf(zoom2.x, 0.001), snappedf(zoom2.y, 0.001)],
+		}
+	return null
+
+
 func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 	var pins_dir := _pins_dir()
 	var mk_err := DirAccess.make_dir_recursive_absolute(pins_dir)
@@ -240,12 +263,15 @@ func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 	var node_path := ""
 	var node_type := ""
 	var node_text := ""
+	var node_visible: Variant = null
 	var handle := ""
 	var rect_arr: Variant = null
 	if node != null and is_instance_valid(node) and not _in_overlay(node):
 		node_path = play.short_path(node)
 		node_type = node.get_class()
 		node_text = play.player.names.words(node)
+		if node is CanvasItem or node is Node3D:
+			node_visible = node.is_visible_in_tree()
 		handle = _handle_for_node(node)
 		var rect_info: Dictionary = play.dvr.node_screen_rect(node)
 		if rect_info.get("ok", false):
@@ -259,10 +285,24 @@ func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 		if cap_err.is_empty():
 			shot_rel = ".gdblood/pins/" + pin_id + ".png"
 
+	var save_rel := ""
+	if play.proofs != null and play.proofs.has_save_state():
+		var save_abs := pins_dir.path_join(pin_id + ".save")
+		var save_res: Dictionary = await play.proofs.try_save_state(save_abs)
+		if save_res.get("ok", false) and FileAccess.file_exists(save_abs):
+			save_rel = ".gdblood/pins/" + pin_id + ".save"
+
+	var seed_str := OS.get_environment("GDBLOOD_PLAY_SEED")
+	var seed_val := int(seed_str) if seed_str.is_valid_int() else 1
 	var state_snap: Dictionary = play.dvr.capture_snapshot().get("nodes", {})
 	var record := {
 		"id": pin_id,
 		"timestamp_ms": ts_ms,
+		"scene": play.dvr._current_scene_path(),
+		"seed": seed_val,
+		"frame": play.frame,
+		"camera": _capture_camera_state(),
+		"commands": play.command_history.duplicate(),
 		"screen_pos": {"x": snappedf(screen_pos.x, 0.1), "y": snappedf(screen_pos.y, 0.1)},
 		"node_path": node_path,
 		"node_type": node_type,
@@ -273,6 +313,35 @@ func save_pin(note: String, screen_pos: Vector2, node: Node) -> Dictionary:
 		"shot_path": shot_rel,
 		"state_snapshot": state_snap,
 	}
+	if node_visible != null:
+		record["node_visible"] = bool(node_visible)
+	if not save_rel.is_empty():
+		record["save_path"] = save_rel
+	if not node_path.is_empty():
+		if not play.last_input_state_before.is_empty() and state_snap.has(node_path) and state_snap[node_path] is Dictionary:
+			var cur_fields: Dictionary = state_snap[node_path]
+			var changed_fields: Array[String] = []
+			if play.last_input_state_before.has(node_path) and play.last_input_state_before[node_path] is Dictionary:
+				var prev_fields: Dictionary = play.last_input_state_before[node_path]
+				for fname in cur_fields.keys():
+					var k := str(fname)
+					if not prev_fields.has(k) or JSON.stringify(cur_fields[fname]) != JSON.stringify(prev_fields[k]):
+						changed_fields.append(k)
+			else:
+				for fname in cur_fields.keys():
+					changed_fields.append(str(fname))
+			changed_fields.sort()
+			record["changed_fields"] = changed_fields
+		if not play.last_input_ui_before.is_empty():
+			if play.last_input_ui_before.has(node_path):
+				var prev_ui: Dictionary = play.last_input_ui_before[node_path]
+				record["node_text_changed"] = node_text != str(prev_ui.get("text", ""))
+				if node_visible != null:
+					record["node_visible_changed"] = bool(node_visible) != bool(prev_ui.get("visible", false))
+			else:
+				record["node_text_changed"] = true
+				if node_visible != null:
+					record["node_visible_changed"] = true
 
 	var json_path := pins_dir.path_join(pin_id + ".json")
 	var write_err: String = play.dvr._write_atomic(json_path, JSON.stringify(record, "  ") + "\n")
@@ -334,7 +403,7 @@ func cmd_pin(rest: String) -> void:
 	else:
 		target_node = _hit_test_control(pos)
 
-	var saved := save_pin(note, pos, target_node)
+	var saved := await save_pin(note, pos, target_node)
 	if saved.has("error"):
 		play.reply.error = str(saved.error)
 		return
@@ -363,7 +432,7 @@ func cmd_pins(rest: String) -> void:
 				d.list_dir_begin()
 				var fname := d.get_next()
 				while not fname.is_empty():
-					if not d.current_is_dir() and fname.begins_with("pin_") and (fname.ends_with(".json") or fname.ends_with(".png") or fname.ends_with(".json.new")):
+					if not d.current_is_dir() and fname.begins_with("pin_") and (fname.ends_with(".json") or fname.ends_with(".png") or fname.ends_with(".save") or fname.ends_with(".json.new")):
 						if DirAccess.remove_absolute(pins_dir.path_join(fname)) == OK and fname.ends_with(".json"):
 							removed += 1
 					fname = d.get_next()

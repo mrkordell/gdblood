@@ -1,0 +1,344 @@
+// Pure-Blood decision trace decoding and first-differing-decision comparison for `gdblood game run/compare --trace`.
+namespace gdblood_cli
+
+/// Mirrors `gdblood_state.TraceOption` JSON layout without coupling `gdblood_cli` to `gdblood_state`.
+@derive(std.Json, Eq)
+pub struct TraceChoiceOption {
+    pub name: str
+    pub score: f64
+    pub note: str = ""
+}
+
+/// Mirrors `gdblood_state.DecisionTrace` JSON layout.
+@derive(std.Json, Eq)
+pub struct TraceDecision {
+    pub tick: i64 = 0
+    pub actor: i64 = 0
+    pub tag: str
+    pub seen: str = ""
+    pub options: Vec<TraceChoiceOption> = []
+    pub choice: str
+    pub reason: str = ""
+}
+
+/// Optional wrapped trace envelope accepted alongside plain `Vec<TraceDecision>` JSON arrays.
+@derive(std.Json)
+priv struct TraceEnvelope {
+    entries: Vec<TraceDecision> = []
+    truncated: bool = false
+    dropped: u64 = 0
+}
+
+/// Decoded `.trace.json` payload plus truncation metadata.
+pub struct LoadedTrace {
+    pub entries: Vec<TraceDecision> = []
+    pub truncated: bool = false
+    pub dropped: u64 = 0
+}
+
+/// First differing decision found between an old/baseline trace and a new trace.
+@derive(std.Json)
+pub struct TraceDiff {
+    /// `"same"`, `"different"`, `"extra_in_new"`, `"extra_in_old"`, `"old_uninstrumented"`, `"new_uninstrumented"`, or `"both_empty"`.
+    pub kind: str
+    pub old_count: u64 = 0
+    pub new_count: u64 = 0
+    pub old_truncated: bool = false
+    pub new_truncated: bool = false
+    @std.Json(omit_empty) pub index: Option<u64> = .None
+    @std.Json(omit_empty) pub tick: Option<i64> = .None
+    @std.Json(omit_empty) pub actor: Option<i64> = .None
+    @std.Json(omit_empty) pub tag: str = ""
+    @std.Json(omit_empty) pub seen: str = ""
+    @std.Json(omit_empty) pub old_seen: str = ""
+    @std.Json(omit_empty) pub new_seen: str = ""
+    @std.Json(omit_empty) pub old_choice: str = ""
+    @std.Json(omit_empty) pub new_choice: str = ""
+    @std.Json(omit_empty) pub old_options: Vec<TraceChoiceOption> = []
+    @std.Json(omit_empty) pub new_options: Vec<TraceChoiceOption> = []
+    @std.Json(omit_empty) pub old_reason: str = ""
+    @std.Json(omit_empty) pub new_reason: str = ""
+    @std.Json(omit_empty) pub old_decision: Option<TraceDecision> = .None
+    @std.Json(omit_empty) pub new_decision: Option<TraceDecision> = .None
+    @std.Json(omit_empty) pub note: str = ""
+}
+
+/// Whether `diff` represents an actual decision divergence.
+pub fn TraceDiff.is_different(diff: TraceDiff) -> bool {
+    diff.kind == "different" || diff.kind == "extra_in_new" || diff.kind == "extra_in_old"
+}
+
+/// Derives the sibling `.trace.json` path for a result `.json` path (`foo.json` -> `foo.trace.json`).
+pub fn sibling_trace_path(result_json_path: str) -> str {
+    if result_json_path.ends_with(".json") {
+        "${result_json_path[0..result_json_path.len() - 5]}.trace.json"
+    } else {
+        "$result_json_path.trace.json"
+    }
+}
+
+/// Decodes a `.trace.json` file as `Vec<TraceDecision>` (or an envelope object with `entries`/`truncated`).
+pub fn read_trace_file(path: str) -> LoadedTrace needs { std.sys.Fs } fails { Stopped } {
+    if !exists(path) {
+        fail Stopped { reason: "there is no $path to compare traces with (run `gdblood game run --trace --out ...` to record traces)" }
+    }
+    let text = read_file(path)?
+    parse_trace_json(path, text)?
+}
+
+pub fn parse_trace_json(path: str, text: str) -> LoadedTrace fails { Stopped } {
+    let trimmed = text.trim()
+    if trimmed == "" {
+        fail Stopped { reason: "$path is empty and cannot be read as a trace" }
+    }
+    if trimmed.starts_with("[") {
+        let entries = std.json.decode<Vec<TraceDecision>>(trimmed) catch {
+            std.json.Bad { at, field, expected, found } => {
+                fail Stopped { reason: "$path is not valid DecisionTrace JSON: ${std.json.Bad { at, field, expected, found }.format_in(trimmed)}" }
+            }
+        }
+        return LoadedTrace { entries }
+    }
+    if trimmed.starts_with("{") {
+        let env = std.json.decode<TraceEnvelope>(trimmed) catch {
+            std.json.Bad { at, field, expected, found } => {
+                fail Stopped { reason: "$path is not valid DecisionTrace JSON: ${std.json.Bad { at, field, expected, found }.format_in(trimmed)}" }
+            }
+        }
+        return LoadedTrace { entries: env.entries, truncated: env.truncated, dropped: env.dropped }
+    }
+    fail Stopped { reason: "$path must be a JSON array of DecisionTrace records" }
+}
+
+priv fn scores_equal(a: f64, b: f64, tolerance: Option<f64>) -> bool {
+    if a == b { return true }
+    if a != a && b != b { return true }
+    let .Some(tol) = tolerance else { return false }
+    let diff = a - b
+    let mag = if diff < 0.0 { -diff } else { diff }
+    mag <= tol
+}
+
+priv fn options_equal(a: Vec<TraceChoiceOption>, b: Vec<TraceChoiceOption>, tolerance: Option<f64>) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i].name != b[i].name || a[i].note != b[i].note || !scores_equal(a[i].score, b[i].score, tolerance) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn decisions_equal(a: TraceDecision, b: TraceDecision, tolerance: Option<f64>) -> bool {
+    a.tick == b.tick
+        && a.actor == b.actor
+        && a.tag == b.tag
+        && a.seen == b.seen
+        && a.choice == b.choice
+        && a.reason == b.reason
+        && options_equal(a.options, b.options, tolerance)
+}
+
+/// Compares two traced runs and pinpoints the first differing `TraceDecision`.
+pub fn compare_traces(old: LoadedTrace, new: LoadedTrace, against_name: str, tolerance: Option<f64> = .None) -> TraceDiff {
+    let old_n = old.entries.len()
+    let new_n = new.entries.len()
+    if old_n == 0 && new_n == 0 {
+        return TraceDiff {
+            kind: "both_empty"
+            old_count: 0
+            new_count: 0
+            old_truncated: old.truncated
+            new_truncated: new.truncated
+            note: "0 traced decisions in both runs"
+        }
+    }
+    if old_n == 0 && new_n > 0 {
+        return TraceDiff {
+            kind: "old_uninstrumented"
+            old_count: 0
+            new_count: new_n
+            old_truncated: old.truncated
+            new_truncated: new.truncated
+            note: "0 traced decisions in $against_name (predates Trace instrumentation; new recorded $new_n)"
+        }
+    }
+    if old_n > 0 && new_n == 0 {
+        return TraceDiff {
+            kind: "new_uninstrumented"
+            old_count: old_n
+            new_count: 0
+            old_truncated: old.truncated
+            new_truncated: new.truncated
+            note: "0 traced decisions in this code ($against_name recorded $old_n)"
+        }
+    }
+    let shared = std.num.min(old_n, new_n)
+    for i in 0..shared {
+        let a = old.entries[i]
+        let b = new.entries[i]
+        if !decisions_equal(a, b, tolerance) {
+            return TraceDiff {
+                kind: "different"
+                old_count: old_n
+                new_count: new_n
+                old_truncated: old.truncated
+                new_truncated: new.truncated
+                index: .Some(i)
+                tick: .Some(b.tick)
+                actor: .Some(b.actor)
+                tag: b.tag.clone()
+                seen: b.seen.clone()
+                old_seen: a.seen.clone()
+                new_seen: b.seen.clone()
+                old_choice: a.choice.clone()
+                new_choice: b.choice.clone()
+                old_options: a.options.clone()
+                new_options: b.options.clone()
+                old_reason: a.reason.clone()
+                new_reason: b.reason.clone()
+                old_decision: .Some(a.clone())
+                new_decision: .Some(b.clone())
+            }
+        }
+    }
+    if new_n > old_n {
+        let b = new.entries[old_n]
+        return TraceDiff {
+            kind: "extra_in_new"
+            old_count: old_n
+            new_count: new_n
+            old_truncated: old.truncated
+            new_truncated: new.truncated
+            index: .Some(old_n)
+            tick: .Some(b.tick)
+            actor: .Some(b.actor)
+            tag: b.tag.clone()
+            seen: b.seen.clone()
+            new_seen: b.seen.clone()
+            new_choice: b.choice.clone()
+            new_options: b.options.clone()
+            new_reason: b.reason.clone()
+            new_decision: .Some(b.clone())
+            note: "new recorded ${new_n - old_n} more ${if new_n - old_n == 1 { "decision" } else { "decisions" }} after $old_n matching"
+        }
+    }
+    if old_n > new_n {
+        let a = old.entries[new_n]
+        return TraceDiff {
+            kind: "extra_in_old"
+            old_count: old_n
+            new_count: new_n
+            old_truncated: old.truncated
+            new_truncated: new.truncated
+            index: .Some(new_n)
+            tick: .Some(a.tick)
+            actor: .Some(a.actor)
+            tag: a.tag.clone()
+            seen: a.seen.clone()
+            old_seen: a.seen.clone()
+            old_choice: a.choice.clone()
+            old_options: a.options.clone()
+            old_reason: a.reason.clone()
+            old_decision: .Some(a.clone())
+            note: "$against_name recorded ${old_n - new_n} more ${if old_n - new_n == 1 { "decision" } else { "decisions" }} after $new_n matching"
+        }
+    }
+    TraceDiff {
+        kind: "same"
+        old_count: old_n
+        new_count: new_n
+        old_truncated: old.truncated
+        new_truncated: new.truncated
+    }
+}
+
+priv fn format_trace_options(options: Vec<TraceChoiceOption>) -> str {
+    let parts: Vec<str> = []
+    for opt in options {
+        if opt.note != "" {
+            parts.push("${opt.name}=${float_text(opt.score)} (${opt.note})")
+        } else {
+            parts.push("${opt.name}=${float_text(opt.score)}")
+        }
+    }
+    "[${std.text.join(parts, ", ")}]"
+}
+
+/// Formats a `TraceDiff` for human-readable `gdblood game compare --trace` output.
+pub fn format_trace_diff(diff: TraceDiff) -> str {
+    let trunc_note = if diff.old_truncated || diff.new_truncated {
+        "  trace note: truncated at 100000-entry cap\n"
+    } else { "" }
+    match diff.kind {
+        "same" => {
+            if trunc_note != "" { "  trace: ${diff.new_count} matching decisions\n$trunc_note" } else { "" }
+        }
+        "both_empty" | "old_uninstrumented" | "new_uninstrumented" => {
+            "  trace: ${diff.note}\n$trunc_note"
+        }
+        "extra_in_new" => {
+            let idx = diff.index ?? 0
+            let out = "  first differing decision [#$idx] tick=${diff.tick ?? 0} actor=${diff.actor ?? 0} tag=${diff.tag} (extra in new):\n"
+            if diff.seen != "" { out.push("    seen: ${diff.seen}\n") }
+            out.push("    choice: <none> -> ${diff.new_choice}\n")
+            if !diff.new_options.is_empty() { out.push("    options: ${format_trace_options(diff.new_options)}\n") }
+            if diff.new_reason != "" { out.push("    reason: ${diff.new_reason}\n") }
+            "$out$trunc_note"
+        }
+        "extra_in_old" => {
+            let idx = diff.index ?? 0
+            let out = "  first differing decision [#$idx] tick=${diff.tick ?? 0} actor=${diff.actor ?? 0} tag=${diff.tag} (missing in new):\n"
+            if diff.seen != "" { out.push("    seen: ${diff.seen}\n") }
+            out.push("    choice: ${diff.old_choice} -> <none>\n")
+            if !diff.old_options.is_empty() { out.push("    options: ${format_trace_options(diff.old_options)}\n") }
+            if diff.old_reason != "" { out.push("    reason: ${diff.old_reason}\n") }
+            "$out$trunc_note"
+        }
+        _ => {
+            let idx = diff.index ?? 0
+            let header_tick = match diff.old_decision {
+                .Some(old_d) if old_d.tick != (diff.tick ?? 0) => "${old_d.tick}->${diff.tick ?? 0}"
+                _ => "${diff.tick ?? 0}"
+            }
+            let header_actor = match diff.old_decision {
+                .Some(old_d) if old_d.actor != (diff.actor ?? 0) => "${old_d.actor}->${diff.actor ?? 0}"
+                _ => "${diff.actor ?? 0}"
+            }
+            let header_tag = match diff.old_decision {
+                .Some(old_d) if old_d.tag != diff.tag => "${old_d.tag}->${diff.tag}"
+                _ => diff.tag.clone()
+            }
+            let out = "  first differing decision [#$idx] tick=$header_tick actor=$header_actor tag=$header_tag:\n"
+            if diff.old_seen != "" || diff.new_seen != "" {
+                if diff.old_seen == diff.new_seen {
+                    out.push("    seen: ${diff.new_seen}\n")
+                } else {
+                    out.push("    seen: ${diff.old_seen} -> ${diff.new_seen}\n")
+                }
+            }
+            if diff.old_choice == diff.new_choice {
+                out.push("    choice: ${diff.new_choice}\n")
+            } else {
+                out.push("    choice: ${diff.old_choice} -> ${diff.new_choice}\n")
+            }
+            if !diff.old_options.is_empty() || !diff.new_options.is_empty() {
+                let old_opts = format_trace_options(diff.old_options)
+                let new_opts = format_trace_options(diff.new_options)
+                if old_opts == new_opts {
+                    out.push("    options: $new_opts\n")
+                } else {
+                    out.push("    options: $old_opts -> $new_opts\n")
+                }
+            }
+            if diff.old_reason != "" || diff.new_reason != "" {
+                if diff.old_reason == diff.new_reason {
+                    out.push("    reason: ${diff.new_reason}\n")
+                } else {
+                    out.push("    reason: ${diff.old_reason} -> ${diff.new_reason}\n")
+                }
+            }
+            "$out$trunc_note"
+        }
+    }
+}

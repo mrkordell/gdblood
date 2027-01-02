@@ -34,7 +34,7 @@ priv struct OpenHold {
     is_quiet: bool = false
 }
 
-priv const FORBIDDEN_SCRIPT_VERBS: Vec<str> = ["start", "stop", "again", "run", "log", "replay", "lint"]
+priv const FORBIDDEN_SCRIPT_VERBS: Vec<str> = ["start", "stop", "again", "reload", "run", "log", "replay", "lint"]
 priv const START_BOOL_FLAGS: Vec<str> = ["--headless", "--ui-only"]
 priv const START_VALUE_FLAGS: Vec<str> = ["--game", "--save", "--scene", "--size", "--max-fps", "--patience", "--seed", "--renderer", "--display"]
 priv const PLAY_HAND_BUTTONS: Vec<str> = ["left", "right", "middle"]
@@ -355,7 +355,7 @@ priv fn needs_command_arg(verb: str) -> bool {
         || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag"
         || verb == "drag-world" || verb == "hold" || verb == "mouse-delta" || verb == "wheel"
         || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom"
-        || verb == "record" || verb == "say" || verb == "pin"
+        || verb == "record" || verb == "save-state" || verb == "say" || verb == "pin"
 }
 
 priv fn lint_start_line(
@@ -597,7 +597,13 @@ priv fn allowed_flags_for(verb: str) -> Vec<str> {
             flags.push("--clear")
         }
         "pin" => { flags.push("--at") }
-        "pins" => { flags.push("--clear") }
+        "pins" => {
+            flags.push("--clear")
+            flags.push("--to-test")
+            flags.push("--from-file")
+        }
+        "reload" => { flags.push("--replay") }
+        "save-state" => {}
         "record" => { flags.push("--shots") }
         _ => {}
     }
