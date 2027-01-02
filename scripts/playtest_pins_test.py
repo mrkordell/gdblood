@@ -183,6 +183,8 @@ func _run() -> void:
 \t\treturn
 
 \t# 2. Open, draw pen/arrow/box strokes, and submit pin.
+\t# Note: E2EDriver has a full-screen MOUSE_FILTER_IGNORE PostFxOverlay ColorRect in a deeper CanvasLayer;
+\t# hit-testing MUST skip it and still pick Main/Box/Button!
 \tawait overlay.open_overlay(center)
 \toverlay.add_stroke("pen", [[40.0, 40.0], [90.0, 60.0], [140.0, 90.0]])
 \toverlay.add_stroke("arrow", [[100.0, 120.0], [220.0, 160.0]])
@@ -197,7 +199,40 @@ func _run() -> void:
 \t\tget_tree().quit(1)
 \t\treturn
 
-\tprint("PINS_E2E_CAPTURE_OK:" + str(saved.get("id", "")))
+\t# 3. Captured-mouse 3D target picking: add a 3D Camera + Wall + center crosshair Label under MOUSE_MODE_CAPTURED;
+\t# open_overlay() with default pos must snap to center and prefer 3D world_hit collider over crosshair/ColorRect!
+\tvar cam := Camera3D.new()
+\tcam.name = "TestCam3D"
+\tcam.position = Vector3(0.0, 0.0, 5.0)
+\tadd_child(cam)
+\tcam.make_current()
+\tvar wall := StaticBody3D.new()
+\twall.name = "WorldWall"
+\tvar shape := CollisionShape3D.new()
+\tvar box := BoxShape3D.new()
+\tbox.size = Vector3(6.0, 6.0, 1.0)
+\tshape.shape = box
+\twall.add_child(shape)
+\tadd_child(wall)
+\tvar crosshair := Label.new()
+\tcrosshair.name = "Crosshair"
+\tcrosshair.text = "+"
+\tcrosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+\tcrosshair.set_anchors_preset(Control.PRESET_CENTER)
+\tadd_child(crosshair)
+\tawait get_tree().physics_frame
+\tawait get_tree().physics_frame
+\tawait get_tree().process_frame
+\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED
+\tawait overlay.open_overlay()
+\tvar saved3d: Dictionary = await overlay.submit_pin("Wall seam gap")
+\tInput.mouse_mode = Input.MOUSE_MODE_VISIBLE
+\tif saved3d.has("error"):
+\t\tprinterr("PINS_E2E_FAIL: 3D submit_pin error: %s" % str(saved3d["error"]))
+\t\tget_tree().quit(1)
+\t\treturn
+
+\tprint("PINS_E2E_CAPTURE_OK:" + str(saved.get("id", "")) + "," + str(saved3d.get("id", "")))
 \tget_tree().quit(0)
 """
 
@@ -215,6 +250,24 @@ script = ExtResource("2")
 
 [node name="Main" parent="." instance=ExtResource("1")]
 layout_mode = 1
+
+[node name="PostFxLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="PostFxWrapper" type="Control" parent="PostFxLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="VignetteRect" type="ColorRect" parent="PostFxLayer/PostFxWrapper"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.05)
 """
 
 
@@ -261,7 +314,7 @@ def main() -> int:
         "GDBLOOD_PIN_GAME": "pins_demo",
         "GDBLOOD_PIN_CHANNEL": "playtest",
         "GDBLOOD_PIN_BUILD_ID": "bld_e2e_01",
-        "GDBLOOD_PIN_VERSION": "0.8.2",
+        "GDBLOOD_PIN_VERSION": "0.8.3",
         "GDBLOOD_PIN_COMMIT": "deadbeef",
         "PINS_E2E_MODE": "capture",
         "GDBLOOD_SAY_BUILD": None,
@@ -279,13 +332,18 @@ def main() -> int:
     assert "SCRIPT ERROR:" not in combined, f"unexpected SCRIPT ERROR:\n{combined}"
     assert "ObjectDB instances leaked" not in combined, f"leaked Godot objects:\n{combined}"
 
-    # Verify atomic outbox contents (1 pin.json, zero .tmp leftovers).
+    # Verify atomic outbox contents (2 pin.json files, zero .tmp leftovers).
     tmp_files = list(outbox.glob("*.tmp"))
     assert not tmp_files, f"leftover temp files in outbox: {tmp_files}"
     pin_files = sorted(outbox.glob("pin_*.json"))
-    assert len(pin_files) == 1, f"expected 1 pin JSON, found {pin_files}"
-    pin_json_path = pin_files[0]
-    pin = json.loads(pin_json_path.read_text())
+    assert len(pin_files) == 2, f"expected 2 pin JSON files, found {pin_files}"
+    pins_by_note = {}
+    for pf in pin_files:
+        data = json.loads(pf.read_text())
+        pins_by_note[data["note"]] = (pf, data)
+    assert "Button misaligned on click" in pins_by_note and "Wall seam gap" in pins_by_note, pins_by_note.keys()
+    pin_json_path, pin = pins_by_note["Button misaligned on click"]
+    _pin3d_path, pin3d = pins_by_note["Wall seam gap"]
 
     assert pin["schema_version"] == 1, pin
     assert pin["source"] == "playtest", pin
@@ -300,9 +358,16 @@ def main() -> int:
     assert pin["build"]["game"] == "pins_demo", pin
     assert pin["build"]["channel"] == "playtest", pin
     assert pin["build"]["build_id"] == "bld_e2e_01", pin
-    assert pin["build"]["version"] == "0.8.2", pin
+    assert pin["build"]["version"] == "0.8.3", pin
     assert pin["build"]["git_commit"] == "deadbeef", pin
     assert pin["renderer"]["method"], pin
+
+    # Captured-mouse 3D pin must prefer StaticBody3D WorldWall over crosshair / full-screen ColorRect!
+    assert pin3d["node_type"] == "StaticBody3D", pin3d
+    assert pin3d["node_path"].endswith("WorldWall"), pin3d
+    assert isinstance(pin3d.get("world_hit"), dict) and pin3d["world_hit"]["node_path"].endswith("WorldWall"), pin3d
+    assert abs(pin3d["screen_pos"]["x"] - pin3d["viewport_size"][0] * 0.5) <= 1.0, pin3d
+    assert abs(pin3d["screen_pos"]["y"] - pin3d["viewport_size"][1] * 0.5) <= 1.0, pin3d
 
     # Bare relative filenames only.
     shot_name = pin["shot_path"]

@@ -185,9 +185,23 @@ func _in_overlay(node: Node) -> bool:
 	return false
 
 
+static func _is_fullscreen_passthrough_control(ctrl: Control, rect: Rect2, vp_rect: Rect2, text: String) -> bool:
+	if ctrl.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return false
+	if not text.strip_edges().is_empty():
+		return false
+	var vp_area := vp_rect.size.x * vp_rect.size.y
+	if vp_area <= 0.0:
+		return false
+	var clipped := rect.intersection(vp_rect)
+	return (clipped.size.x * clipped.size.y) >= vp_area * 0.5
+
+
 # Hit-tests visible Controls outside `_GdBloodPlayOverlay` at `screen_pos`.
-# Prefers deepest/frontmost leaf controls over full-screen layout containers.
+# Prefers deepest/frontmost leaf controls over full-screen layout containers,
+# skipping full-screen MOUSE_FILTER_IGNORE non-text overlays (e.g. post-FX ColorRects).
 func _hit_test_control(screen_pos: Vector2) -> Node:
+	var vp_rect := play.root.get_visible_rect()
 	var best: Control = null
 	var best_area := INF
 	var best_depth := -1
@@ -202,11 +216,12 @@ func _hit_test_control(screen_pos: Vector2) -> Node:
 			var ctrl: Control = node
 			var rect: Rect2 = ctrl.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, ctrl.size)
 			if rect.size.x > 0.0 and rect.size.y > 0.0 and rect.has_point(screen_pos):
-				var area := rect.size.x * rect.size.y
-				if depth > best_depth or (depth == best_depth and area <= best_area):
-					best = ctrl
-					best_depth = depth
-					best_area = area
+				if not _is_fullscreen_passthrough_control(ctrl, rect, vp_rect, play.player.names.words(ctrl)):
+					var area := rect.size.x * rect.size.y
+					if depth > best_depth or (depth == best_depth and area <= best_area):
+						best = ctrl
+						best_depth = depth
+						best_area = area
 		var children := node.get_children()
 		for i in range(children.size() - 1, -1, -1):
 			stack.append([children[i], depth + 1])

@@ -436,3 +436,26 @@ test "is_engine_bootstrapped and ensure_engine_bootstrapped populate missing .gd
         assert exists("$root/.gdblood/engine/gdblood/package.blood")
     }
 }
+
+test "exclude_filter_blocks_runtime and check_export_presets_text warn on presets stripping playtest_pins.gd" {
+    assert exclude_filter_blocks_runtime("addons/gdblood/*")
+    assert exclude_filter_blocks_runtime("res://addons/gdblood/*")
+    assert exclude_filter_blocks_runtime("*.md, addons/gdblood/*")
+    assert exclude_filter_blocks_runtime("addons/*")
+    assert exclude_filter_blocks_runtime("ADDONS/GDBLOOD/*")
+    assert exclude_filter_blocks_runtime("addons\\gdblood\\*")
+    assert exclude_filter_blocks_runtime("addons/gdblood/runtime/*")
+    assert !exclude_filter_blocks_runtime("")
+    assert !exclude_filter_blocks_runtime("docs/*, *.md")
+    assert !exclude_filter_blocks_runtime("addons/gdblood/export_plugin.gd, addons/gdblood/plugin.cfg")
+    assert !exclude_filter_blocks_runtime("addons/other/*")
+
+    let cfg = "[preset.0]\nname=\"Linux\"\nplatform=\"Linux\"\nexclude_filter=\"addons/gdblood/*\"\n\n[preset.0.options]\nexclude_filter=\"addons/gdblood/*\"\n\n[preset.1]\nexclude_filter=\"*.md, res://addons/gdblood/*\"\nname=\"macOS\"\n\n[preset.2]\nname=\"Clean\"\nexclude_filter=\"docs/*, *.md\"\n"
+    let found = check_export_presets_text("godot", cfg)
+    assert found.len() == 2
+    assert found[0].kind == "warning" && !found[0].is_error()
+    assert found[0].file == "godot/export_presets.cfg" && found[0].line == 4
+    assert found[0].message.contains("Linux") && found[0].message.contains("addons/gdblood/runtime/playtest_pins.gd")
+    assert found[1].kind == "warning" && !found[1].is_error()
+    assert found[1].line == 10 && found[1].message.contains("macOS")
+}

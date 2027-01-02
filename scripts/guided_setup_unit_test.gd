@@ -243,6 +243,25 @@ func _initialize() -> void:
 		_expect(not plugin_script.should_skip_export_file(rt_path, playtest_include), "should_skip_export_file keeps runtime file on playtest export: " + rt_path)
 		_expect(not plugin_script.should_skip_export_file(rt_path, debug_flag_include), "should_skip_export_file keeps runtime file on debug export: " + rt_path)
 
+	# 8d. Export preset exclude_filter warning check: catches patterns stripping runtime/playtest_pins.gd.
+	for bad_filter: String in [
+		"addons/gdblood/*",
+		"res://addons/gdblood/*",
+		"*.md, addons/gdblood/*",
+		"addons/*",
+		"ADDONS/GDBLOOD/*",
+		"addons\\gdblood\\*",
+		"addons/gdblood/runtime/*",
+	]:
+		_expect(plugin_script.exclude_filter_blocks_runtime(bad_filter), "exclude_filter_blocks_runtime catches " + bad_filter)
+	for ok_filter: String in [
+		"",
+		"docs/*, *.md",
+		"addons/gdblood/export_plugin.gd, addons/gdblood/plugin.cfg",
+		"addons/other/*",
+	]:
+		_expect(not plugin_script.exclude_filter_blocks_runtime(ok_filter), "exclude_filter_blocks_runtime allows " + ok_filter)
+
 	# 9. SetupDialog instantiation, transparent install preview, live checklist updates, prebuilt button gating, and signals.
 	var dialog: AcceptDialog = dialog_script.new()
 	root.add_child(dialog)
