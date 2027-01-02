@@ -64,10 +64,10 @@ func turn(button: int, is_down: bool, at: Vector2, outlet: Viewport = null) -> v
 	send(event, at, outlet)
 
 
-func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
+func send(event: InputEventMouse, at: Vector2, outlet: Viewport, force_counts := false) -> void:
 	modify(event, modifiers)
 	# A mouse that only passes by lights things up, and nobody meant that.
-	var counts := not event is InputEventMouseMotion or held != 0 or is_hovering
+	var counts := force_counts or not event is InputEventMouseMotion or held != 0 or is_hovering
 	if outlet:
 		var to_vp: Transform2D = outlet.get_final_transform()
 		event.position = to_vp * at
@@ -292,6 +292,9 @@ func is_taken(verb: String, rest: String) -> bool:
 		"click", "click-world", "drag", "hold":
 			if verb != "hold" or not keys_in(rest):
 				name = split_hands(rest)[1].get("button", "")
+		"drag-world":
+			var dw_tokens := Array(rest.split(" ", false)).map(func(t): return t.to_lower())
+			name = "right" if "right" in dw_tokens else "middle" if "middle" in dw_tokens else "left"
 		"key":
 			var keys := keys_in(rest)
 			name = keys[-1] if keys else ""
@@ -642,8 +645,53 @@ func scroll_to(control: Control) -> String:
 	return ", after scrolling %s" % " and ".join(moved) if moved else ""
 
 
-# A place `320,200`, a `@N` session handle, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
+# Deterministically sorted nodes in a Godot group (excluding play overlays).
+func _group_nodes(group_name: String) -> Array[Node]:
+	var found: Array[Node] = []
+	for node in play.get_nodes_in_group(group_name):
+		if node != null and is_instance_valid(node) and node.is_inside_tree():
+			if play.dvr != null and play.dvr._in_overlay_tree(node):
+				continue
+			found.append(node)
+	found.sort_custom(func(a, b): return str(a.get_path()) < str(b.get_path()))
+	return found
+
+
+func _pick_group_node(selector: String, pick_index := -1) -> Node:
+	var group_name := selector.substr("group:".length()).strip_edges()
+	if group_name.is_empty():
+		play.reply.error = "group selector needs a group name, e.g. `group:enemies`"
+		return null
+	var found := _group_nodes(group_name)
+	if found.is_empty():
+		play.reply.error = "no nodes in group \"%s\"" % group_name
+		return null
+	if found.size() == 1:
+		if pick_index > 0:
+			set_ambiguous_error(found, "--index %d is out of range for 1 node in group \"%s\" (0..0)" % [pick_index, group_name])
+			return null
+		return found[0]
+	if pick_index >= 0:
+		if pick_index >= found.size():
+			set_ambiguous_error(found, "--index %d is out of range for %d nodes in group \"%s\" (0..%d)" % [pick_index, found.size(), group_name, found.size() - 1])
+			return null
+		return found[pick_index]
+	set_ambiguous_error(found, "%d nodes in group \"%s\". Pass `--index N` (0..%d) or use a path: %s" % [
+		found.size(),
+		group_name,
+		found.size() - 1,
+		", ".join(found.slice(0, 8).map(name_of)),
+	])
+	return null
+
+
+# A place `320,200`, a `@N` session handle, `group:<name>`, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
 func place_of(text: String, pick_index := -1, check_blocked := false) -> Dictionary:
+	if text.begins_with("group:"):
+		var grouped := _pick_group_node(text, pick_index)
+		if grouped == null:
+			return {}
+		return await _place_of_node(grouped, check_blocked)
 	if play.handles and play.handles.is_handle(text):
 		var target: Node = play.node_for(text)
 		if target == null:
@@ -1049,7 +1097,7 @@ func with_changes(act: Callable) -> void:
 	var earlier: Dictionary = changes.look()
 	await play.frames(1)
 	var before: Dictionary = changes.look()
-	changes.ahead = changes.count(earlier, before)
+	changes.ahead = [] if not kept.is_empty() else changes.count(earlier, before)
 	play.proofs.ask_before()
 	play.proofs.watch_bodies()
 	await act.call()
@@ -1140,6 +1188,20 @@ func press(wanted: String, frames: int) -> void:
 		return
 	var pick_index: int = idx_info.index
 	wanted = unquoted(idx_info.text)
+	if wanted.begins_with("group:"):
+		var target := _pick_group_node(wanted, pick_index)
+		if target == null:
+			return
+		if target is BaseButton:
+			if can_press(target):
+				await with_changes(press_button.bind(target, frames))
+		elif target is Control:
+			await press_listener(target, frames)
+		else:
+			var place: Dictionary = await _place_of_node(target)
+			if place:
+				await with_changes(click_at.bind(place, read_hands([]), frames))
+		return
 	if play.handles and play.handles.is_handle(wanted):
 		var target: Node = play.node_for(wanted)
 		if target == null:
@@ -1792,8 +1854,64 @@ func hold_key(code: int, frames: int) -> void:
 	await play.frames(1)
 
 
+# Captured-mouse / relative motion: `mouse-delta dx,dy [steps N]`
+func mouse_delta(what: String) -> void:
+	var tokens := Array(what.strip_edges().split(" ", false))
+	if tokens.is_empty():
+		play.reply.error = "write it as: mouse-delta dx,dy [steps N]"
+		return
+	var parsed: Variant = _parse_vec2(tokens[0])
+	if not (parsed is Vector2):
+		play.reply.error = "`mouse-delta` needs finite coordinates dx,dy, e.g. `mouse-delta 60,-20`"
+		return
+	var delta: Vector2 = parsed
+	var steps := 1
+	if tokens.size() == 3 and tokens[1].to_lower() == "steps":
+		if not tokens[2].is_valid_int():
+			play.reply.error = "`mouse-delta` steps must be an integer between 1 and 600"
+			return
+		steps = int(tokens[2])
+		if steps <= 0 or steps > 600:
+			play.reply.error = "`mouse-delta` steps must be between 1 and 600, got %d" % steps
+			return
+	elif tokens.size() != 1:
+		play.reply.error = "write it as: mouse-delta dx,dy [steps N]"
+		return
+	await with_changes(_apply_mouse_delta.bind(delta, steps))
+
+
+func _apply_mouse_delta(delta: Vector2, steps: int) -> void:
+	var accum := Vector2.ZERO
+	var win_size := play.root.get_visible_rect().size
+	var max_x := maxf(0.0, win_size.x - 1.0)
+	var max_y := maxf(0.0, win_size.y - 1.0)
+	for i in steps:
+		var target_total := delta * (float(i + 1) / float(steps))
+		var chunk := target_total - accum
+		accum = target_total
+		var pos := mouse
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if win_size.x > 0.0 and win_size.y > 0.0:
+				if not Rect2(Vector2.ZERO, win_size).has_point(pos) or pos == Vector2.ZERO:
+					pos = win_size * 0.5
+				pos = Vector2(clampf(pos.x, 0.0, max_x), clampf(pos.y, 0.0, max_y))
+		else:
+			pos = pos + chunk
+			if win_size.x > 0.0 and win_size.y > 0.0:
+				pos = Vector2(clampf(pos.x, 0.0, max_x), clampf(pos.y, 0.0, max_y))
+		mouse = pos
+		outlet_now = null
+		var event := InputEventMouseMotion.new()
+		event.button_mask = held
+		event.relative = chunk
+		send(event, pos, null, true)
+		await play.frames(1)
+	play.reply.text = "moved mouse by (%s)%s" % [_fmt_vec2(delta), " over %d steps" % steps if steps > 1 else ""]
+	play.reply.value = {"dx": delta.x, "dy": delta.y, "steps": steps, "mouse": play.plain(mouse)}
+
+
 # ---------------------------------------------------------------------------
-# 3D world clicking, hovering, and camera staging
+# 3D and 2D world clicking, hovering, dragging, and camera staging
 # ---------------------------------------------------------------------------
 
 func _fmt_vec3(v: Vector3) -> String:
@@ -1825,12 +1943,21 @@ func _world_center_of(node: Node3D) -> Vector3:
 	return node.global_position
 
 
-# Resolves `<x,y,z | Node3D | @N | @place>` into a 3D world target dictionary without requiring on-screen visibility.
-func _resolve_world_target(text: String) -> Dictionary:
+# Resolves `<x,y,z | Node3D | @N | @place | group:<name>>` into a 3D world target dictionary without requiring on-screen visibility.
+func _resolve_world_target(text: String, pick_index := -1) -> Dictionary:
 	var wanted := unquoted(text.strip_edges())
 	if wanted.is_empty():
-		play.reply.error = "needs a 3D target: x,y,z, Node3D path/name, @N handle, or @place"
+		play.reply.error = "needs a 3D target: x,y,z, Node3D path/name, @N handle, @place, or group:<name>"
 		return {}
+	if wanted.begins_with("group:"):
+		var grouped := _pick_group_node(wanted, pick_index)
+		if grouped == null:
+			return {}
+		if not (grouped is Node3D):
+			play.reply.error = "%s (%s) is not a Node3D" % [name_of(grouped), grouped.get_class()]
+			return {}
+		var n3 := grouped as Node3D
+		return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
 	var parsed: Variant = _parse_vec3(wanted)
 	if parsed is Vector3:
 		var pt: Vector3 = parsed
@@ -1846,7 +1973,7 @@ func _resolve_world_target(text: String) -> Dictionary:
 		var n3 := target as Node3D
 		return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
 	if wanted.begins_with("@"):
-		var named_place: Dictionary = things.world_point_of(wanted)
+		var named_place: Dictionary = things.world_point_of(wanted, false)
 		if named_place.has("error"):
 			play.reply.error = str(named_place.error)
 			return {}
@@ -1868,7 +1995,7 @@ func _resolve_world_target(text: String) -> Dictionary:
 		if node is Node3D:
 			var n3 := node as Node3D
 			return {"kind": "node", "point": _world_center_of(n3), "label": name_of(n3), "cure_target": play.short_path(n3), "node": n3, "thing": null}
-		var place_hit: Dictionary = things.world_point_of(wanted)
+		var place_hit: Dictionary = things.world_point_of(wanted, false)
 		if place_hit.has("point"):
 			var pt: Vector3 = place_hit.point
 			return {"kind": "place", "point": pt, "label": str(place_hit.label), "cure_target": _fmt_vec3(pt), "node": place_hit.node, "thing": place_hit.thing}
@@ -1876,15 +2003,201 @@ func _resolve_world_target(text: String) -> Dictionary:
 		return {}
 	var unknown_err: String = play.reply.error
 	play.reply.erase("error")
-	var by_place: Dictionary = things.world_point_of(wanted)
+	var by_place: Dictionary = things.world_point_of(wanted, false)
 	if by_place.has("error"):
 		play.reply.error = str(by_place.error)
 		return {}
 	if by_place.has("point"):
 		var pt: Vector3 = by_place.point
 		return {"kind": "place", "point": pt, "label": str(by_place.label), "cure_target": _fmt_vec3(pt), "node": by_place.node, "thing": by_place.thing}
-	play.reply.error = "%s (expected x,y,z, Node3D, @N, or @place)" % unknown_err
+	play.reply.error = "%s (expected x,y,z, Node3D, @N, @place, or group:<name>)" % unknown_err
 	return {}
+
+
+func _world_center_2d_of(node: Node2D) -> Vector2:
+	if node.has_method("get_rect"):
+		return node.global_transform * node.get_rect().get_center()
+	for child in node.find_children("*", "Node2D", true, false):
+		if child is Node2D and child.is_visible_in_tree() and child.has_method("get_rect"):
+			return child.global_transform * child.get_rect().get_center()
+	return node.global_position
+
+
+# Resolves `<x,y | Node2D | @N | @place | group:<name>>` into a 2D world target dictionary.
+func _resolve_world_target_2d(text: String, pick_index := -1) -> Dictionary:
+	var wanted := unquoted(text.strip_edges())
+	if wanted.is_empty():
+		play.reply.error = "needs a 2D target: x,y, Node2D path/name, @N handle, @place, or group:<name>"
+		return {}
+	if wanted.begins_with("group:"):
+		var grouped := _pick_group_node(wanted, pick_index)
+		if grouped == null:
+			return {}
+		if not (grouped is Node2D):
+			play.reply.error = "%s (%s) is not a Node2D" % [name_of(grouped), grouped.get_class()]
+			return {}
+		var n2 := grouped as Node2D
+		var pt2 := _world_center_2d_of(n2)
+		return {"kind": "node", "point": pt2, "label": name_of(n2), "cure_target": _fmt_vec2(pt2), "node": n2, "thing": null}
+	var parsed: Variant = _parse_vec2(wanted)
+	if parsed is Vector2:
+		var pt: Vector2 = parsed
+		return {"kind": "point", "point": pt, "label": "(%s)" % _fmt_vec2(pt), "cure_target": _fmt_vec2(pt), "node": null, "thing": null}
+	if play.handles and play.handles.is_handle(wanted):
+		var target: Node = play.node_for(wanted)
+		if target == null:
+			play.reply.error = play.handles.why_missing(wanted)
+			return {}
+		if not (target is Node2D):
+			play.reply.error = "%s (%s) is not a Node2D; use `click %s` for UI controls" % [name_of(target), target.get_class(), wanted]
+			return {}
+		var n2 := target as Node2D
+		var pt2 := _world_center_2d_of(n2)
+		return {"kind": "node", "point": pt2, "label": name_of(n2), "cure_target": _fmt_vec2(pt2), "node": n2, "thing": null}
+	if wanted.begins_with("@"):
+		var named_place: Dictionary = things.world_point_of(wanted, true)
+		if named_place.has("error"):
+			play.reply.error = str(named_place.error)
+			return {}
+		if named_place.has("point"):
+			var pt: Vector2 = named_place.point
+			return {"kind": "place", "point": pt, "label": str(named_place.label), "cure_target": _fmt_vec2(pt), "node": named_place.node, "thing": named_place.thing}
+		var auto_node: Node = play.find(wanted)
+		if auto_node != null:
+			if not (auto_node is Node2D):
+				play.reply.error = "%s (%s) is not a Node2D; use `click` for UI controls" % [name_of(auto_node), auto_node.get_class()]
+				return {}
+			var n2 := auto_node as Node2D
+			var pt2 := _world_center_2d_of(n2)
+			return {"kind": "node", "point": pt2, "label": name_of(n2), "cure_target": _fmt_vec2(pt2), "node": n2, "thing": null}
+		play.reply.error = "no 2D @place or Node2D matches %s" % JSON.stringify(wanted)
+		return {}
+	var node: Node = play.find(wanted)
+	if node != null:
+		if node is Node2D:
+			var n2 := node as Node2D
+			var pt2 := _world_center_2d_of(n2)
+			return {"kind": "node", "point": pt2, "label": name_of(n2), "cure_target": _fmt_vec2(pt2), "node": n2, "thing": null}
+		var place_hit: Dictionary = things.world_point_of(wanted, true)
+		if place_hit.has("point"):
+			var pt: Vector2 = place_hit.point
+			return {"kind": "place", "point": pt, "label": str(place_hit.label), "cure_target": _fmt_vec2(pt), "node": place_hit.node, "thing": place_hit.thing}
+		play.reply.error = "%s (%s) is not a Node2D; use `click` for UI controls" % [name_of(node), node.get_class()]
+		return {}
+	var unknown_err: String = play.reply.error
+	play.reply.erase("error")
+	var by_place: Dictionary = things.world_point_of(wanted, true)
+	if by_place.has("error"):
+		play.reply.error = str(by_place.error)
+		return {}
+	if by_place.has("point"):
+		var pt: Vector2 = by_place.point
+		return {"kind": "place", "point": pt, "label": str(by_place.label), "cure_target": _fmt_vec2(pt), "node": by_place.node, "thing": by_place.thing}
+	play.reply.error = "%s (expected x,y, Node2D, @N, @place, or group:<name>)" % unknown_err
+	return {}
+
+
+# Projects a 2D world target through `get_canvas_transform()` (respecting active Camera2D) and checks off_screen / blocked.
+func _place_world_2d(text: String, pick_index := -1) -> Dictionary:
+	var target := _resolve_world_target_2d(text, pick_index)
+	if target.is_empty():
+		return {}
+	var exclusive := taker()
+	if exclusive != null and exclusive.visible:
+		var blk := node_diag(exclusive)
+		play.reply.blocker = blk
+		_set_world_error("blocked", "blocked: %s is open and takes all input; close it before clicking %s" % [name_of(exclusive), target.label], {"target": target.label, "blocker": blk})
+		return {}
+	if target.kind == "node" and not (target.node as Node2D).is_visible_in_tree():
+		play.reply.error = "%s is hidden. If the game is still building it, `step 30` first" % name_of(target.node)
+		return {}
+	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var point: Vector2 = target.point
+	var canvas_xform: Transform2D = (target.node as CanvasItem).get_canvas_transform() if (target.node is CanvasItem) else play.root.get_canvas_transform()
+	var at: Vector2 = canvas_xform * point
+	var has_cam2d := play.root.get_camera_2d() != null
+	var cure := "camera2d set %s" % str(target.cure_target)
+	if not window.has_point(at):
+		var target_val: Variant = node_diag(target.node) if target.kind == "node" else target.label
+		var hint := "Pan first: `%s`" % cure if has_cam2d else "Pan Camera2D (`%s`) or move the target inside the viewport" % cure
+		_set_world_error(
+			"off_screen",
+			"%s is off-screen at %d,%d (viewport %dx%d). %s" % [target.label, roundi(at.x), roundi(at.y), int(window.size.x), int(window.size.y), hint],
+			{"target": target_val, "world_point": play.plain(point), "screen": play.plain(at), "viewport": play.plain(window.size), "cure": cure},
+		)
+		return {}
+	move(at)
+	var hit := control_at(at, null)
+	if things.stops(hit):
+		var blk := node_diag(hit)
+		play.reply.blocker = blk
+		var target_val: Variant = node_diag(target.node) if target.kind == "node" else target.label
+		if target.kind == "node":
+			play.reply.target = target_val
+		_set_world_error(
+			"blocked",
+			"blocked: %s at %d,%d is covered by UI %s (%s). Hide it or pan the camera (`%s`)" % [target.label, roundi(at.x), roundi(at.y), name_of(hit), play.kind_of(hit), cure],
+			{"target": target_val, "blocker": blk, "world_point": play.plain(point), "screen": play.plain(at), "cure": cure},
+		)
+		return {}
+	var place := {
+		"at": at,
+		"outlet": null,
+		"node": target.node,
+		"point": point,
+		"label": target.label,
+		"is_2d": true,
+		"world": (", on %s at world (%s)" % [name_of(target.node), _fmt_vec2(point)]) if target.kind == "node" else (", at world (%s)" % _fmt_vec2(point)),
+	}
+	if target.thing != null and target.node != null and target.node.has_method("_play_pointed"):
+		place.thing = target.thing
+	return place
+
+
+# Dispatches `click-world` / `hover-world` / `drag-world` cleanly between 3D and 2D targets.
+func _place_world(text: String, pick_index := -1) -> Dictionary:
+	var wanted := unquoted(text.strip_edges())
+	if wanted.is_empty():
+		play.reply.error = "needs a world target: x,y,z or x,y, Node3D/Node2D, @N, @place, or group:<name>"
+		return {}
+	if _parse_vec3(wanted) is Vector3:
+		return _place_world_3d(wanted, pick_index)
+	if _parse_vec2(wanted) is Vector2:
+		return _place_world_2d(wanted, pick_index)
+	if wanted.begins_with("group:"):
+		var grouped := _pick_group_node(wanted, pick_index)
+		if grouped == null:
+			return {}
+		if grouped is Node3D:
+			return _place_world_3d(wanted, pick_index)
+		if grouped is Node2D:
+			return _place_world_2d(wanted, pick_index)
+		play.reply.error = "%s (%s) is neither Node3D nor Node2D; use `click` for UI controls" % [name_of(grouped), grouped.get_class()]
+		return {}
+	if play.handles and play.handles.is_handle(wanted):
+		var hnode: Node = play.node_for(wanted)
+		if hnode is Node2D:
+			return _place_world_2d(wanted, pick_index)
+		return _place_world_3d(wanted, pick_index)
+	var has_cam3d := play.root.get_camera_3d() != null
+	var has_cam2d := play.root.get_camera_2d() != null
+	if wanted.begins_with("@"):
+		if has_cam3d and not things.world_point_of(wanted, false).is_empty():
+			return _place_world_3d(wanted, pick_index)
+		if not things.world_point_of(wanted, true).is_empty():
+			return _place_world_2d(wanted, pick_index)
+		return _place_world_3d(wanted, pick_index) if has_cam3d else _place_world_2d(wanted, pick_index)
+	var found_node: Node = play.find(wanted)
+	if found_node != null:
+		if found_node is Node3D:
+			return _place_world_3d(wanted, pick_index)
+		if found_node is Node2D:
+			return _place_world_2d(wanted, pick_index)
+	play.reply.erase("error")
+	if has_cam3d:
+		if not things.world_point_of(wanted, false).is_empty() or not has_cam2d:
+			return _place_world_3d(wanted, pick_index)
+	return _place_world_2d(wanted, pick_index) if (has_cam2d or not (play.current_scene is Node3D)) else _place_world_3d(wanted, pick_index)
 
 
 func _set_world_error(kind: String, message: String, extra := {}) -> void:
@@ -1897,12 +2210,12 @@ func _set_world_error(kind: String, message: String, extra := {}) -> void:
 
 
 # Projects a 3D world target through the active Camera3D and checks behind_camera / off_screen / blocked.
-func _place_world_3d(text: String) -> Dictionary:
+func _place_world_3d(text: String, pick_index := -1) -> Dictionary:
 	var camera: Camera3D = play.root.get_camera_3d()
 	if camera == null:
 		_set_world_error("no_camera", "no active Camera3D in the scene; cannot project 3D target %s" % JSON.stringify(text), {"target": text})
 		return {}
-	var target := _resolve_world_target(text)
+	var target := _resolve_world_target(text, pick_index)
 	if target.is_empty():
 		return {}
 	var exclusive := taker()
@@ -2068,13 +2381,16 @@ func _place_world_3d(text: String) -> Dictionary:
 	return place
 
 
-# `click-world <x,y,z | Node3D | @N | @place> [right|middle] [shift|ctrl|alt|meta]`
+# `click-world <x,y,z | x,y | Node3D | Node2D | @N | @place | group:<name>> [--index N] [right|middle] [shift|ctrl|alt|meta]`
 func click_world(what: String, frames: int) -> void:
-	var split := split_hands(what)
-	if str(split[0]).strip_edges().is_empty():
-		play.reply.error = "write it as: click-world <x,y,z | Node3D | @N | @place> [right|middle] [shift|ctrl|alt|meta]"
+	var idx_info := extract_index(what)
+	if idx_info.has("error"):
 		return
-	var place := _place_world_3d(split[0])
+	var split := split_hands(idx_info.text)
+	if str(split[0]).strip_edges().is_empty():
+		play.reply.error = "write it as: click-world <x,y,z | x,y | Node | @N | @place | group:<name>> [--index N] [right|middle] [shift|ctrl|alt|meta]"
+		return
+	var place := _place_world(split[0], idx_info.index)
 	if place.is_empty():
 		return
 	await with_changes(holding.bind(split[1].keys, _click_world_at.bind(place, split[1], frames)))
@@ -2088,20 +2404,23 @@ func _click_world_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 			"screen": play.plain(place.at),
 			"target": place.label,
 		}
-		if place.node is Node3D and is_instance_valid(place.node):
+		if (place.node is Node3D or place.node is Node2D) and is_instance_valid(place.node):
 			val["node"] = play.short_path(place.node)
 		play.reply.value = val
 
 
-# `hover-world <x,y,z | Node3D | @N | @place>`
+# `hover-world <x,y,z | x,y | Node3D | Node2D | @N | @place | group:<name>> [--index N]`
 func hover_world(what: String, frames: int) -> void:
 	is_hovering = true
-	await with_changes(_hover_world_at.bind(unquoted(what), frames))
+	await with_changes(_hover_world_at.bind(what, frames))
 	is_hovering = false
 
 
 func _hover_world_at(what: String, frames: int) -> void:
-	var place := _place_world_3d(what)
+	var idx_info := extract_index(what)
+	if idx_info.has("error"):
+		return
+	var place := _place_world(unquoted(idx_info.text), idx_info.index)
 	if place.is_empty():
 		return
 	move(place.at, null)
@@ -2111,10 +2430,58 @@ func _hover_world_at(what: String, frames: int) -> void:
 		"screen": play.plain(place.at),
 		"target": place.label,
 	}
-	if place.node is Node3D and is_instance_valid(place.node):
+	if (place.node is Node3D or place.node is Node2D) and is_instance_valid(place.node):
 		val["node"] = play.short_path(place.node)
 	play.reply.value = val
 	play.reply.text = "the mouse is at %s%s" % [place.at, place.get("world", "")]
+
+
+# `drag-world <from> <to> [right|middle] [shift|ctrl|alt|meta] [steps N]` for 3D and 2D world targets.
+func drag_world(what: String, frames: int) -> void:
+	var parts := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)+\"|(?<!\\S)'[^']+'(?!\\S)|\\S+").search_all(what).map(func(part): return unquoted(part.get_string()))
+	if parts.size() < 2:
+		play.reply.error = "write it as: drag-world <from> <to> [right|middle] [shift|ctrl|alt|meta] [steps N]"
+		return
+	var tail := parts.slice(2)
+	var steps := frames if frames > 0 else DRAG_FRAMES
+	var hand_tokens := []
+	var i := 0
+	while i < tail.size():
+		if tail[i].to_lower() == "steps":
+			if i + 1 >= tail.size() or not tail[i + 1].is_valid_int():
+				play.reply.error = "`drag-world` steps must be an integer between 1 and 600"
+				return
+			steps = int(tail[i + 1])
+			if steps <= 0 or steps > 600:
+				play.reply.error = "`drag-world` steps must be between 1 and 600, got %d" % steps
+				return
+			i += 2
+		else:
+			hand_tokens.append(tail[i])
+			i += 1
+	var hands := read_hands(hand_tokens)
+	if not hands:
+		play.reply.error = "write it as: drag-world <from> <to> [right|middle] [shift|ctrl|alt|meta] [steps N]"
+		return
+	var to_place := _place_world(parts[1])
+	if to_place.is_empty():
+		return
+	var from_place := _place_world(parts[0])
+	if from_place.is_empty():
+		return
+	await with_changes(holding.bind(hands.keys, _drag_world_between.bind(from_place, to_place, hands, steps)))
+
+
+func _drag_world_between(from_place: Dictionary, to_place: Dictionary, hands: Dictionary, steps: int) -> void:
+	await drag_between(from_place, to_place, hands, steps)
+	if not play.reply.has("error"):
+		play.reply.value = {
+			"from_world": play.plain(from_place.point),
+			"to_world": play.plain(to_place.point),
+			"from_screen": play.plain(from_place.at),
+			"to_screen": play.plain(to_place.at),
+			"steps": steps,
+		}
 
 
 # Staging verb `camera` / `camera look-at <target>` / `camera set <x,y,z> [look-at <target>]` / `camera turn <yaw,pitch>`

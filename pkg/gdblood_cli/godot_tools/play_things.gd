@@ -21,11 +21,11 @@ var play: SceneTree
 var is_cut := false              # The time was over before all places were asked.
 
 
-# Every node that can say what is at a place. Of what lies in a viewport of its own, `play` does not know where it is seen.
+# Every node that can say what is at a place, or list places. Of what lies in a viewport of its own, `play` does not know where it is seen.
 func askers() -> Array[Node]:
 	var found: Array[Node] = []
 	for node in play.root.find_children("*", "", true, false):
-		if node.has_method("_play_pointed") and node.get_viewport() == play.root and not ((node is CanvasItem or node is Node3D) and not node.is_visible_in_tree()):
+		if (node.has_method("_play_pointed") or node.has_method("_play_places")) and node.get_viewport() == play.root and not ((node is CanvasItem or node is Node3D) and not node.is_visible_in_tree()):
 			found.append(node)
 	return found
 
@@ -53,6 +53,8 @@ func read(answer: Variant) -> Dictionary:
 
 # What this node says is at a place of the window.
 func ask(node: Node, at: Vector2) -> Dictionary:
+	if not node.has_method("_play_pointed"):
+		return {}
 	if node is Control:
 		return read(node._play_pointed(node.get_global_transform_with_canvas().affine_inverse() * at))
 	if node.get_method_argument_count("_play_pointed") == 1:
@@ -66,9 +68,22 @@ func canvas_of(node: Node) -> Transform2D:
 	return node.get_canvas_transform() if node is CanvasItem else play.root.canvas_transform
 
 
+# Whether a node's listed places live in 2D canvas/control space rather than 3D world space.
+func _is_2d_place_node(node: Node) -> bool:
+	if node is Control:
+		return true
+	if node.has_method("_play_pointed"):
+		return node.get_method_argument_count("_play_pointed") == 1
+	if node is CanvasItem:
+		return true
+	if node is Node3D:
+		return false
+	return play.root.get_camera_3d() == null
+
+
 # Where a listed place is in the window, or null.
 func seen_at(node: Node, at: Variant) -> Variant:
-	if at is Vector3 and (node is Control or node.get_method_argument_count("_play_pointed") == 1):
+	if at is Vector3 and _is_2d_place_node(node):
 		at = Vector2(at.x, at.y)
 	if at is Vector2:
 		return (node.get_global_transform_with_canvas() if node is Control else canvas_of(node)) * at
@@ -125,7 +140,7 @@ func covers(but: Node) -> Array:
 		if node == but or node.mouse_filter == Control.MOUSE_FILTER_IGNORE or not node.is_visible_in_tree() or node.get_viewport() != play.root:
 			continue
 		# On the map, what a player can press or point at is there although it hands the click on.
-		var is_mapped: bool = but == null and (node is BaseButton or node.has_method("_play_pointed"))
+		var is_mapped: bool = but == null and (node is BaseButton or node.has_method("_play_pointed") or node.has_method("_play_places"))
 		if (reaches(node, but) and not is_mapped) or (but is Control and not is_over(node, but)):
 			continue
 		var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
@@ -176,6 +191,8 @@ func is_too_long(since: Vector2i) -> bool:
 # All that `node` names, as {key: {"text", "kind", "key", "spots"}}: the places in the window that gave this name.
 func grid(node: Node, step: int, since: Vector2i) -> Dictionary:
 	var found := {}
+	if not node.has_method("_play_pointed"):
+		return found
 	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
 	var area := window
 	if node is Control:
@@ -225,12 +242,14 @@ func listed(node: Node) -> Dictionary:
 			thing.why = "outside the window" if spot != null else "behind the camera"
 		elif covers.any(func(cover): return cover.has_point(spot)):
 			thing.why = "behind a panel"
-		else:
+		elif node.has_method("_play_pointed"):
 			var there := ask(node, spot)
 			if there.get("key", "") == thing.key:
 				thing.spots.append(spot)
 			else:
 				thing.why = "behind %s" % play.player.names.quoted(there.text) if there else "not where the game says it is"
+		else:
+			thing.spots.append(spot)
 		# Two with the same key stay two.
 		found["%s #%d" % [thing.key, found.size()]] = thing
 	return found
@@ -285,7 +304,12 @@ func search_for(wanted: String, finds_all := true) -> Dictionary:
 		var found := []
 		for node in nodes:
 			var has_list: bool = node.has_method("_play_places")
+			var has_pointed: bool = node.has_method("_play_pointed")
 			if step == 0 and not has_list and not finds_all:
+				continue
+			if step > 0 and not has_pointed:
+				continue
+			if step == 0 and not has_list and not has_pointed:
 				continue
 			var things := listed(node) if step == 0 and has_list else grid(node, step if step else COARSE, since)
 			var here := called(wanted, things.values())
@@ -358,10 +382,10 @@ func is_still(place: Dictionary) -> bool:
 	return false
 
 
-# Looks up a named 3D place (`Vector3`) from nodes implementing `_play_places` (`/// @places`).
-# Accepts `@name`, `name`, or `key=name`. Returns `{"point": Vector3, "thing": Dictionary, "node": Node, "label": String}`,
+# Looks up a named 3D (`Vector3`) or 2D (`Vector2`) place from nodes implementing `_play_places` (`/// @places`).
+# Accepts `@name`, `name`, or `key=name`. Returns `{"point": Vector3|Vector2, "thing": Dictionary, "node": Node, "label": String}`,
 # `{"error": String}` if ambiguous, or `{}` if not found.
-func world_point_of(wanted: String) -> Dictionary:
+func world_point_of(wanted: String, is_2d := false) -> Dictionary:
 	var raw: String = play.player.names.clean(wanted)
 	if raw.is_empty():
 		return {}
@@ -378,11 +402,25 @@ func world_point_of(wanted: String) -> Dictionary:
 		var raw_places: Variant = node._play_places()
 		if not (raw_places is Array):
 			continue
+		var node_is_2d := _is_2d_place_node(node)
 		for place in raw_places:
 			var thing := read(place)
-			if not thing or not (thing.at is Vector3):
+			if not thing:
 				continue
-			var entry := {"point": thing.at, "thing": thing, "node": node, "label": thing.text}
+			var pt: Variant = null
+			if is_2d:
+				if thing.at is Vector2:
+					pt = thing.at
+				elif thing.at is Vector3 and node_is_2d:
+					pt = Vector2(thing.at.x, thing.at.y)
+				else:
+					continue
+			else:
+				if thing.at is Vector3 and not (node is CanvasItem):
+					pt = thing.at
+				else:
+					continue
+			var entry := {"point": pt, "thing": thing, "node": node, "label": thing.text}
 			if not key_query.is_empty():
 				if thing.key == key_query:
 					exact_matches.append(entry)
@@ -393,9 +431,12 @@ func world_point_of(wanted: String) -> Dictionary:
 	var found := exact_matches if not exact_matches.is_empty() else ci_matches
 	if found.size() > 1:
 		var labels := found.slice(0, 8).map(func(item):
+			if item.point is Vector2:
+				var p2: Vector2 = item.point
+				return "%s (key=%s at %.2f,%.2f)" % [JSON.stringify(item.label), item.thing.key, p2.x, p2.y]
 			var p: Vector3 = item.point
 			return "%s (key=%s at %.2f,%.2f,%.2f)" % [JSON.stringify(item.label), item.thing.key, p.x, p.y, p.z])
-		return {"error": "%d 3D places match %s. Pick one by `key=...`: %s" % [found.size(), JSON.stringify(wanted), ", ".join(labels)]}
+		return {"error": "%d %s places match %s. Pick one by `key=...`: %s" % [found.size(), "2D" if is_2d else "3D", JSON.stringify(wanted), ", ".join(labels)]}
 	if found.size() == 1:
 		return found[0]
 	return {}
@@ -403,7 +444,7 @@ func world_point_of(wanted: String) -> Dictionary:
 
 # A place where the game names nothing and no panel lies.
 func nothing() -> Dictionary:
-	var nodes := askers().filter(func(node): return not node is Control)
+	var nodes := askers().filter(func(node): return not node is Control and node.has_method("_play_pointed"))
 	if not nodes:
 		return {"error": "nothing in this game says what is at a place, so `play` cannot know where nothing is. Take a place, x,y"}
 	var since := now()

@@ -100,6 +100,8 @@ priv struct CheckState {
     waits: Vec<Wait> = []
     /// Cross-targets verified via `--targets` (written to `.gdblood/cross/<target>/`).
     cross_targets: Vec<str> = []
+    /// Number of `.play` scripts linted statically when `tests/*.play` files exist.
+    play_scripts: u64 = 0
 }
 
 priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env } fails { Stopped } {
@@ -250,8 +252,9 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
     let targets_json = if state.cross_targets.is_empty() { "" } else { ",\"cross_targets\":${std.json.encode<Vec<str>>(state.cross_targets)}" }
+    let play_json = if state.play_scripts == 0 { "" } else { ",\"play_scripts\":${state.play_scripts}" }
     let skipped_pkgs_json = if !state.affected_active && state.skipped_packages.is_empty() { "" } else { ",\"skipped_packages\":${std.json.encode<Vec<str>>(state.skipped_packages)}" }
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)}$skipped_pkgs_json,\"frames\":${state.frames},\"build\":\"${state.build}\"$targets_json,\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)}$skipped_pkgs_json,\"frames\":${state.frames},\"build\":\"${state.build}\"$targets_json$play_json,\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
 }
 
 /// How the `tests` step is described in `GOOD: ...`.
@@ -284,6 +287,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     for step in state.done {
         what.push(match step {
             "tests" => describe_tests(state.test_count, state.tests_ran, state.tests_cached, count_skipped(state.skipped))
+            "play_lint" => "${state.play_scripts} play ${if state.play_scripts == 1 { "script" } else { "scripts" }} linted"
             "build" if !state.cross_targets.is_empty() => "build (${std.text.join(state.cross_targets, ", ")})"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
@@ -477,7 +481,34 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick:
     for problem in check_tests(mut knowledge, test_timeout, test_scope, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("tests")
+    for problem in check_play_scripts(workspace, game, mut state)? { found.push(problem.clone()) }
+    if has_error(found) { return CheckedCode { found } }
     CheckedCode { found, knowledge: .Some(knowledge) }
+}
+
+/// Auto-lints discovered `tests/*.play` scripts for `game` (zero Godot, <50 ms).
+/// When 0 `.play` files exist, leaves `state.done` and JSON output untouched.
+priv fn check_play_scripts(workspace: GameWorkspace, game: Game, mut state: CheckState) -> Vec<Problem> needs { std.sys.Fs } fails { Stopped } {
+    let play_files = discover_play_scripts(workspace, game)
+    if play_files.is_empty() { return [] }
+    let project_dir = if game.project_folder == "" { workspace.root.clone() } else { std.path.join(workspace.root, game.project_folder) }
+    let report = lint_play_files(play_files, project_dir, workspace.root)?
+    let problems: Vec<Problem> = []
+    for issue in report.issues {
+        problems.push(Problem {
+            file: issue.file.clone()
+            line: issue.line
+            message: issue.message.clone()
+            kind: if issue.severity == "warning" { "warning" } else { issue.code.clone() }
+            stage: "play_lint"
+            fix: issue.fix.clone()
+        })
+    }
+    if !has_error(problems) {
+        state.play_scripts = report.files.len()
+        state.done.push("play_lint")
+    }
+    problems
 }
 
 /// Adds the calls inside `edit`. A mistake elsewhere does not hide them.

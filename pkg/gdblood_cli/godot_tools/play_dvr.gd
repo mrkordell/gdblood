@@ -894,7 +894,10 @@ func _export_play_script(take: Dictionary) -> String:
 			for ch in step_diff:
 				if ch is Dictionary and ch.get("kind", "") == "changed":
 					var v: Variant = ch.get("after")
-					if v is int or v is bool or v is String:
+					if v is Dictionary and v.size() == 1 and v.has("<null>") and v["<null>"] is String:
+						lines.append("expect $%s.%s == %s" % [ch.node, ch.field, JSON.stringify(v["<null>"])])
+						added_expect = true
+					elif v is int or v is bool or v is String:
 						var rhs := JSON.stringify(v) if v is String else ("true" if v else "false") if v is bool else str(v)
 						lines.append("expect $%s.%s == %s" % [ch.node, ch.field, rhs])
 						added_expect = true

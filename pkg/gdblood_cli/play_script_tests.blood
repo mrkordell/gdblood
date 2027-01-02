@@ -53,9 +53,35 @@ test "a wait may say what it is for" {
 test "a method that only reads can become a rule that `expect` calls" {
     let me = FunctionDeclaration { file: 0, line: 7, last_line: 9, namespace_name: "a", owner: "Shop", name: "is_full", is_private: false, is_generic: false, can_fail: false, result: "bool", needs: ["gdblood.Godot"], markers: [Marker { word: "method", rest: "", line: 6 }] }
     me.parameters = [Parameter { name: "me", convention: "", type_text: "Shop" }, Parameter { name: "most", convention: "", type_text: "i64" }]
-    assert way_to_read([me.clone()], "Shop.is_full").contains("in line 7, by\n    pub fn Shop.State.is_full(state: Shop.State, most: i64) -> bool {\n")
+    let advice = way_to_read([me.clone()], "Shop.is_full")
+    assert advice.contains("in line 7, by\n    pub fn Shop.State.is_full(state: Shop.State, most: i64) -> bool {\n")
+    assert advice.contains("/// @query")
     assert way_to_read([me.clone()], "Shop.open") == ". Read a field instead"
     assert pure_functions([me]).is_empty()
+
+    let q = FunctionDeclaration { file: 0, line: 12, last_line: 14, namespace_name: "a", owner: "Shop", name: "facing_z", is_private: false, is_generic: false, can_fail: false, result: "f64", needs: ["gdblood.Godot"], markers: [Marker { word: "query", rest: "", line: 11 }] }
+    q.parameters = [Parameter { name: "me", convention: "", type_text: "Shop" }]
+    assert pure_functions([q]) == ["Shop.facing_z"]
+}
+
+test "expected_after spans hold/step/mouse-delta/release chords before expect and resets after expect" {
+    let chord = read_script("a.play", "${START}hold Shift\nhold W\nmouse-delta 40,0 steps 2\nstep 30\nrelease W\nrelease Shift\nexpect $$Player.position.z < -0.5\nexpect $$Player.moved")?
+    assert chord.expected_after(0) == [6, 7]
+
+    let split_phase = read_script("a.play", "${START}hold W\nstep 20\nexpect $$Player.is_moving\nrelease W\nstep 5\nexpect not $$Player.is_moving")?
+    assert split_phase.expected_after(0) == [2]
+    assert split_phase.expected_after(3) == [5]
+}
+
+test "parse_command_line preserves # and quiet inside call quoted string arguments" {
+    let c1 = parse_command_line(1, "call $$Player.set_note(\"stay quiet #42\") # trailing")
+    assert c1.verb == "call" && c1.command == "call $$Player.set_note(\"stay quiet #42\")" && !c1.is_quiet
+
+    let c2 = parse_command_line(2, "call $$Player.set_note('stay quiet #42') # trailing")
+    assert c2.verb == "call" && c2.command == "call $$Player.set_note('stay quiet #42')" && !c2.is_quiet
+
+    let c3 = parse_command_line(3, "call $$Player.set_note(\"escaped \\\"#\\\" quiet\") quiet")
+    assert c3.verb == "call" && c3.command == "call $$Player.set_note(\"escaped \\\"#\\\" quiet\")" && c3.is_quiet
 }
 
 test "the window is the one that the project itself opens" {

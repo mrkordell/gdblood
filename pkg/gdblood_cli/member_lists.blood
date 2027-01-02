@@ -598,13 +598,13 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
     }
 }
 
-priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" || word == "steps" || word == "background" || word == "pointed" || word == "places" || word == "load_save" || word == "save_state" }
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "query" || word == "property" || word == "static" || word == "steps" || word == "background" || word == "pointed" || word == "places" || word == "load_save" || word == "save_state" }
 
 /// Whether the marker has an error of its own, so that whatever follows from it needs none.
 priv fn is_misspelt(marker: Marker) -> bool { marker.meant != "" && !marker.is_plain }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background`, `@pointed`, `@places`, `@load_save`, `@save_state` and `@command` above a function, `@tool` and `@script` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@query`, `@property`, `@static`, `@steps`, `@background`, `@pointed`, `@places`, `@load_save`, `@save_state` and `@command` above a function, `@tool` and `@script` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -625,7 +625,7 @@ priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
     source.files.any { file => file.package == package && file.text.contains("gdblood.") }
 }
 
-priv const FUNCTION_MARKERS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "save_state", "command"]
+priv const FUNCTION_MARKERS: Vec<str> = ["handler", "method", "query", "property", "static", "steps", "background", "pointed", "places", "load_save", "save_state", "command"]
 
 /// Reports markers that are written wrongly, and takes each for the one that was meant.
 priv fn Source.read_as_meant(mut source: Source, mut plan: GeneratedPlan) {
@@ -723,7 +723,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "save_state" | "command" | "tool" | "script" | "global" | "constant" => marker_place(marker.word)
+        "handler" | "method" | "query" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "save_state" | "command" | "tool" | "script" | "global" | "constant" => marker_place(marker.word)
         _ => {
             if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
             if gdscript_form(marker.word) is .Some(form) {
@@ -1116,6 +1116,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         "steps" => source.list_steps(index, found, name, mut classes[c], mut plan)
         "handler" => source.list_handler(index, found, name, mut classes[c], mut plan)
         "pointed" | "places" | "load_save" | "save_state" => source.list_pointing(index, found, name, mut classes[c], mut plan)
+        "query" => source.list_query(index, found, name, mut classes[c], mut plan)
         _ => source.list_method(index, found, name, mut classes[c], mut plan)
     }
 }
@@ -1610,6 +1611,54 @@ priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str
     if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
     if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
     source.push_method(index, mut lines, mut plan)
+}
+
+/// Lists a read-only `/// @query` method callable from `gdblood play` `expect`/`wait` expressions.
+priv fn Source.list_query(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    if marker.rest != "" {
+        plan.report(file, marker.line, "nothing can follow `@query`")
+        return
+    }
+    for parameter in function.parameters {
+        if parameter.convention == "mut" {
+            plan.report(file, function.line, "`$name` is marked `@query` (read-only), so it cannot take `mut ${parameter.name}`")
+            return
+        }
+    }
+    if function.result == "()" {
+        plan.report(file, function.line, "`$name` is marked `@query`, so it must return a value (not `()`)")
+        return
+    }
+    if find_query_mutation(file, function) is .Some((bad_line, bad_call)) {
+        plan.report(file, bad_line, "`$name` is marked `@query` (read-only), so it cannot call `$bad_call`. Use `/// @method` for mutating methods")
+        return
+    }
+    if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
+    if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
+    source.push_method(index, mut lines, mut plan)
+}
+
+/// Scans the tokenized body of a `/// @query` function for obvious mutating calls (`me.edit`, `.emit(`, `.queue_free(`, `.free(`).
+priv fn find_query_mutation(file: SourceFile, function: FunctionDeclaration) -> Option<(u64, str)> {
+    if function.body_end <= function.body_start { return .None }
+    let self_name = if !function.parameters.is_empty() { function.parameters[0].name.clone() } else { "me" }
+    let at = function.body_start
+    while at < function.body_end {
+        if file.token_is(at, ".") && at + 1 < function.body_end && file.kind_at(at + 1) is .Some(.Name) {
+            let member = file.token_text(at + 1)
+            let is_call = at + 2 < function.body_end && (file.token_is(at + 2, "(") || file.token_is(at + 2, "{"))
+            if is_call && (member == "edit" || member == "edit_in_place") && at > function.body_start && file.token_is(at - 1, self_name) {
+                return .Some((file.tokens[at + 1].line, "$self_name.$member"))
+            }
+            if at + 2 < function.body_end && file.token_is(at + 2, "(") && (member == "emit" || member == "queue_free" || member == "free") {
+                return .Some((file.tokens[at + 1].line, ".$member(...)"))
+            }
+        }
+        at += 1
+    }
+    .None
 }
 
 /// Expands type aliases declared in `source`, including inside generic wrapper arguments (`Vec<T>`, `Result<A, B>`, etc.).

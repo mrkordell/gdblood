@@ -7,7 +7,7 @@ pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--close] [--ui-only] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..] | again | reload [--replay] | log [LINES] | stop
            gdblood play [run] [--jobs N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] FILE.play ..
-           gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--json]
+           gdblood play lint [FILE.play ..] [--json] | diff-shots BASE..HEAD FILE.play [--sheet OUT.png]
            gdblood play help more
 
     Plays a Godot game with nobody at the screen (frozen between commands).
@@ -16,15 +16,15 @@ pub const PLAY_USAGE: str = """
 
     Core commands
       "look [NODE] [--interactive] [--filter TEXT]"  what is on screen (words, place, [@N] handle)
-      "press TARGET" / "click TARGET|x,y"            press buttons/tabs/rows or click by words/@N/pixels
-      "click-world TARGET" / "hover-world TARGET"    project 3D `x,y,z`, Node3D, @N, or @place
+      "press TARGET" / "click TARGET|x,y"            press/click by words, @N, group:<name>, or pixels
+      "click-world T" / "hover-world T" / "drag-world A B"  project 3D/2D coords, Node, @N, @place, group:
       "camera ..." / "camera2d [set x,y [zoom z]]"   inspect or aim active Camera3D / Camera2D
       "overlay <list|off>"                           debug overlays (wireframe, ui-boxes, bounds, collisions, clearance)
-      "key KEY" / "type [@N] TEXT"                   press keys (`Space`, `Ctrl+S`) or type text
+      "key KEY" / "type [@N] TEXT" / "mouse-delta dx,dy"  keys, text, or captured-mouse motion
       "drag FROM TO" / "wheel TARGET dir N"          drag controls/world or scroll (`scroll`)
       "hover TARGET" / "hold TARGET" / "release"     hover for tooltips or keep buttons/keys down
       "step [N]" / "wait EXPR [--frames N]"          advance frames (`frames`) or wait for truth
-      "get NODE | $$Node.field" / "set N.prop = V"   inspect nodes, fields, or expressions
+      "get N | $$N.f" / "set N.p = V" / "call $$N.m()"  inspect, assign, or invoke a method
       "shot <name | out.png>"                        capture a named or file-path PNG (needs non-headless)
       "audit [NODE] [--ui] [--scene] [--errors]"     check UI hygiene, scene sanity, and errors
 
@@ -32,7 +32,7 @@ pub const PLAY_USAGE: str = """
       start --close ...      isolated one-shot session; always stops Godot on pass, failure, or signal
       start --ui-only ...    sticky UI-only mode (`GDBLOOD_PLAY_UI_ONLY=1`); skips Blood FFI reads
       .gdblood-play-ignore   glob patterns (`spent_us`, `World/Grid.occupancy_bytes`) skipped in deltas
-      gdblood play F.play    run `.play` scripts (`--jobs N`, `--perf`, `--sheet OUT.png`)
+      gdblood play F.play    run `.play` scripts (`--jobs N`, `--perf`, `--sheet OUT.png`); `play lint` validates statically
     Run `gdblood play help more` for advanced commands (`places`, `tree`, `state`, `diff`, `trace`, `filmstrip`, `diff-shot`, `zoom`, `replay`, `say`, `pins`).
     """
 
@@ -42,6 +42,7 @@ pub const PLAY_USAGE_MORE: str = """
                               [--size 1280x720] [--max-fps 10] [--seed 1] [--patience 10]
                               [--game GAME] [--save FILE] [COMMAND ..]
            gdblood play run [--jobs N | -j N] [--perf] [--sheet OUT.png] [--shot-on-fail DIR] [--renderer MODE] [--display xvfb|inherit] [--max-fps 10] [--turn-deltas] [--ui-only] FILE ..
+           gdblood play lint [FILE.play ..] [--json]
            gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--channel-threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
            gdblood play diff-shots --base REF FILE.play [--sheet OUT.png] [--threshold N] [--renderer MODE] [--display xvfb|inherit] [--headless] [--json]
            gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
@@ -93,7 +94,11 @@ pub const PLAY_USAGE_MORE: str = """
                                     records inputs and per-step Blood state (plus baseline PNGs with `--shots`) into `.gdblood/takes/NAME/`
 
     Input modifiers & custom targets
-      --frames N after press, click, drag, hover, key, and action holds it for N frames.
+      --frames N after press, click, click-world, drag, drag-world, hover, key, and action holds it for N frames.
+      `mouse-delta dx,dy [steps N]` sends relative motion under captured or visible mouse modes.
+      `call $$Node.method(args...)` explicitly invokes a Godot or Blood `@method` (use `/// @query` for read-only `expect` calls).
+      `drag-world <from> <to> [right|middle] [steps N]` drags between 3D or 2D world coords, nodes, `@place`, or `group:<name>`.
+      `group:<name> [--index N]` selects nodes in a Godot group sorted deterministically by node path.
       `right` or `middle` after click and drag selects that mouse button; shift, ctrl, alt, or meta is held meanwhile.
       A game can name its tiles, cards, or drawn parts: `click "tile 3,1"`, `look tile`, `click key=3,1`,
       `click nothing`, `drag "tile 3,1" +200,+0`.
@@ -126,7 +131,7 @@ pub const PLAY_USAGE_MORE: str = """
     Idle games end after 15 minutes; hangs stop after `--patience` seconds (default 10).
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "press", "action", "key", "type", "click", "click-world", "camera", "camera2d", "overlay", "drag", "hold", "release", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace", "pin", "pins"]
+pub const VERBS: Vec<str> = ["look", "places", "hover", "hover-world", "tree", "get", "set", "call", "press", "action", "key", "type", "click", "click-world", "camera", "camera2d", "overlay", "drag", "drag-world", "hold", "release", "mouse-delta", "wheel", "scroll", "step", "frames", "wait", "shot", "filmstrip", "diff-shot", "zoom", "audit", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "save-state", "say", "trace", "pin", "pins"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -320,6 +325,10 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
+    }
+    if left[0] == "lint" {
+        if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
+        return run_play_lint_command(here, is_json, left.slice(1, left.len()))?
     }
     if left[0] == "diff-shot" {
         if is_close { fail Stopped { reason: "`--close` can only be used with `play start`" } }
@@ -724,7 +733,7 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     for i in 1..words.len() { if !VERBS.contains(words[i].split(" ")[0]) { rest_is_commands = false } }
     if words[0].contains(" ") || rest_is_commands { return words.clone() }
     let v = words[0].clone()
-    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "click-world" || v == "hover" || v == "hover-world" || v == "camera" || v == "camera2d" || v == "overlay" || v == "shot" {
+    if v == "audit" || v == "ui-audit" || v == "scene-audit" || v == "look" || v == "tree" || v == "press" || v == "click" || v == "click-world" || v == "hover" || v == "hover-world" || v == "drag-world" || v == "camera" || v == "camera2d" || v == "overlay" || v == "shot" {
         let parts: Vec<str> = [v]
         for i in 1..words.len() { parts.push(quote_dvr_token(words[i])) }
         return [std.text.join(parts, " ")]
@@ -736,7 +745,7 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
 pub fn format_indexed_input_command(words: Vec<str>) -> Option<str> {
     if words.len() < 3 { return .None }
     let verb = words[0].clone()
-    if verb != "click" && verb != "press" && verb != "hover" { return .None }
+    if verb != "click" && verb != "press" && verb != "hover" && verb != "click-world" && verb != "hover-world" { return .None }
     if !words.contains("--index") { return .None }
     let parts: Vec<str> = [verb]
     for i in 1..words.len() {
@@ -758,7 +767,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "say" || verb == "pin"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "call" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "click-world" || verb == "hover" || verb == "hover-world" || verb == "drag" || verb == "drag-world" || verb == "hold" || verb == "mouse-delta" || verb == "wheel" || verb == "scroll" || verb == "filmstrip" || verb == "diff-shot" || verb == "zoom" || verb == "record" || verb == "save-state" || verb == "say" || verb == "pin"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 

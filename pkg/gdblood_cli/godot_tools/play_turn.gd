@@ -29,19 +29,24 @@ const MAX_TURN_STATE_BODY_BYTES := MAX_TURN_STATE_BYTES - 16
 
 const TURN_VERBS := {
 	"click": true,
+	"click-world": true,
 	"press": true,
 	"hover": true,
+	"hover-world": true,
 	"type": true,
 	"key": true,
 	"action": true,
 	"wheel": true,
 	"scroll": true,
 	"drag": true,
+	"drag-world": true,
 	"hold": true,
 	"release": true,
+	"mouse-delta": true,
 	"step": true,
 	"frames": true,
 	"set": true,
+	"call": true,
 }
 
 var play: SceneTree              # play_server.gd
