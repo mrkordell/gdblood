@@ -14,8 +14,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
   `needs { gdblood_state.Trace }` or `needs { std.Log }` — both carry zero-cost defaults (`gdblood_state.Trace.Off` and
   `std.Log.Null`), so pure rules can call them with no `needs` of their own. For hot traced simulations, wrap the outer tick
   boundary once with `provide { gdblood_state.Trace.Off } { w.tick_traced() }` instead of re-providing inside inner loops, and
-  build release simulation or benchmark runs with `--lto full` so cross-module inlining does not depend on codegen shard luck
-  (`anomalyco/blood#15138`; measure `@inline` on hot leaf math helpers rather than assuming it speeds up `--lto off` builds).
+  build release simulation or benchmark runs with `gdblood game ... --lto full` (also accepts `off` and `thin`) so
+  cross-module inlining does not depend on codegen shard luck (`anomalyco/blood#15138`; measure `@inline` on hot leaf math
+  helpers rather than assuming it speeds up `--lto off` builds).
 - **A mistake in a rule changes nothing**: the object keeps the state from before it.
 - **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
   `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
@@ -155,6 +156,10 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   the engine's, but not about a signal.
 - **`gdblood` is a taken name.** Give no parameter or variable that name, nor the name of a class: the build reads
   `gdblood.Button` and `Barrel.hit` as the package and the class.
+- **`/// @query` is strictly read-only.** It binds a non-unit method callable from `gdblood play` `expect`/`wait` expressions,
+  rejecting `mut` parameters and obvious mutations (`me.edit`, `.emit`, `.queue_free`, `.free`) at compile time and failing at
+  runtime if any Blood node's state version changes or a node is freed during evaluation. `/// @save_state` (like `/// @load_save`)
+  is debug-only and stripped from exported release builds.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 

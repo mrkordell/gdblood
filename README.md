@@ -5,7 +5,7 @@
 
 **The fastest, agent-first way to build Godot 4 games in [Blood](https://github.com/anomalyco/blood).**
 
-`gdblood` (`v0.7.1`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
+`gdblood` (`v0.8.0`, Blood `0.0.30`+, Godot `4.7` / `4.7.2` / `4.8`) turns Godot 4 into a native, type-safe,
 agent-ready game studio built around three pillars:
 
 1. **The best way to build a Godot game** — `@derive(gdblood.Class)` `ClassDB` classes, attachable `.blood` scripts
@@ -50,7 +50,7 @@ Or add the agent skill directly (`npx skills add mrkordell/gdblood`), or install
 Then scaffold a project in one command (zero `git clone`, zero `--gdblood`):
 
 ```sh
-gdblood new my-game
+gdblood new my-game                    # 2D starter (default); or `--template 3d` for a 3D Forward+ starter
 cd my-game && gdblood check && gdblood play run tests/smoke.play
 ```
 
@@ -72,9 +72,11 @@ cd my-game && gdblood check && gdblood play run tests/smoke.play
 
 - **Pure rules enforced by the compiler.** Engine calls require `needs { gdblood.Godot }`. Pure-Blood math
   (`Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`, `Transform3D`, `Rect2`, `AABB`), unit tests, zero-cost
-  structured decision tracing (`gdblood_state.Trace`, dead-code-eliminated at `-O2` under `Trace.Off`), multi-seed
-  statistical diffs (`gdblood game compare --stats`), and per-line profiling with hard CI budgets (`gdblood game
-  profile --max-us --max-allocs --max-bytes`) all run natively without launching Godot.
+  structured decision tracing (`gdblood_state.Trace`, dead-code-eliminated at `-O2` under `Trace.Off`), trace-level
+  decision diffs (`gdblood game run/compare --trace` pinpointing the first differing decision across `--with` commits or
+  `--set` counterfactuals, plus `--lto off|thin|full`), multi-seed statistical diffs (`gdblood game compare --stats`),
+  and per-line profiling with hard CI budgets (`gdblood game profile --max-us --max-allocs --max-bytes`) all run
+  natively without launching Godot.
 - **Native speed without C++ glue, GC pauses, or Rust lifetimes.** Small plain states (`<= 128 B`) live in a
   per-cell C11 seqlock slab with zero heap allocation and zero `std.Unsafe` in `pkg/gdblood/`. Linear `Ref<T>` and
   `FloatBuffer` catch leaks and double-frees at compile time; `Keep<T>` holds resources cleanly in state; ordinary
@@ -88,14 +90,19 @@ cd my-game && gdblood check && gdblood play run tests/smoke.play
   binary ownership (clean `git pull` rebuilds without stale `.dll`/`.dylib` traps), and 3-way scene merging with
   `.your-edits` backups.
 - **Built-in 2D/3D visual QA, audits & human-in-the-loop playtesting.** Drive any Godot scene with `gdblood play`:
-  parallel `.play` runs (`--jobs`, `--perf`, `expect max_frame_ms`), `start --close` one-shots, 3D `click-world` /
-  `camera` and 2D `camera2d`, zero-code debug `overlay` (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`,
-  `clearance`, plus custom `gdblood_overlay_provider`), named `shot` + `--sheet` contact sheets, `play diff-shots
-  BASE..HEAD FILE.play` Before/After/Diff sheets, headless 12k-mesh spatial-hash `audit --geometry` + `audit
-  --clearance` + `audit --ui`, live `state`/`diff`/`trace`, and interactive Human Pins (`F9` / `Ctrl+Shift+Click`).
+  Forward+ renderer honesty (`--renderer auto|forward_plus|mobile|gl_compatibility`, `--display xvfb|inherit`, renderer
+  telemetry on every `shot`/`status`), parallel `.play` runs (`--jobs`, `--perf`, `expect max_frame_ms`), static
+  `play lint` (auto-run in `check`), `start --close`, build-first warm-restart `play reload [--replay]` (`/// @save_state`),
+  3D/2D `click-world`/`hover-world`/`drag-world`, `group:<name>`, `hold`/`release` chord proofs, `mouse-delta`,
+  `call`/`/// @query`, Blood enum `expect` (`== "Variant"` & `._variant`), `camera`/`camera2d`, zero-code debug `overlay`
+  (`wireframe`, `overdraw`, `collisions`, `bounds`, `ui-boxes`, `clearance`, plus custom `gdblood_overlay_provider`),
+  named `shot` + `--sheet` contact sheets, `play diff-shots BASE..HEAD FILE.play` Before/After/Diff sheets, headless
+  12k-mesh spatial-hash `audit --geometry` + `audit --clearance` + `audit --ui`, live `state`/`diff`/`trace`, and
+  interactive Human Pins (`F9` / `Ctrl+Shift+Click`, exportable to `.play` via `play pins --to-test` / `--from-file`).
 - **Built for multi-worktree agent teams.** Re-entrant `.gdblood/turn` workspace locking, Blood `0.0.30` K2 store
-  contention auto-retry + clear exit `2` diagnosis, automatic `.gdblood/engine` bootstrap in fresh worktrees, shared
-  cross-worktree build cache, Linux-hosted `gdblood check --targets linux,macos,windows|all`, and a copy-paste
+  contention auto-retry + clear exit `2` diagnosis, automatic `.gdblood/engine` bootstrap and content-addressed
+  `.godot/imported` CoW cache (with `.md5` sidecars) in fresh worktrees, `--affected[=BASE]` change-scoped `check`/`test`,
+  shared cross-worktree build cache, Linux-hosted `gdblood check --targets linux,macos,windows|all`, and a copy-paste
   [playable-builds CI recipe](docs/PLATFORMS.md#ci-playable-builds-on-push).
 
 ---
@@ -217,17 +224,17 @@ Verification commands support `--json` and return consistent exit codes (`0` pas
 
 | Command | What it does |
 |---|---|
-| `gdblood new <name>` | Scaffold a Godot + Blood project with vendored `gdblood/`, `.agents/skills/gdblood/`, `AGENTS.md`, and passing `tests/smoke.play` (fetches & caches the verified source bundle automatically; pass `--gdblood <dir>` offline, or `--rules` for pure rules) |
+| `gdblood new [--template 2d\|3d] <name>` | Scaffold a 2D (default) or 3D Forward+ Godot + Blood project with vendored `gdblood/`, `.agents/skills/gdblood/`, `AGENTS.md`, and passing `tests/smoke.play` (fetches & caches the verified source bundle automatically; pass `--gdblood <dir>` offline, or `--rules` for pure rules) |
 | `gdblood add <project>` | Add Blood packages and the Press-Play editor plugin beside existing GDScript or C# code |
-| `gdblood setup` | Build the extension and run initial Godot import in a fresh clone or worktree (`check`/`test`/`build`/`play`/`game` also auto-bootstrap missing `.gdblood/engine`) |
-| `gdblood check [--quick] [--targets LIST]` | Fail-fast type-check, markers, rules, unit tests, hidden engine calls inside `edit`, copy warnings (`--quick`, no Godot); full `check` adds build, `.tscn`/`.tres`/`[sub_resource]`/signal validation, and 120-frame run; `--targets linux,macos,windows\|all` cross-compiles in isolated `.gdblood/cross/<target>/` |
+| `gdblood setup` | Build the extension and run initial Godot import in a fresh clone or worktree, hydrating `.godot/imported` automatically from a content-addressed CoW cache with `.md5` sidecars (`check`/`test`/`build`/`play`/`game` also auto-bootstrap missing `.gdblood/engine`) |
+| `gdblood check [--quick] [--affected[=BASE]] [--targets LIST]` | Fail-fast type-check, markers, rules, unit tests (optionally git-scoped via `--affected[=BASE]`), static `play_lint` on `tests/*.play`, hidden engine calls inside `edit`, copy warnings (`--quick`, no Godot); full `check` adds build, `.tscn`/`.tres`/`[sub_resource]`/signal validation, and 120-frame run; `--targets linux,macos,windows\|all` cross-compiles in isolated `.gdblood/cross/<target>/` |
 | `gdblood doctor [--json]` | Check Blood version pin, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
-| `gdblood test [-k PATTERN]` | Check all extension code and run Blood unit tests without Godot |
+| `gdblood test [-k PATTERN] [--affected[=BASE]]` | Check all extension code and run Blood unit tests without Godot (`--affected[=BASE]` scopes to git-changed packages and reverse dependents) |
 | `gdblood build [--release] [--target TARGET]` | Build native or cross-compiled desktop extensions (`linux-x86_64`, `windows-x86_64`, `macos-arm64`, `macos-x86_64`, `all`) with embedded ownership marker & `.made-from` hashes |
 | `gdblood watch` | Rebuild and restart on save; live-reload `.tres` resources on Linux (`--build-only` for editor workflows) |
-| `gdblood play` | 2D/3D Agent+Human playtest & visual QA harness on Linux, Windows, and macOS: parallel `.play` runs (`--jobs`, `--perf`, `--sheet OUT.png`, `expect max_frame_ms`), `diff-shots BASE..HEAD FILE.play`, `start --close`, `--ui-only`/`.gdblood-play-ignore`, 3D `click-world`/`camera` & 2D `camera2d`, zero-code `overlay` + `gdblood_overlay_provider`, headless `audit` (`--ui` LineEdit/`clip_text`/`gdblood_text_boxes`, 12k-mesh `--geometry`, `--clearance`), `@N` handles, Turn Deltas, pure-Godot `zoom`, visual `record --shots`/`replay`, `say`, Human Pins (`F9`/`Ctrl+Shift+Click`), `state`/`diff`/`trace` — works on GDScript/C# projects too |
-| `gdblood game run \| compare \| profile` | Run `/// @command` pure rules in release without Godot, diff against `HEAD`/commits/`cases.jsonl` (`compare --stats [--top K] [--json]` for multi-seed mean/median/std, `delta_in_sds`, and top movers), and profile per-line timing & allocations with hard `--max-us` / `--max-allocs` / `--max-bytes` CI gates |
-| `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find`, `docs guides`) |
+| `gdblood play` | 2D/3D Agent+Human playtest & visual QA harness on Linux, Windows, and macOS: Forward+ renderer honesty (`--renderer`, `--display`, telemetry on `shot`/`status`), parallel `.play` runs (`--jobs`, `--perf`, `--sheet OUT.png`, `expect max_frame_ms`), static `play lint`, `play reload [--replay]` (`/// @save_state`), `diff-shots BASE..HEAD FILE.play`, `start --close`, `--ui-only`/`.gdblood-play-ignore`, 3D/2D `click-world`/`hover-world`/`drag-world`, `group:<name>`, `hold`/`release` chord proofs, `mouse-delta`, `call`/`/// @query`, Blood enum `expect`, `camera`/`camera2d`, zero-code `overlay` + `gdblood_overlay_provider`, headless `audit` (`--ui`, 12k-mesh `--geometry`, `--clearance`), `@N` handles, Turn Deltas, pure-Godot `zoom`, visual `record --shots`/`replay`, `say`, Human Pins (`F9` + `play pins --to-test` / `--from-file`), `state`/`diff`/`trace` — works on GDScript/C# projects too |
+| `gdblood game run \| compare \| profile` | Run `/// @command` pure rules in release without Godot (`--lto off\|thin\|full`), diff against `HEAD`/commits/`cases.jsonl` (`--trace` pinpoints the first differing `Trace` decision across `--with` or `--set` counterfactuals; `compare --stats [--top K] [--json]` for multi-seed mean/median/std, `delta_in_sds`, and top movers), and profile per-line timing & allocations with hard `--max-us` / `--max-allocs` / `--max-bytes` CI gates |
+| `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find as_node`, `docs guides`) |
 | `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts (`--dry-run` previews) |
 | `gdblood upgrade` | Update a project's vendored `gdblood/`, plugin, `.agents/skills/gdblood/`, manifests, and migrated APIs (`--dry-run` previews) |
 | `gdblood update [--check] [--version TAG]` | Self-update installed `gdblood` CLI + `libblood_host` from SHA-256-verified GitHub Releases |

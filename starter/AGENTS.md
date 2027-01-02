@@ -6,11 +6,11 @@ The game is Blood in `my_game/`, and its Godot project is `godot/`. Your game re
 
 | | |
 |---|---|
-| `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. |
-| `gdblood/gdblood check` | **Before you are done.** Opens every scene & runs the game; `--targets linux,macos,windows\|all` checks cross-targets |
-| `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature & example for Godot, Blood, or this game (`docs Button`, `--find WORD`, `docs save`/`small-game`/`guides`) |
-| `gdblood/gdblood play run tests/smoke.play` | Runs smoke test (`--sheet OUT.png`, `diff-shots BASE..HEAD FILE.play`, `overlay`, `camera2d`, `audit --geometry --clearance`; `start`/`again`/`stop`) |
-| `gdblood/gdblood game compare CMD cases.jsonl --stats` | Diffs `/// @command` rules vs `HEAD` across seeds (mean/median/std, `delta_in_sds`, `--top K` movers) |
+| `gdblood/gdblood check --quick` | **After every change:** code, tests, `play_lint`; `--affected[=BASE]` scopes tests. `blood test -k NAME` runs one. |
+| `gdblood/gdblood check` | **Before you are done.** Opens scenes & runs the game; `--targets linux,macos,windows\|all` checks cross-targets |
+| `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature & example for Godot, Blood, or this game (`docs Button`, `--find as_node`, `docs save`/`guides`) |
+| `gdblood/gdblood play run tests/smoke.play` | Runs `.play` (`lint`, `reload`, `pins --to-test`, `diff-shots`, `overlay`, `camera2d`, `audit`; `start`/`stop`) |
+| `gdblood/gdblood game compare CMD cases.jsonl --stats` | Diffs `/// @command` rules vs `HEAD` (`--stats`, `--trace`, `--lto off\|thin\|full`, `--set` counterfactuals) |
 
 `check` and `play` build it and start Godot. Don't edit `gdblood/` or `gdblood_generated/`. The engine's classes: `docs`, no search.
 

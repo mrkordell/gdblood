@@ -5,7 +5,7 @@ write no C, and need no Visual Studio, Bash (on Windows), Homebrew, or build sys
 
 **Windows 10/11 (PowerShell, x64)** — downloads and SHA-256-verifies `gdblood.exe`, `gdblood-clang.exe`, Blood 0.0.30,
 and `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools`, installs the `gdblood` agent skill into `%USERPROFILE%\.agents\skills\gdblood`
-(pass `-NoSkill` to skip), and adds the tools to your User `PATH` (pass `-NoPath` to skip `PATH`, or `-Version v0.7.1`
+(pass `-NoSkill` to skip), and adds the tools to your User `PATH` (pass `-NoPath` to skip `PATH`, or `-Version v0.8.0`
 to pin a release):
 
 ```powershell
@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
 ```
 
 Both installers are idempotent and safe to re-run to upgrade. To pin a release on macOS/Linux, pass
-`| sh -s -- --version v0.7.1`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
+`| sh -s -- --version v0.8.0`. See [Platforms](PLATFORMS.md) for details and offline/manual setup.
 
 ## Start with an AI agent
 
@@ -99,17 +99,17 @@ default, because it can crash the editor when scripts call scene objects from th
 | | |
 |---|---|
 | `gdblood/gdblood add PROJECT` | Give Blood to [a Godot project you already have](#adding-blood-to-a-game-you-already-have) |
-| `gdblood/gdblood setup` | Make [a fresh clone](#a-fresh-clone-a-second-worktree) ready |
+| `gdblood/gdblood setup` | Make [a fresh clone](#a-fresh-clone-a-second-worktree) ready (hydrates `.godot/imported` automatically from a cross-worktree CoW cache with `.md5` sidecars) |
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only. Play in the editor does it too, and an export makes [a library of its own](PLATFORMS.md#exporting) |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
-| `gdblood/gdblood test` | Check all of the extension's code and run its tests |
-| `gdblood/gdblood check [--targets linux,macos,windows\|all]` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, cross-targets, and a short run](#is-it-good) |
+| `gdblood/gdblood test [--affected[=BASE]]` | Check all of the extension's code and run its tests (`--affected[=BASE]` scopes to git-changed packages and reverse dependents) |
+| `gdblood/gdblood check [--affected[=BASE]] [--targets LIST]` | Say whether the game is good: [code, tests, static `play_lint`, scenes, `.tres` / `[sub_resource]` properties, cross-targets, and a short run](#is-it-good) |
 | `gdblood doctor [--json]` | Check Blood version, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
-| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
-| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): parallel `.play` runs (`--jobs`, `--perf`, `--sheet`, `expect max_frame_ms`), `play diff-shots BASE..HEAD FILE.play`, `start --close`, `--ui-only` & `.gdblood-play-ignore`, 3D `click-world`/`hover-world`/`camera`, `camera2d`, `overlay`, 1-line `audit` (`--ui`, `--geometry`, `--clearance`), `@N` handles, Turn Deltas, `zoom`, visual `record --shots`/`replay`, `say`, Human Pins, and `state`/`diff`/`trace` |
-| `gdblood/gdblood game` | [Run, diff, and profile pure `/// @command` rules](#game-commands) without Godot: `run`, `compare [--stats]`, and `profile` (`--max-us`, `--max-allocs`, `--max-bytes`) |
+| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs --find as_node` searches helpers & methods, `docs building-a-list` shows a guide section, and `docs guides` lists them |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): Forward+ renderer honesty (`--renderer`, `--display`), parallel `.play` runs (`--jobs`, `--perf`, `--sheet`, `expect max_frame_ms`), `play lint`, `play reload [--replay]` (`/// @save_state`), `play diff-shots BASE..HEAD FILE.play`, `start --close`, `--ui-only` & `.gdblood-play-ignore`, 3D/2D `click-world`/`hover-world`/`drag-world`, `group:<name>`, `hold`/`release`, `mouse-delta`, `call`/`/// @query`, Blood enum `expect`, `camera`/`camera2d`, `overlay`, 1-line `audit`, `@N` handles, Turn Deltas, `zoom`, `record --shots`/`replay`, `say`, Human Pins (`--to-test`/`--from-file`), and `state`/`diff`/`trace` |
+| `gdblood/gdblood game` | [Run, diff, and profile pure `/// @command` rules](#game-commands) without Godot: `run`, `compare [--stats] [--trace]`, `--lto off\|thin\|full`, and `profile` (`--max-us`, `--max-allocs`, `--max-bytes`) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
@@ -564,6 +564,11 @@ somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
   branch, and Blood goes only through what differs. What `build --for-debugger` makes is not shared, because a debugger looks for
   the source in the folder where it was built. The libraries and the compiled files take up to 1 GB each; the oldest go first.
   `GDBLOOD_SHARED=0` turns this off, and `~/.cache/gdblood` can be deleted at any time.
+- **Cross-worktree `.godot/imported` cache:** `setup` and automatic imports (`run`, `watch`, `check`, `play`) maintain a
+  content-addressed cache of self-contained imported assets (textures, audio, fonts, `.glb`) and their `.md5` sidecars under
+  `~/.cache/gdblood/imports` (2 GiB LRU cap; override with `GDBLOOD_IMPORT_CACHE` or disable with `GDBLOOD_NO_IMPORT_CACHE=1`).
+  Fresh worktrees hydrate `.godot/imported/` via Copy-on-Write reflinks (or atomic copy) before Godot regenerates
+  `.godot/uid_cache.bin`, avoiding full asset re-imports.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
@@ -587,11 +592,13 @@ For any other function, a line above it says what Godot does with it. It may be 
 | `/// @handler` | A signal can be connected to it. `Main.clicked` becomes the constant `Main.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
+| `/// @query` | Read-only method (no `mut`, returns a value) callable from `gdblood play` `expect`/`wait` expressions |
 | `/// @static` | The same for a function without an object: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
 | `/// @pointed`, `/// @places` | It tells `gdblood play` what is where. See [Playing](#playing-without-a-screen) |
 | `/// @load_save` | `gdblood play` can start from a save |
+| `/// @save_state` | `gdblood play` pins and warm-restart `play reload` can snapshot the current state to a save file |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
 
 An argument may be `move`: `pub fn League.set_names(me: League, move names: Vec<str>)`. The list is then yours, to keep in
@@ -769,7 +776,8 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 
 ## Is it good?
 
-`gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
+`gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, static
+`play_lint` checks on any discovered `tests/*.play` scripts (zero Godot), the build,
 whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
 mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
 a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
@@ -781,6 +789,10 @@ form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An er
 as its `message`; `fix` only adds what is about gdblood. The exit code is 0 for good, 1 for not good and 2
 if it could not check (for example, a missing cross-compile SDK or persistent Blood `0.0.30` K2 store contention after
 automatic retry).
+
+Pass `--affected` (uncommitted changes vs `HEAD`) or `--affected=BASE` (for example `--affected=origin/dev`) to `check`
+or `test` to scope Blood tests to packages touched by git changes plus their transitive reverse dependents (`deps` and
+`test_deps`); full `check` still runs scene and runtime verification and reports skipped packages under `NOT CHECKED`.
 
 To verify cross-platform compilation from Linux, pass `--targets linux,macos,windows` (or `--targets all`). Each target
 builds in isolation under `.gdblood/cross/<target>/` without disturbing your local `godot/bin/` library, and `check`
@@ -806,7 +818,7 @@ would, or reports structured `blocked` / `ambiguous` diagnostics (with the occlu
 mutating action automatically returns what `changed` during it plus a per-turn delta (`visible_modals`, Blood `Node.field` state changes prioritized scalars-first within a 25 ms / 4 KB budget, new errors, and debug traces). Pass `--quiet` to omit turn deltas, `--ui-only` (global, per-command, sticky `start --ui-only`, or `GDBLOOD_PLAY_UI_ONLY=1`) to skip Blood state reads while keeping UI/modals/errors/traces, or list glob patterns in `.gdblood-play-ignore` (repo root) / `.gdblood/play-ignore` (local) to skip noisy fields before FFI reads. Use `start --close ...` for isolated one-shot runs that always stop Godot on pass, failure, or signal. What also changes without input, such as a
 clock, is listed apart, under `meanwhile` (and smart settle skips known ambient movers). `look` and `tree` accept `--interactive`, `--filter TEXT`, and `--max-depth N`. `hover` says a tooltip. `again` goes on after a command that failed.
 
-In 3D scenes, `click-world` and `hover-world` project `x,y,z` coordinates, `Node3D` paths, `@N` handles, or `@places` 3D targets through the active `Camera3D` (reporting `no_camera`, `behind_camera`, `off_screen`, or `blocked` with `camera look-at` hints), and `camera` inspects or aims the camera (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`). In 2D scenes, `camera2d [inspect | set x,y [zoom z]]` inspects or positions the active `Camera2D` (reporting if game code overrides it on the next frame).
+In 3D and 2D scenes, `click-world`, `hover-world`, and `drag-world <from> <to> [right|middle] [steps N]` project 3D (`x,y,z`) or 2D (`x,y`) coordinates, `Node3D`/`Node2D` paths, `@N` handles, `@places` targets, or `group:<name>` (`--index N`, sorted deterministically by node path) through the active `Camera3D` or `Camera2D` (reporting `no_camera`, `behind_camera`, `off_screen`, or `blocked` with `camera look-at` hints). `camera` inspects or aims the `Camera3D` (`camera`, `camera look-at TARGET`, `camera set x,y,z`, `camera turn yaw,pitch`), and `camera2d [inspect | set x,y [zoom z]]` inspects or positions the active `Camera2D` (reporting if game code overrides it on the next frame). Use `mouse-delta dx,dy [steps N]` for captured-mouse or freelook camera motion, and `call $Node.method(args...)` to invoke a Godot or Blood `@method` explicitly.
 
 For visual inspection, structural audits, and human-agent collaboration, `play` also includes:
 
@@ -817,7 +829,7 @@ For visual inspection, structural audits, and human-agent collaboration, `play` 
   - Both `--geometry` and `--clearance` run headlessly automatically — no display or `Xvfb` required.
 - **Zero-code debug overlays:** `overlay <wireframe,overdraw,collisions,bounds,ui-boxes,clearance|custom|off>` toggles built-in 2D/3D visual overlays or custom game overlays implemented as `gdblood_overlay(name, enabled)` on any node in group `gdblood_overlay_provider` (or the scene root), without showing up in `look`, `changed`, or `audit`.
 - **Named shots, contact sheets, and cross-ref visual diffs:** capture named screenshots with `shot <name>` (e.g. `shot overview`), compose every named shot in a `.play` script into one labeled contact sheet with `gdblood/gdblood play run --sheet OUT.png FILE.play`, or compare screenshots across git revisions with `gdblood/gdblood play diff-shots BASE..HEAD FILE.play [--sheet OUT.png] [--threshold N] [--headless] [--json]` (builds `BASE` in an isolated worktree, runs `FILE.play` on both refs, and writes a Before/After/Diff sheet sorted by visual delta).
-- **Visual rigs, callouts, and Human Pins:** `filmstrip`, standalone `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`). CLI commands share the exact same parser as `.play` scripts.
+- **Visual rigs, callouts, Human Pins, and warm reload:** `filmstrip`, standalone `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]`, inspect via `pins [--clear] [--json]`, and convert any pin into a reusable `.play` regression test via `gdblood/gdblood play pins --to-test <pin-id> [OUT.play]` or `--from-file <pin.json> [OUT.play]`), and build-first warm-restart `gdblood/gdblood play reload [--replay]` (compiles before stopping the live session so compile errors never kill it, then restores state via `/// @save_state` + `/// @load_save` or replays session commands with `--replay`). CLI commands share the exact same parser as `.play` scripts.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -855,8 +867,9 @@ gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
 ```
 
 Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
-`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release`
-and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`. Note that holding a mouse button with explicit coordinates (`hold x,y right anywhere`) moves the cursor to `(x, y)` before pressing, which produces a large synthetic mouse-motion delta when the game uses `MOUSE_MODE_CAPTURED` (such as 3D freelook cameras). Avoid arbitrary coordinate jumps (or use `action` / keyboard inputs instead of `hold x,y right anywhere`) when mouse capture is active; bare `hold right` holds the Right Arrow key, not the right mouse button.
+`look` afterwards. `hold W` and `hold shift` keep keys down (in `.play` scripts, `hold`/`release` chord proofs verify held
+inputs across `step`/`mouse-delta` frames without false no-op failures). Every answer says what is held. Only `release`
+and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`. Note that holding a mouse button with explicit coordinates (`hold x,y right anywhere`) moves the cursor to `(x, y)` before pressing, which produces a large synthetic mouse-motion delta when the game uses `MOUSE_MODE_CAPTURED` (such as 3D freelook cameras). Use `mouse-delta dx,dy [steps N]` (or `action` / keyboard inputs) when mouse capture is active; bare `hold right` holds the Right Arrow key, not the right mouse button.
 
 `play` honors `[rendering]` `renderer/rendering_method` from `project.godot` (defaulting to `forward_plus` when omitted) and reports the active `renderer`, `driver`, `adapter`, `requested_renderer`, and `renderer_mismatch` on `status`, every `shot`, `play run --json`, and `diff-shots`. Override with `--renderer auto|forward_plus|mobile|gl_compatibility` (or `GDBLOOD_PLAY_RENDERER`): `--renderer auto` falls back loudly with `[gl_compatibility != project forward_plus!]` if Vulkan is unavailable under Linux Xvfb, while an explicit `--renderer` exits `2` on launch failure or mismatch (and cannot be combined with `--headless`). Linux keeps Xvfb as the default so windows never hijack your desktop; pass `--display inherit` (or `GDBLOOD_PLAY_DISPLAY=inherit`) to opt in to a GPU display or wrapper such as `godot-stage`.
 
@@ -872,13 +885,13 @@ expect $Shop.stock == before - 1
 expect still $Shop.is_open
 ```
 
-`gdblood/gdblood play run shop.play` (or simply `gdblood/gdblood play shop.play`) plays it, windowless unless it takes a picture. Multiple `.play` files run in parallel by default (`min(files, 4)` isolated workers after building once; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pass `--perf` for per-script CPU frame-time summaries, gate hitches directly inside scripts with `expect max_frame_ms < 25` (`p95_frame_ms`, `avg_frame_ms`, `step_max_frame_ms`, ...), and add a one-line `audit` (defaults to `--fail-on error` in `.play`, with `--ignore KIND` or `gdblood_audit_ignore` metadata for intentional exceptions). Turn Deltas stay off in `play run` unless you pass `--turn-deltas`. It is made so that it cannot pass
+`gdblood/gdblood play run shop.play` (or simply `gdblood/gdblood play shop.play`) plays it, windowless unless it takes a picture, and `gdblood/gdblood play lint [FILE.play ..] [--json]` validates `.play` scripts statically in milliseconds with zero Godot (also run automatically inside `gdblood check`). Multiple `.play` files run in parallel by default (`min(files, 4)` isolated workers after building once; override with `--jobs N` / `-j N` or `GDBLOOD_PLAY_JOBS`). Pass `--perf` for per-script CPU frame-time summaries, gate hitches directly inside scripts with `expect max_frame_ms < 25` (`p95_frame_ms`, `avg_frame_ms`, `step_max_frame_ms`, ...), and add a one-line `audit` (defaults to `--fail-on error` in `.play`, with `--ignore KIND` or `gdblood_audit_ignore` metadata for intentional exceptions). Turn Deltas stay off in `play run` unless you pass `--turn-deltas`. It is made so that it cannot pass
 while it shows nothing: an input that did nothing fails, and so does an `expect` that was already true before the last
-input. An `expect` may call a rule of the state, `pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`,
-but nothing that takes the object or a `mut`, because that could change the game. For the same reason `keep` and `wait` only
+input. Blood enum fields work directly in `expect` (`expect $Player.stance == "Attacking"` and `$Player.stance._variant`). An `expect` may call a read-only rule of the state (`pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`) or a standalone read-only `/// @query` method (no `mut`, returns a value, guarded against mutation at compile time and runtime),
+but nothing that mutates state (use `call $Node.method(args...)` to invoke mutating methods explicitly). For the same reason `keep` and `wait` only
 look, and `get` calls such a method only before the first input.
 
-For `--save`, mark how your game loads one. It gets the path of a copy, and returns a remark or the reason why not:
+For `--save`, mark how your game loads one (`/// @load_save`). To let Human Pins (`F9` / `play pins --to-test`) and warm-restart `gdblood play reload` snapshot the live state to a save file, add a companion `/// @save_state` method with the same `path: str -> Result<str, str>` signature (in GDScript and C#: `_play_save_state`). Both get the path of a file and return a remark or the reason why not:
 
 ```blood
 /// @load_save
@@ -914,14 +927,16 @@ pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]
 gdblood/gdblood game                                                   # the commands of this game
 gdblood/gdblood game run walk towns/north.json --at 60,120             # the result, its time and memory
 gdblood/gdblood game run walk towns/north.json --set gap=0.5 --show moments[1]
+gdblood/gdblood game run walk towns/north.json --trace --out results   # capture Trace decisions alongside JSON
 gdblood/gdblood game compare walk towns/*.json                         # does it still give what the last commit gave?
 gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
+gdblood/gdblood game compare walk towns/north.json --trace --set gap=0.5  # counterfactual first differing Trace decision
 gdblood/gdblood game compare walk seeds.jsonl --stats --top 5 --json   # multi-seed mean/median/std, delta_in_sds, top movers
 ```
 
 A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
-starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
+starts at once. Pass `--lto off|thin|full` (default `off`) to control link-time optimization for the command build (`--lto full` removes cross-shard inlining variance for deterministic benchmarks). `--out FOLDER` keeps results, which can be the input of the next command. With `--trace`, `game run` captures pure-Blood `gdblood_state.Trace` decisions (writing `<out>.trace.json` alongside `<out>.json`), and `game compare --trace` pinpoints the first differing decision across `--with` commits/checkouts or `--set` counterfactuals (when `--set` is passed without `--with`, `compare` diffs your `--set` run against the un-overridden `HEAD` baseline). The memory is the peak of a
 process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
 `--memory` measures it for any number, and `compare --memory` shows the most and what changed the most.
 
@@ -1058,7 +1073,7 @@ gdblood/gdblood docs Player.take_hit  # your own classes, functions and fields, 
 gdblood/gdblood docs std.json.decode  # Blood's standard library; also Vec.retain, or all of std.text
 gdblood/gdblood docs Ship.add_speed   # a name that is in no file: the field, function or signal it comes from, with its line
 gdblood/gdblood docs await            # how to do here what GDScript or C# does with it
-gdblood/gdblood docs --find timer     # every name with that in it
+gdblood/gdblood docs --find timer     # every name with that in it (e.g. `docs --find as_node` finds node conversions)
 ```
 
 The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
