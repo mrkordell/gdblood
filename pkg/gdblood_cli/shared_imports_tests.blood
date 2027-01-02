@@ -1,0 +1,213 @@
+namespace gdblood_cli
+
+// Unit tests for cross-worktree content-addressed `.godot/imported` caching (`shared_imports.blood`).
+
+test "import_cache_root honors override, cache dir, XDG, and opt-out" {
+    provide { std.sys.Host } {
+        provide { std.sys.Env.With([("GDBLOOD_NO_IMPORT_CACHE", "1"), ("GDBLOOD_IMPORT_CACHE", "/custom/imports")]) } {
+            assert import_cache_root() is .None
+        }
+        provide { std.sys.Env.With([("GDBLOOD_NO_IMPORT_CACHE", "0"), ("GDBLOOD_IMPORT_CACHE", "/custom/imports"), ("GDBLOOD_CACHE_DIR", "/other")]) } {
+            assert import_cache_root() == .Some("/custom/imports")
+        }
+        provide { std.sys.Env.With([("GDBLOOD_NO_IMPORT_CACHE", ""), ("GDBLOOD_IMPORT_CACHE", ""), ("GDBLOOD_CACHE_DIR", "/cache/root")]) } {
+            assert import_cache_root() == .Some("/cache/root/imports")
+        }
+        provide { std.sys.Env.With([("GDBLOOD_NO_IMPORT_CACHE", ""), ("GDBLOOD_IMPORT_CACHE", ""), ("GDBLOOD_CACHE_DIR", ""), ("XDG_CACHE_HOME", "/xdg/cache")]) } {
+            assert import_cache_root() == .Some("/xdg/cache/gdblood/imports")
+        }
+    }
+}
+
+test "is_cacheable_import_asset allows self-contained formats and skips multi-file formats" {
+    for allowed in [
+        "icon.png", "art/HERO.JPG", "a.jpeg", "a.webp", "a.svg", "a.tga", "a.bmp"
+        "env.hdr", "env.exr", "tex.dds", "tex.ktx", "sfx.ogg", "sfx.wav", "bgm.mp3"
+        "font.ttf", "font.otf", "font.woff", "font.woff2", "mesh.glb", "mesh.GLB"
+    ] {
+        assert is_cacheable_import_asset(allowed)
+    }
+    for skipped in [
+        "scene.gltf", "model.obj", "rig.dae", "char.fbx", "level.escn", "bitmap.fnt"
+        "script.gd", "scene.tscn", "data.json"
+    ] {
+        assert !is_cacheable_import_asset(skipped)
+    }
+}
+
+test "normalize_project_import_settings keeps rendering and importer_defaults only" {
+    let base = """
+        config_version=5
+
+        [application]
+        config/name="Demo A"
+
+        [rendering]
+        ; comment ignored
+        renderer/rendering_method="forward_plus"
+        textures/vram_compression/import_s3tc_bptc=true
+
+        [importer_defaults]
+        texture={
+        "compress/mode": 2
+        }
+        """
+    let same_rendering = base.replace("Demo A", "Demo B").replace("\n", "\r\n")
+    assert normalize_project_import_settings(base) == normalize_project_import_settings(same_rendering)
+
+    let changed_rendering = base.replace("forward_plus", "gl_compatibility")
+    assert normalize_project_import_settings(base) != normalize_project_import_settings(changed_rendering)
+
+    let changed_defaults = base.replace("\"compress/mode\": 2", "\"compress/mode\": 0")
+    assert normalize_project_import_settings(base) != normalize_project_import_settings(changed_defaults)
+}
+
+test "import_cache_key covers all fields and normalizes CRLF in import text" {
+    let bytes = std.bytes.of_str("png-bytes")
+    let import_lf = "[remap]\nuid=\"uid://aaa\"\ndest_files=[\"res://.godot/imported/icon.png-0123456789abcdef0123456789abcdef.ctex\"]\n"
+    let import_crlf = import_lf.replace("\n", "\r\n")
+    let input = ImportKeyInput {
+        godot_version: "4.7.stable.official.5b4e0cb0f"
+        host_os_arch: "linux-x86_64"
+        project_settings: "[rendering]\nrenderer/rendering_method=\"forward_plus\""
+        asset_relpath: "icon.png"
+    }
+
+    let k_base = import_cache_key(input, bytes.view_of(), import_lf)
+    let k_crlf = import_cache_key(input, bytes.view_of(), import_crlf)
+    assert k_base == k_crlf && k_base.len() == 64
+
+    // Changing any key component produces a different key.
+    let diff_ver = input.clone()
+    diff_ver.godot_version = "4.8.stable.official.6b1d9928d"
+    assert import_cache_key(diff_ver, bytes.view_of(), import_lf) != k_base
+
+    let diff_arch = input.clone()
+    diff_arch.host_os_arch = "macos-arm64"
+    assert import_cache_key(diff_arch, bytes.view_of(), import_lf) != k_base
+
+    let diff_proj = input.clone()
+    diff_proj.project_settings = "[rendering]\nrenderer/rendering_method=\"gl_compatibility\""
+    assert import_cache_key(diff_proj, bytes.view_of(), import_lf) != k_base
+
+    let diff_path = input.clone()
+    diff_path.asset_relpath = "ui/icon.png"
+    assert import_cache_key(diff_path, bytes.view_of(), import_lf) != k_base
+
+    let diff_bytes = std.bytes.of_str("png-bytes-2")
+    assert import_cache_key(input, diff_bytes.view_of(), import_lf) != k_base
+
+    // Keeping uid= and dest_files= in the key means changing either invalidates the cache.
+    assert import_cache_key(input, bytes.view_of(), import_lf.replace("uid://aaa", "uid://bbb")) != k_base
+    assert import_cache_key(input, bytes.view_of(), import_lf.replace("0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210")) != k_base
+}
+
+test "validate_imported_relpath and md5_sidecar_candidates handle single, VRAM multi-dest, and traversal" {
+    assert validate_imported_relpath(".godot/imported/icon.png-0123456789abcdef0123456789abcdef.ctex")
+    assert validate_imported_relpath(".godot/imported/icon.png-0123456789abcdef0123456789abcdef.md5")
+    assert !validate_imported_relpath("")
+    assert !validate_imported_relpath(".godot/imported/")
+    assert !validate_imported_relpath(".godot/uid_cache.bin")
+    assert !validate_imported_relpath(".godot/imported/../uid_cache.bin")
+    assert !validate_imported_relpath(".godot/imported/./icon.ctex")
+    assert !validate_imported_relpath(".godot/imported/a\\b.ctex")
+    assert !validate_imported_relpath("/.godot/imported/icon.ctex")
+
+    let single = md5_sidecar_candidates("icon.png", [".godot/imported/icon.png-487276ed1e3a0c39cad0279d744ee560.ctex"])
+    assert single == [".godot/imported/icon.png-487276ed1e3a0c39cad0279d744ee560.md5"]
+
+    let vram = md5_sidecar_candidates("art/hero.png", [
+        ".godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.s3tc.ctex"
+        ".godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.etc2.ctex"
+    ])
+    assert vram.contains(".godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.md5")
+}
+
+test "store and hydrate round-trip caches dest_files and .md5 sidecars, filters unsafe assets, and enforces LRU" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-import-cache-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+        let cache_root = std.path.join(root, "cache/imports")
+        let wt1 = std.path.join(root, "wt1")
+        let wt2 = std.path.join(root, "wt2")
+
+        // Worktree 1: valid PNG (with VRAM dests + .md5), invalid import, multi-file .gltf, and traversal dest_file.
+        std.sys.Fs.make_dir_all("$wt1/godot/.godot/imported")?
+        std.sys.Fs.make_dir_all("$wt1/godot/art")?
+        let proj = "config_version=5\n\n[rendering]\nrenderer/rendering_method=\"forward_plus\"\n"
+        write_file("$wt1/godot/project.godot", proj)?
+        write_file("$wt1/godot/art/hero.png", "PNGDATA1234567890")?
+        let hero_import = "[remap]\nimporter=\"texture\"\nuid=\"uid://hero1\"\n\n[deps]\nsource_file=\"res://art/hero.png\"\ndest_files=[\"res://.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.s3tc.ctex\", \"res://.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.etc2.ctex\"]\n"
+        write_file("$wt1/godot/art/hero.png.import", hero_import)?
+        write_file("$wt1/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.s3tc.ctex", "S3TC_BYTES")?
+        write_file("$wt1/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.etc2.ctex", "ETC2_BYTES")?
+        write_file("$wt1/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.md5", "source_md5=\"aaa\"\ndest_md5=\"bbb\"\n")?
+
+        // Multi-file .gltf must be skipped.
+        write_file("$wt1/godot/art/ship.gltf", "{}")?
+        write_file("$wt1/godot/art/ship.gltf.import", "[deps]\ndest_files=[\"res://.godot/imported/ship.gltf-11111111111111111111111111111111.scn\"]\n")?
+        write_file("$wt1/godot/.godot/imported/ship.gltf-11111111111111111111111111111111.scn", "SCN")?
+
+        // valid=false must be skipped.
+        write_file("$wt1/godot/art/broken.png", "BROKEN")?
+        write_file("$wt1/godot/art/broken.png.import", "[remap]\nvalid=false\n[deps]\ndest_files=[\"res://.godot/imported/broken.png-22222222222222222222222222222222.ctex\"]\n")?
+        write_file("$wt1/godot/.godot/imported/broken.png-22222222222222222222222222222222.ctex", "BAD")?
+
+        // Path-traversal dest_file must be skipped.
+        write_file("$wt1/godot/art/evil.png", "EVIL")?
+        write_file("$wt1/godot/art/evil.png.import", "[deps]\ndest_files=[\"res://.godot/imported/../evil.ctex\"]\n")?
+        write_file("$wt1/godot/.godot/evil.ctex", "ESCAPE")?
+
+        let t1 = ImportCacheTarget { root: wt1.clone(), project: "godot", godot_version: "4.7.stable.official.5b4e0cb0f", cache_root: cache_root.clone() }
+        let stored = store_project_imports(t1, Set.new())?
+        assert stored == 1
+
+        // Worktree 2: fresh checkout with no .godot/ directory at all.
+        std.sys.Fs.make_dir_all("$wt2/godot/art")?
+        write_file("$wt2/godot/project.godot", proj)?
+        write_file("$wt2/godot/art/hero.png", "PNGDATA1234567890")?
+        write_file("$wt2/godot/art/hero.png.import", hero_import)?
+        write_file("$wt2/godot/art/ship.gltf", "{}")?
+        write_file("$wt2/godot/art/ship.gltf.import", "[deps]\ndest_files=[\"res://.godot/imported/ship.gltf-11111111111111111111111111111111.scn\"]\n")?
+
+        let t2 = ImportCacheTarget { root: wt2.clone(), project: "godot", godot_version: "4.7.stable.official.5b4e0cb0f", cache_root: cache_root.clone() }
+        let hydrated = hydrate_project_imports(t2)?
+        assert hydrated.cached_count == 1
+        assert read_file("$wt2/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.s3tc.ctex")? == "S3TC_BYTES"
+        assert read_file("$wt2/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.etc2.ctex")? == "ETC2_BYTES"
+        assert read_file("$wt2/godot/.godot/imported/hero.png-be1798b715779b53ab7dec53f9f9f8c3.md5")? == "source_md5=\"aaa\"\ndest_md5=\"bbb\"\n"
+        assert !exists("$wt2/godot/.godot/imported/ship.gltf-11111111111111111111111111111111.scn")
+
+        // Changing project.godot [rendering] invalidates cache lookup.
+        let wt3 = std.path.join(root, "wt3")
+        std.sys.Fs.make_dir_all("$wt3/godot/art")?
+        write_file("$wt3/godot/project.godot", proj.replace("forward_plus", "gl_compatibility"))?
+        write_file("$wt3/godot/art/hero.png", "PNGDATA1234567890")?
+        write_file("$wt3/godot/art/hero.png.import", hero_import)?
+        let t3 = ImportCacheTarget { root: wt3.clone(), project: "godot", godot_version: "4.7.stable.official.5b4e0cb0f", cache_root: cache_root.clone() }
+        assert hydrate_project_imports(t3)?.cached_count == 0
+
+        // Symlinked .godot/imported target is refused.
+        if !std.os.windows() {
+            let wt_sym = std.path.join(root, "wt_sym")
+            let outside = std.path.join(root, "outside")
+            std.sys.Fs.make_dir_all("$wt_sym/godot/art")?
+            std.sys.Fs.make_dir_all("$wt_sym/godot/.godot")?
+            std.sys.Fs.make_dir_all(outside)?
+            write_file("$wt_sym/godot/project.godot", proj)?
+            write_file("$wt_sym/godot/art/hero.png", "PNGDATA1234567890")?
+            write_file("$wt_sym/godot/art/hero.png.import", hero_import)?
+            let ln_out = std.sys.Process.run_status(command_in(root, "ln", ["-s", outside.clone(), "$wt_sym/godot/.godot/imported"]))?
+            assert ln_out.status is .Code { code: 0 }
+            let t_sym = ImportCacheTarget { root: wt_sym.clone(), project: "godot", godot_version: "4.7.stable.official.5b4e0cb0f", cache_root: cache_root.clone() }
+            assert hydrate_project_imports(t_sym)?.cached_count == 0
+            assert !exists("$outside/hero.png-be1798b715779b53ab7dec53f9f9f8c3.s3tc.ctex")
+        }
+
+        // LRU eviction removes oldest entries down to the byte cap under .gc.lock.
+        let evicted = prune_import_cache(cache_root, 10)?
+        assert evicted == 1
+        assert exists(std.path.join(cache_root, ".gc.lock"))
+    }
+}

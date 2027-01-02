@@ -35,9 +35,34 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_
         let missing = missing_imports(root, project)?
         let is_known = exists(left) && read_file(left)? == tried(root, missing)
         if missing.is_empty() || is_known { return }
+        let godot = program_from("GODOT", "godot", "Put Godot $required_godot or newer on your PATH as `godot`")?
+        check_godot_version(godot, required_godot)?
+        let cache_root = import_cache_root()
+        let has_asset_work = !missing_asset_sources(missing).is_empty()
+        let godot_ver = if has_asset_work && cache_root is .Some(_) { godot_full_version(godot) ?? "" } else { "" }
+        let cache_target: Option<ImportCacheTarget> = if cache_root is .Some(dir) && godot_ver != "" {
+            .Some(ImportCacheTarget { root: root.clone(), project: project.clone(), godot_version: godot_ver.clone(), cache_root: dir.clone() })
+        } else {
+            .None
+        }
+        let hydration = if cache_target is .Some(target) {
+            hydrate_project_imports(target)?
+        } else {
+            ImportHydration {}
+        }
+        if hydration.cached_count > 0 {
+            missing = missing_imports(root, project)?
+            if missing.is_empty() {
+                forget(left)?
+                tell("gdblood: imported: ${hydration.cached_count} cached, 0 fresh")
+                return
+            }
+        }
+        let pending_assets = missing_asset_sources(missing)
         tell("gdblood: Godot imports the project first, because ${missing[0].made} is missing${if missing.len() > 1 { ", and ${missing.len() - 1} more" } else { "" }}")
+        tell("gdblood: starting Godot")
         let earlier = waits.len()
-        let output = run_godot(root, quiet_godot(root, find_godot_for(required_godot)?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import", mut waits)?
+        let output = run_godot(root, quiet_godot(root, godot, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import", mut waits)?
         let still = missing_imports(root, project)?
         let ended = if given_up(waits[earlier..waits.len()]) is .Some(_) { "The launcher in GODOT gave up" } else { "Godot ended" }
         let last = last_lines("${output.stdout}\n${output.stderr}", 8)
@@ -51,6 +76,17 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_
             }
             fail Stopped { reason: "Godot did not finish importing the project: $detail. $ended ${how_it_ended(output.status)}$said" }
         }
+        if cache_target is .Some(target) {
+            let _ = store_project_imports(target, hydration.hydrated_assets)?
+        }
+        let still_assets = missing_asset_sources(still)
+        let fresh_count: u64 = 0
+        for source in pending_assets.items_view() {
+            if !still_assets.contains(source) { fresh_count += 1 }
+        }
+        if hydration.cached_count > 0 || fresh_count > 0 {
+            tell("gdblood: imported: ${hydration.cached_count} cached, $fresh_count fresh")
+        }
         if still.is_empty() {
             forget(left)?
             return
@@ -59,6 +95,17 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_
         write_file(left, tried(root, still))?
         tell("gdblood: warning: after the import $missing_text. $ended ${how_it_ended(output.status)}$said")
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// Distinct asset sources whose `.import` or `.godot/imported/` artifact is currently missing.
+priv fn missing_asset_sources(missing: Vec<MissingImport>) -> Set<str> {
+    let sources: Set<str> = Set.new()
+    for item in missing {
+        if item.made.ends_with(".import") || item.made.starts_with(".godot/imported/") {
+            sources.insert(item.source.clone())
+        }
+    }
+    sources
 }
 
 /// Otherwise the same thing missing again, for another reason, would count as tried.
