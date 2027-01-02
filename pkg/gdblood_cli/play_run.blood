@@ -26,6 +26,8 @@ pub struct RunOptions {
     pub renderer: str = ""
     /// Display mode on Linux (`""`/`"xvfb"`, or `"inherit"`).
     pub display: str = ""
+    /// Substrings of engine errors downgraded from `error` to `note` (`--allow-error`).
+    pub allow_errors: Vec<str> = []
     pub max_fps: Option<u64> = .None
     /// Opt-in flag to enable automatic Turn Deltas during `.play` script runs (off by default).
     pub turn_deltas: bool = false
@@ -87,6 +89,7 @@ pub struct RunWorkerSpec {
     pub force_headless: bool = false
     pub renderer: str = ""
     pub display: str = ""
+    @std.Json(omit_empty) pub allow_errors: Vec<str> = []
     @std.Json(omit_empty) pub max_fps: Option<u64> = .None
     pub turn_deltas: bool = false
     pub show_perf: bool = false
@@ -182,6 +185,17 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             options.display = parse_display_option(word["--display=".len()..])?
             continue
         }
+        if word.starts_with("--allow-error=") {
+            let sub = parse_allow_error_option(word["--allow-error=".len()..].clone())?
+            if !options.allow_errors.contains(sub) { options.allow_errors.push(sub) }
+            continue
+        }
+        if word.starts_with("--max-fps=") {
+            let raw = word["--max-fps=".len()..].clone()
+            let fps = number_in(raw) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }
+            options.max_fps = .Some(fps)
+            continue
+        }
         if word.starts_with("--jobs=") {
             let raw = word["--jobs=".len()..].clone()
             let count = number_in(raw) ?? 0
@@ -207,7 +221,11 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             "--shots-dir" => { options.shots_dir = words[i].clone() }
             "--renderer" => { options.renderer = parse_renderer_option(words[i])? }
             "--display" => { options.display = parse_display_option(words[i])? }
-            "--max-fps" => { options.max_fps = .Some(std.num.max(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }, 1)) }
+            "--allow-error" => {
+                let sub = parse_allow_error_option(words[i])?
+                if !options.allow_errors.contains(sub) { options.allow_errors.push(sub) }
+            }
+            "--max-fps" => { options.max_fps = .Some(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }) }
             "--jobs" | "-j" => {
                 let count = number_in(words[i]) ?? 0
                 if count == 0 { fail Stopped { reason: "$word needs a positive number" } }
@@ -296,15 +314,15 @@ priv fn session_of_at(script: PlayScript, script_file_for_save: str, options: Ru
         scene = words[0].clone()
         words = words.slice(1, words.len())
     }
-    let (session, rest) = read_start_options(words) catch { Stopped { reason } => fail Stopped { reason: "${script.path}: $reason" } }
+    let (session, script_fps, rest) = read_start_options_with_explicit_fps(words) catch { Stopped { reason } => fail Stopped { reason: "${script.path}: $reason" } }
     if !rest.is_empty() { fail Stopped { reason: "${script.path}: `${rest[0]}` is no option of `start`. Each command has a line of its own" } }
     if scene != "" { session.scene = scene }
-    if options.max_fps is .Some(most) { session.max_fps = most }
     if options.is_ui_only { session.is_ui_only = true }
     let resolved_renderer = resolve_renderer_option(options.renderer, session.renderer, std.sys.Env.var("GDBLOOD_PLAY_RENDERER"))?
     let resolved_display = resolve_display_option(options.display, session.display, std.sys.Env.var("GDBLOOD_PLAY_DISPLAY"))?
     session.renderer = resolved_renderer.clone()
     session.display = resolved_display
+    session.allow_errors = merge_allow_errors(session.allow_errors, options.allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")))
     let explicit_headless = options.force_headless || session.is_headless
     if headless_renderer_conflict(explicit_headless, resolved_renderer) is .Some(msg) {
         fail Stopped { reason: "${script.path}: $msg" }
@@ -319,6 +337,8 @@ priv fn session_of_at(script: PlayScript, script_file_for_save: str, options: Ru
     } else if !session.is_headless {
         session.is_headless = !is_explicit_renderer(resolved_renderer) && options.shots == "" && !script_needs_screen(script)
     }
+    let env_fps = chosen_play_fps(std.sys.Env.var("GDBLOOD_MAX_FPS"))?
+    session.max_fps = resolve_play_max_fps(session.is_headless, options.max_fps, script_fps, env_fps)
     session
 }
 
@@ -355,6 +375,7 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
         force_headless: spec.force_headless
         renderer: spec.renderer.clone()
         display: spec.display.clone()
+        allow_errors: spec.allow_errors.clone()
         max_fps: spec.max_fps
         turn_deltas: spec.turn_deltas
         show_perf: spec.show_perf
@@ -392,6 +413,7 @@ pub struct PlayRunFlags {
     pub global_ui_only: bool = false
     pub global_renderer: str = ""
     pub global_display: str = ""
+    pub global_allow_errors: Vec<str> = []
 }
 
 /// Returns the exit status: 0 if every session passed.
@@ -410,6 +432,7 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
     if global_ui_only { options.is_ui_only = true }
     if options.renderer == "" && flags.global_renderer != "" { options.renderer = flags.global_renderer.clone() }
     if options.display == "" && flags.global_display != "" { options.display = flags.global_display.clone() }
+    options.allow_errors = merge_allow_errors(flags.global_allow_errors, options.allow_errors, [])
     if options.shots != "" {
         std.sys.Fs.make_dir_all(options.shots)?
         options.shots = resolved(options.shots)?
@@ -685,6 +708,7 @@ priv fn run_scripts_parallel(
                 force_headless: options.force_headless
                 renderer: options.renderer.clone()
                 display: options.display.clone()
+                allow_errors: options.allow_errors.clone()
                 max_fps: options.max_fps
                 turn_deltas: options.turn_deltas
                 show_perf: options.show_perf

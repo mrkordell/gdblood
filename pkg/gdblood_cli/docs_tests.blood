@@ -45,9 +45,14 @@ test "docs habits and rank_find_names surface as_node/downcast without substring
     assert find_habit("is_alive") is .Some(_)
     assert find_habit("from_id") is .Some(_)
 
-    // Exact habit match ranks first.
+    // Exact habit match ranks first, followed immediately by prefix-matching habit aliases (`as_node2d`, `as_node3d`).
     let exact = rank_find_names(["Node.get_node"], "as_node")
-    assert exact.len() >= 1 && exact[0] == "as_node"
+    assert exact.len() >= 3
+    assert exact[0] == "as_node"
+    assert exact[1] == "as_node2d"
+    assert exact[2] == "as_node3d"
+    assert !exact.contains("as_control")
+    assert !exact.contains("downcast")
 
     // Exact symbol match ranks ahead of substring habit matches, and substring habit matches deduplicate to 1 primary name.
     let ranked = rank_find_names(["Node3D", "Node3DGizmo", "AudioStreamPlayer3D"], "node3d")
@@ -57,4 +62,11 @@ test "docs habits and rank_find_names surface as_node/downcast without substring
     assert !ranked.contains("as_node2d")
     assert !ranked.contains("downcast")
     assert ranked[2] == "Node3DGizmo"
+
+    // Short queries (`in`, `get`) keep substring-only habit aliases deduplicated to 1 primary name per habit.
+    let in_ranked = rank_find_names([], "in")
+    assert in_ranked.contains("print") && !in_ranked.contains("gd.print")
+    assert in_ranked.contains("tuning") && !in_ranked.contains("balancing") && !in_ranked.contains("live_tuning")
+    let get_ranked = rank_find_names([], "get")
+    assert get_ranked.contains("get_node") && !get_ranked.contains("$$")
 }

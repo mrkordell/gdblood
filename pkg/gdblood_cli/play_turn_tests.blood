@@ -123,10 +123,10 @@ test "read_cli_start_options accepts --close and --ui-only while .play start rej
         let (s1, close1, rest1) = read_cli_start_options(["--close", "--ui-only", "--headless", "look"])?
         assert close1 && s1.is_ui_only && s1.is_headless && rest1 == ["look"]
 
-        let (s2, rest2) = read_start_options(["--ui-only", "--headless"])?
+        let (s2, _, rest2) = read_start_options_with_explicit_fps(["--ui-only", "--headless"])?
         assert s2.is_ui_only && s2.is_headless && rest2.is_empty()
 
-        assert (try read_start_options(["--close", "--headless"])).is_err()
+        assert (try read_start_options_with_explicit_fps(["--close", "--headless"])).is_err()
 
         // Backward-compatible PlaySession JSON decoding without `is_ui_only`.
         let decoded = std.json.decode<PlaySession>("{\"workspace\":\"/tmp/w\",\"folder\":\"/tmp/s\"}")?

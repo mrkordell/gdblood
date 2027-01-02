@@ -101,31 +101,75 @@ priv fn parse_ini_quoted_value(raw: str) -> str {
     cut.clone()
 }
 
-/// Checks cheaply whether a usable Vulkan ICD JSON file exists on Linux.
-pub fn has_vulkan_icd() -> bool needs { std.sys.Env, std.sys.Fs } {
-    has_vulkan_icd_in(
+/// Whether a Vulkan ICD JSON filename refers to a CPU software rasterizer (Lavapipe or SwiftShader).
+pub fn is_software_vulkan_icd_name(name: str) -> bool {
+    let low = name.trim().lower()
+    if !low.ends_with(".json") { return false }
+    low.starts_with("lvp_icd") || low.starts_with("swiftshader_icd")
+}
+
+/// Result of resolving Vulkan ICD availability for Linux Xvfb `--renderer auto`.
+@derive(Eq)
+pub struct XvfbVulkanProbe {
+    /// Whether a safe Vulkan ICD is available for Xvfb auto launch.
+    pub usable: bool = false
+    /// When non-empty, pin `VK_ICD_FILENAMES` to this software ICD path on the Xvfb child process
+    /// so Vulkan runs strictly on CPU software rendering without touching hardware GPUs.
+    pub pin_vk_icd_filenames: str = ""
+}
+
+/// Probes software-only Vulkan ICD availability for Linux Xvfb `--renderer auto`.
+/// Honors explicit `VK_ICD_FILENAMES` / `VK_DRIVER_FILES` set by the caller; otherwise scans
+/// standard ICD directories ONLY for CPU software ICDs (`lvp_icd*.json`, `swiftshader_icd*.json`)
+/// and returns a path to pin via `VK_ICD_FILENAMES` so Xvfb never touches a hardware GPU.
+pub fn probe_xvfb_software_vulkan() -> XvfbVulkanProbe needs { std.sys.Env, std.sys.Fs } {
+    let arch = (try this_processor()).ok() ?? ""
+    resolve_xvfb_vulkan_probe_in(
         std.sys.Env.var("VK_ICD_FILENAMES"),
         std.sys.Env.var("VK_DRIVER_FILES"),
         ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"],
+        arch,
     )
 }
 
-/// Testable Vulkan ICD probe across env overrides and standard ICD directories.
-pub fn has_vulkan_icd_in(vk_icd_filenames: Option<str>, vk_driver_files: Option<str>, icd_dirs: Vec<str>) -> bool needs { std.sys.Fs } {
+/// Testable Xvfb Vulkan ICD probe across caller env overrides and ICD directories.
+pub fn resolve_xvfb_vulkan_probe_in(
+    vk_icd_filenames: Option<str>,
+    vk_driver_files: Option<str>,
+    icd_dirs: Vec<str>,
+    host_arch: str = "",
+) -> XvfbVulkanProbe needs { std.sys.Fs } {
     if vk_icd_filenames is .Some(raw) && raw.trim() != "" {
-        return any_colon_path_exists(raw)
+        return XvfbVulkanProbe { usable: any_colon_path_exists(raw) }
     }
     if vk_driver_files is .Some(raw) && raw.trim() != "" {
-        return any_colon_path_exists(raw)
+        return XvfbVulkanProbe { usable: any_colon_path_exists(raw) }
     }
+    let arch_low = host_arch.trim().lower()
+    let fallback_path = ""
     for dir in icd_dirs {
         if (try std.sys.Fs.list(dir)).ok() is .Some(entries) {
+            let names: Vec<str> = []
             for entry in entries {
-                if entry.name.ends_with(".json") { return true }
+                if is_software_vulkan_icd_name(entry.name) { names.push(entry.name.clone()) }
+            }
+            names.sort_by { a, b => std.text.cmp(a, b) }
+            for name in names {
+                let low = name.lower()
+                let full = std.path.join(dir, name)
+                // Prefer exact host-arch or arch-neutral software ICDs (e.g. avoid pinning `.i686.json` on x86_64).
+                let is_preferred = (arch_low != "" && low.contains(".$arch_low.")) || low == "lvp_icd.json" || low == "swiftshader_icd.json"
+                if is_preferred {
+                    return XvfbVulkanProbe { usable: true, pin_vk_icd_filenames: full }
+                }
+                if fallback_path == "" { fallback_path = full }
             }
         }
     }
-    false
+    if fallback_path != "" {
+        return XvfbVulkanProbe { usable: true, pin_vk_icd_filenames: fallback_path }
+    }
+    XvfbVulkanProbe {}
 }
 
 priv fn any_colon_path_exists(list: str) -> bool needs { std.sys.Fs } {
@@ -146,6 +190,13 @@ pub struct LaunchRendererContext {
     pub force_gl_fallback: bool = false
 }
 
+/// Planned launch renderer method and optional Xvfb software Vulkan ICD env pin.
+@derive(Eq)
+pub struct LaunchRendererPlan {
+    pub rendering_method: str
+    pub pin_vk_icd_filenames: str = ""
+}
+
 /// Active vs requested renderer telemetry used to format mismatch diagnostics.
 pub struct RendererSummary {
     pub requested: str
@@ -154,16 +205,27 @@ pub struct RendererSummary {
     pub adapter: str = ""
 }
 
-/// Picks the `--rendering-method` passed to Godot on launch.
-/// Under auto-spawned Linux Xvfb with `--renderer auto`, avoids a crash-and-retry loop when no Vulkan ICD is present
-/// by launching `gl_compatibility` directly while still passing `GDBLOOD_PLAY_REQUESTED_RENDERER` so mismatch is loud.
-pub fn choose_launch_rendering_method(ctx: LaunchRendererContext) -> str {
-    if ctx.force_gl_fallback { return RENDERER_GL_COMPATIBILITY.clone() }
-    if ctx.requested == RENDERER_GL_COMPATIBILITY { return RENDERER_GL_COMPATIBILITY.clone() }
-    if ctx.is_linux && ctx.display_mode != DISPLAY_INHERIT && !ctx.is_strict && !ctx.vulkan_icd_present {
-        return RENDERER_GL_COMPATIBILITY.clone()
+/// Plans both `--rendering-method` and any `VK_ICD_FILENAMES` pin for launching Godot.
+/// Under Linux Xvfb with `--renderer auto`, only software Vulkan ICDs (or explicit caller ICD env vars)
+/// are used — hardware GPU ICDs are never touched, falling back loudly to `gl_compatibility` instead.
+/// Under `--display inherit` or explicit `--renderer`, `VK_ICD_FILENAMES` is left untouched.
+pub fn plan_launch_renderer(ctx: LaunchRendererContext, xvfb_probe: XvfbVulkanProbe) -> LaunchRendererPlan {
+    if ctx.force_gl_fallback {
+        return LaunchRendererPlan { rendering_method: RENDERER_GL_COMPATIBILITY.clone() }
     }
-    ctx.requested.clone()
+    if ctx.requested == RENDERER_GL_COMPATIBILITY {
+        return LaunchRendererPlan { rendering_method: RENDERER_GL_COMPATIBILITY.clone() }
+    }
+    if ctx.is_linux && ctx.display_mode != DISPLAY_INHERIT && !ctx.is_strict {
+        if !xvfb_probe.usable {
+            return LaunchRendererPlan { rendering_method: RENDERER_GL_COMPATIBILITY.clone() }
+        }
+        return LaunchRendererPlan {
+            rendering_method: ctx.requested.clone()
+            pin_vk_icd_filenames: xvfb_probe.pin_vk_icd_filenames.clone()
+        }
+    }
+    LaunchRendererPlan { rendering_method: ctx.requested.clone() }
 }
 
 /// Formats the compact renderer suffix shown on `status`, `shot`, `play run`, and `diff-shots`.

@@ -10,14 +10,28 @@ extends RefCounted
 # does not count with --fixed-fps, which gives all frames the same length and otherwise runs as fast as it can.
 
 var next_us := 0
-var length_us := 1000000 / maxi(int(OS.get_environment("GDBLOOD_MAX_FPS")), 1)
+var length_us := _init_length_us()
 # So many frames come first, as fast as players have them. A short run is then over before it is in anyone's way.
 var brisk := int(OS.get_environment("GDBLOOD_BRISK_FRAMES"))
 const BRISK_US := 1000000 / 60
 
 
+static func _init_length_us() -> int:
+	var raw := OS.get_environment("GDBLOOD_MAX_FPS").strip_edges()
+	if raw.is_empty():
+		return 1000000 / 10
+	if raw.is_valid_int():
+		var fps := int(raw)
+		if fps <= 0:
+			return 0
+		return 1000000 / fps
+	return 1000000 / 10
+
+
 # Call it once in each frame.
 func wait() -> void:
+	if length_us <= 0:
+		return
 	var now := Time.get_ticks_usec()
 	if now < next_us:
 		OS.delay_usec(next_us - now)

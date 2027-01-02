@@ -620,6 +620,8 @@ func _collect_error_audit(ignored_kinds := {}) -> Dictionary:
 	play.lock.unlock()
 	for e in snapshot:
 		var kind_str := str(e.get("kind", "error"))
+		if kind_str == "note":
+			continue
 		var is_err := kind_str in ["error", "script"]
 		var finding_kind := "runtime_error" if is_err else "runtime_warning"
 		if _is_kind_ignored(ignored_kinds, finding_kind):

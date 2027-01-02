@@ -67,19 +67,21 @@ test "renderer and display option parsing, precedence, and headless conflict det
     assert headless_renderer_conflict(true, "gl_compatibility") is .Some(_)
 }
 
-test "choose_launch_rendering_method and Vulkan ICD probing behave cleanly across platforms" {
-    // Under Linux Xvfb + auto without Vulkan ICD -> skip straight to gl_compatibility.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: false }) == "gl_compatibility"
-    // Under Linux Xvfb + auto WITH Vulkan ICD -> attempt forward_plus.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: true }) == "forward_plus"
+test "plan_launch_renderer and software Vulkan ICD probing behave cleanly across platforms" {
+    let no_vk = XvfbVulkanProbe {}
+    let has_vk = XvfbVulkanProbe { usable: true }
+    // Under Linux Xvfb + auto without software Vulkan ICD -> skip straight to gl_compatibility.
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb" }, no_vk).rendering_method == "gl_compatibility"
+    // Under Linux Xvfb + auto WITH software Vulkan ICD -> attempt forward_plus.
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb" }, has_vk).rendering_method == "forward_plus"
     // Under Linux Xvfb + strict -> always attempt requested even without ICD so failure is explicit.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_strict: true, is_linux: true, display_mode: "xvfb", vulkan_icd_present: false }) == "forward_plus"
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_strict: true, is_linux: true, display_mode: "xvfb" }, no_vk).rendering_method == "forward_plus"
     // Under Linux --display inherit -> always pass requested.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "inherit", vulkan_icd_present: false }) == "forward_plus"
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "inherit" }, no_vk).rendering_method == "forward_plus"
     // Under non-Linux -> always pass requested.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: false, display_mode: "xvfb", vulkan_icd_present: false }) == "forward_plus"
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: false, display_mode: "xvfb" }, no_vk).rendering_method == "forward_plus"
     // Forced GL fallback after Vulkan crash in auto mode -> gl_compatibility.
-    assert choose_launch_rendering_method(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", vulkan_icd_present: true, force_gl_fallback: true }) == "gl_compatibility"
+    assert plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb", force_gl_fallback: true }, has_vk).rendering_method == "gl_compatibility"
 
     assert format_renderer_badge("forward_plus", "vulkan", "forward_plus", false) == "[forward_plus / vulkan]"
     assert format_renderer_badge("gl_compatibility", "opengl3", "forward_plus", true) == "[gl_compatibility != project forward_plus!]"
@@ -89,17 +91,158 @@ test "choose_launch_rendering_method and Vulkan ICD probing behave cleanly acros
         let dir = std.r#test.TempDir.with_prefix("gdblood-icd-")?
         defer { let _ = try dir.close() }
         let empty_dir = std.path.join(dir.path(), "empty")
-        let icd_dir = std.path.join(dir.path(), "icd")
+        let hw_dir = std.path.join(dir.path(), "hw_only")
+        let mixed_dir = std.path.join(dir.path(), "mixed")
+        let multilib_dir = std.path.join(dir.path(), "multilib")
+        let swift_dir = std.path.join(dir.path(), "swift")
         std.sys.Fs.make_dir_all(empty_dir)?
-        std.sys.Fs.make_dir_all(icd_dir)?
-        assert !has_vulkan_icd_in(.None, .None, [empty_dir.clone()])
-        let icd_json = std.path.join(icd_dir, "lvp_icd.json")
-        write_file(icd_json, "{}\n")?
-        assert has_vulkan_icd_in(.None, .None, [empty_dir.clone(), icd_dir.clone()])
-        assert has_vulkan_icd_in(.Some(icd_json.clone()), .None, [empty_dir.clone()])
-        assert !has_vulkan_icd_in(.Some(std.path.join(dir.path(), "missing.json")), .None, [icd_dir.clone()])
-        assert has_vulkan_icd_in(.None, .Some(icd_json.clone()), [empty_dir.clone()])
+        std.sys.Fs.make_dir_all(hw_dir)?
+        std.sys.Fs.make_dir_all(mixed_dir)?
+        std.sys.Fs.make_dir_all(multilib_dir)?
+        std.sys.Fs.make_dir_all(swift_dir)?
+
+        // Empty dir -> no Vulkan ICD.
+        assert !resolve_xvfb_vulkan_probe_in(.None, .None, [empty_dir.clone()], "x86_64").usable
+
+        // Hardware-only dir (radeon/nvidia) -> NEVER usable for Xvfb `--renderer auto` (falls back to gl_compatibility).
+        let radeon_json = std.path.join(hw_dir, "radeon_icd.x86_64.json")
+        let nvidia_json = std.path.join(hw_dir, "nvidia_icd.json")
+        write_file(radeon_json, "{}\n")?
+        write_file(nvidia_json, "{}\n")?
+        let hw_probe = resolve_xvfb_vulkan_probe_in(.None, .None, [empty_dir.clone(), hw_dir.clone()], "x86_64")
+        assert !hw_probe.usable && hw_probe.pin_vk_icd_filenames == ""
+        let hw_plan = plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb" }, hw_probe)
+        assert hw_plan.rendering_method == "gl_compatibility" && hw_plan.pin_vk_icd_filenames == ""
+
+        // Hardware + `lvp_icd.json` -> pins `lvp_icd.json` explicitly under Xvfb `--renderer auto`.
+        let mixed_radeon = std.path.join(mixed_dir, "radeon_icd.json")
+        let lvp_json = std.path.join(mixed_dir, "lvp_icd.json")
+        write_file(mixed_radeon, "{}\n")?
+        write_file(lvp_json, "{}\n")?
+        let sw_probe = resolve_xvfb_vulkan_probe_in(.None, .None, [empty_dir.clone(), mixed_dir.clone()], "x86_64")
+        assert sw_probe.usable && sw_probe.pin_vk_icd_filenames == lvp_json
+        let sw_plan = plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "xvfb" }, sw_probe)
+        assert sw_plan.rendering_method == "forward_plus" && sw_plan.pin_vk_icd_filenames == lvp_json
+
+        // Multilib software ICDs prefer matching host architecture (`x86_64` over `i686`).
+        let lvp_i686 = std.path.join(multilib_dir, "lvp_icd.i686.json")
+        let lvp_x64 = std.path.join(multilib_dir, "lvp_icd.x86_64.json")
+        write_file(lvp_i686, "{}\n")?
+        write_file(lvp_x64, "{}\n")?
+        let multi_probe = resolve_xvfb_vulkan_probe_in(.None, .None, [multilib_dir.clone()], "x86_64")
+        assert multi_probe.usable && multi_probe.pin_vk_icd_filenames == lvp_x64
+
+        // Case-insensitive SwiftShader ICD detection.
+        let swift_json = std.path.join(swift_dir, "SwiftShader_ICD.json")
+        write_file(swift_json, "{}\n")?
+        let swift_probe = resolve_xvfb_vulkan_probe_in(.None, .None, [swift_dir.clone()], "x86_64")
+        assert swift_probe.usable && swift_probe.pin_vk_icd_filenames == swift_json
+
+        // Explicit caller `VK_ICD_FILENAMES` / `VK_DRIVER_FILES` is honored without overwriting env.
+        let explicit_probe = resolve_xvfb_vulkan_probe_in(.Some(radeon_json.clone()), .None, [empty_dir.clone()], "x86_64")
+        assert explicit_probe.usable && explicit_probe.pin_vk_icd_filenames == ""
+        let missing_probe = resolve_xvfb_vulkan_probe_in(.Some(std.path.join(dir.path(), "missing.json")), .None, [mixed_dir.clone()], "x86_64")
+        assert !missing_probe.usable && missing_probe.pin_vk_icd_filenames == ""
+        let driver_probe = resolve_xvfb_vulkan_probe_in(.None, .Some(lvp_json.clone()), [empty_dir.clone()], "x86_64")
+        assert driver_probe.usable && driver_probe.pin_vk_icd_filenames == ""
+
+        // `--display inherit` and explicit `--renderer` leave `VK_ICD_FILENAMES` untouched even when Lavapipe exists.
+        let inherit_plan = plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_linux: true, display_mode: "inherit" }, sw_probe)
+        assert inherit_plan.rendering_method == "forward_plus" && inherit_plan.pin_vk_icd_filenames == ""
+        let strict_plan = plan_launch_renderer(LaunchRendererContext { requested: "forward_plus", is_strict: true, is_linux: true, display_mode: "xvfb" }, sw_probe)
+        assert strict_plan.rendering_method == "forward_plus" && strict_plan.pin_vk_icd_filenames == ""
     } catch { _ => { assert false } }
+}
+
+test "allow-error, Wayland harmless mouse_set_mode downgrade, and headless uncapped max_fps" {
+    // `--allow-error` validation and env parsing.
+    assert parse_allow_error_option("Parameter \"ss\" is null")? == "Parameter \"ss\" is null"
+    assert (try parse_allow_error_option("")).is_err()
+    assert (try parse_allow_error_option("   ")).is_err()
+    assert parse_allow_error_env(.None).is_empty()
+    assert parse_allow_error_env(.Some("first error;;second error\n third error ;;first error\n  ")) == ["first error", "second error", "third error"]
+
+    // Built-in Wayland harmless error detection is surgical (Wayland + `Parameter "ss" is null` + mouse_set_mode/wayland).
+    let wayland_err = EngineError {
+        kind: "error"
+        message: "Parameter \"ss\" is null."
+        file: "platform/linuxbsd/wayland/display_server_wayland.cpp"
+        line: 1234
+        function: "mouse_set_mode"
+    }
+    assert is_harmless_wayland_engine_error(wayland_err, true)
+    assert !is_harmless_wayland_engine_error(wayland_err, false)
+
+    // Unrelated null-parameter error is NEVER ignored, even on Wayland.
+    let real_null_err = EngineError {
+        kind: "error"
+        message: "Parameter \"p_node\" is null."
+        file: "scene/main/node.cpp"
+        line: 42
+        function: "add_child"
+    }
+    assert !is_harmless_wayland_engine_error(real_null_err, true)
+
+    let unrelated_ss_err = EngineError {
+        kind: "error"
+        message: "Parameter \"ss\" is null."
+        file: "game/player.blood"
+        line: 10
+        function: "shoot"
+    }
+    assert !is_harmless_wayland_engine_error(unrelated_ss_err, true)
+
+    // `apply_allowed_errors` downgrades matching errors to `note` (ignored by `has_fault`) while preserving real faults.
+    let probs: Vec<Problem> = [
+        Problem { message: "Parameter \"ss\" is null.", kind: "error", stage: "play" }
+        Problem { message: "Node not found: \"Missing\"", kind: "error", stage: "play" }
+    ]
+    apply_allowed_errors(mut probs, ["Parameter \"ss\" is null"])
+    assert probs[0].kind == "note" && probs[0].message.contains("(allowed)") && !probs[0].is_error()
+    assert probs[1].kind == "error" && probs[1].is_error()
+    assert !has_fault([probs[0].clone()])
+    assert has_fault(probs)
+
+    // Repeatable `--allow-error` across global flags, `play start`, `play run`, `play replay`, and direct `.play` scripts.
+    let gf = parse_global_play_flags(["--allow-error", "err A", "--allow-error=err B", "start", "status"])
+    assert gf.error == "" && gf.allow_errors == ["err A", "err B"]
+    let gf_empty = parse_global_play_flags(["--allow-error=", "start"])
+    assert gf_empty.error != ""
+
+    let ro = read_run_options(["--allow-error", "foo", "--allow-error=bar", "--max-fps", "0", "tests/a.play"])?
+    assert ro.allow_errors == ["foo", "bar"] && ro.max_fps == .Some(0)
+    assert (try read_run_options(["--allow-error", "", "tests/a.play"])).is_err()
+    assert is_direct_play_script(["--allow-error", "foo", "--max-fps", "0", "tests/a.play"])
+    assert is_direct_play_script(["--allow-error=foo", "--max-fps=0", "tests/a.play"])
+
+    let rep = read_replay_options(["my_take", "--allow-error", "foo", "--allow-error=bar", "--max-fps", "0"])?
+    assert rep.allow_errors == ["foo", "bar"] && rep.max_fps == .Some(0)
+
+    // Headless defaults to `max_fps == 0` (uncapped); non-headless defaults to `QUIET_FPS` (10); explicit `--max-fps` overrides.
+    assert resolve_play_max_fps(true, .None, .None, .None) == 0
+    assert resolve_play_max_fps(false, .None, .None, .None) == QUIET_FPS
+    assert resolve_play_max_fps(true, .Some(30), .None, .None) == 30
+    assert resolve_play_max_fps(true, .None, .Some(15), .None) == 15
+    assert resolve_play_max_fps(true, .None, .None, .Some(20)) == 20
+    assert resolve_play_max_fps(false, .Some(0), .Some(15), .Some(20)) == 0
+    assert chosen_play_fps(.Some("0"))? == .Some(0)
+    assert chosen_play_fps(.Some("60"))? == .Some(60)
+    assert chosen_play_fps(.Some(""))? is .None
+    assert (try chosen_play_fps(.Some("-5"))).is_err()
+
+    provide { std.sys.Host } {
+        let (s_hl, _, _) = read_cli_start_options(["--headless", "--allow-error", "A", "--allow-error=B"])?
+        assert s_hl.is_headless && s_hl.allow_errors == ["A", "B"]
+        if (std.sys.Env.var("GDBLOOD_MAX_FPS") ?? "").trim() == "" {
+            assert s_hl.max_fps == 0
+            let (s_gui, _, _) = read_cli_start_options(["--size", "640x360"])?
+            assert !s_gui.is_headless && s_gui.max_fps == QUIET_FPS
+        }
+        let (s_override, _, _) = read_cli_start_options(["--headless", "--max-fps", "30"])?
+        assert s_override.is_headless && s_override.max_fps == 30
+        let (s_zero, _, _) = read_cli_start_options(["--max-fps", "0"])?
+        assert !s_zero.is_headless && s_zero.max_fps == 0
+    }
 }
 
 test "PLAY_USAGE stays concise and CLI parsers accept --renderer and --display" {

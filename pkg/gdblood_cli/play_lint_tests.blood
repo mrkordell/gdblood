@@ -176,6 +176,22 @@ test "play lint validates Track 1 --renderer and --display start options" {
 
         let conflict = lint_play_text("tests/r5.play", "start --headless --renderer forward_plus\nexpect still true\n")
         assert conflict.len() == 1 && conflict[0].code == "invalid_option"
+
+        // `--allow-error` (repeatable) and `--max-fps 0` (uncapped) validation.
+        let ok_opts = lint_play_text("tests/r6.play", "start --headless --max-fps 0 --allow-error \"Parameter ss\" --allow-error \"other\"\nexpect still true\n")
+        assert ok_opts.is_empty()
+
+        let empty_allow = lint_play_text("tests/r7.play", "start --headless --allow-error \"\"\nexpect still true\n")
+        assert empty_allow.len() == 1 && empty_allow[0].code == "invalid_option"
+
+        let empty_allow_eq = lint_play_text("tests/r8.play", "start --headless --allow-error=\nexpect still true\n")
+        assert empty_allow_eq.len() == 1 && empty_allow_eq[0].code == "invalid_option"
+
+        let neg_fps = lint_play_text("tests/r9.play", "start --headless --max-fps -5\nexpect still true\n")
+        assert neg_fps.len() == 1 && neg_fps[0].code == "invalid_option"
+
+        let bad_fps = lint_play_text("tests/r10.play", "start --headless --max-fps fast\nexpect still true\n")
+        assert bad_fps.len() == 1 && bad_fps[0].code == "invalid_option"
     }
 }
 

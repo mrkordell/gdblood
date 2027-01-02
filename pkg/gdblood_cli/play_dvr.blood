@@ -93,6 +93,7 @@ pub struct ReplayOptions {
     pub show_diff: bool = false
     pub max_fps: Option<u64> = .None
     pub visual_threshold: u64 = 0
+    pub allow_errors: Vec<str> = []
 }
 
 /// Formats `say` / `record` / `pin` CLI words as one command string, quoting tokens that contain whitespace or quotes.
@@ -128,10 +129,28 @@ pub fn read_replay_options(words: Vec<str>) -> ReplayOptions fails { Stopped } {
             continue
         }
         if word == "--max-fps" {
-            if i == words.len() { fail Stopped { reason: "--max-fps needs a number" } }
-            let fps = number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }
-            options.max_fps = .Some(std.num.max(fps, 1))
+            if i == words.len() { fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" } }
+            let fps = number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }
+            options.max_fps = .Some(fps)
             i += 1
+            continue
+        }
+        if word.starts_with("--max-fps=") {
+            let raw = word["--max-fps=".len()..].clone()
+            let fps = number_in(raw) ?? fail Stopped { reason: "--max-fps needs a non-negative integer (0 = uncapped)" }
+            options.max_fps = .Some(fps)
+            continue
+        }
+        if word == "--allow-error" {
+            if i == words.len() { fail Stopped { reason: "`--allow-error` requires a non-empty substring" } }
+            let sub = parse_allow_error_option(words[i])?
+            if !options.allow_errors.contains(sub) { options.allow_errors.push(sub) }
+            i += 1
+            continue
+        }
+        if word.starts_with("--allow-error=") {
+            let sub = parse_allow_error_option(word["--allow-error=".len()..].clone())?
+            if !options.allow_errors.contains(sub) { options.allow_errors.push(sub) }
             continue
         }
         if word == "--visual-threshold" {
@@ -455,6 +474,7 @@ pub fn replay_take(
     gdblood: str,
     is_json: bool,
     words: Vec<str>,
+    global_allow_errors: Vec<str> = [],
 ) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let options = read_replay_options(words)?
     let take_path = resolve_take_json(workspace.root, options.target)?
@@ -473,12 +493,14 @@ pub fn replay_take(
     }
     defer lock.release()
 
+    let env_fps = chosen_play_fps(std.sys.Env.var("GDBLOOD_MAX_FPS"))?
     let session = PlaySession {
         scene: take.scene.clone()
         seed: take.seed
         size: take.size.clone()
-        max_fps: options.max_fps ?? (chosen_fps()? ?? 60)
+        max_fps: options.max_fps ?? (env_fps ?? (if !needs_screen { 0 } else { 60 }))
         is_headless: !needs_screen
+        allow_errors: merge_allow_errors(global_allow_errors, options.allow_errors, parse_allow_error_env(std.sys.Env.var("GDBLOOD_PLAY_ALLOW_ERROR")))
     }
     let generated_dir = if plain is .Some(_) { "" } else { ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)? }
     let player = open_player(workspace, plain, here, gdblood, is_json, session, REPLAY_PLACE, generated_dir)?

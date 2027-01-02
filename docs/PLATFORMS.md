@@ -35,7 +35,7 @@ irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 
 - Installs `gdblood.exe`, `gdblood-clang.exe`, Blood `0.0.30` (with restored `std-store` proof timestamps), and
   `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` (or `-ToolsDir` / `GDBLOOD_TOOLS`).
 - Adds the tools and Blood directories to User `PATH` without duplicates (pass `-NoPath` or `GDBLOOD_NO_PATH=1` to skip).
-- Pin a release with `.\scripts\install.ps1 -Version v0.8.0` (or `$env:GDBLOOD_VERSION = 'v0.8.0'`).
+- Pin a release with `.\scripts\install.ps1 -Version v0.8.1` (or `$env:GDBLOOD_VERSION = 'v0.8.1'`).
 
 **macOS (`arm64`) and Linux (`x86_64`) (POSIX `sh`):**
 
@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/insta
   no extra environment variables, and checks for Apple's Command Line Tools (`xcode-select --install`, Apple Clang 17+
   required on `arm64`).
 - On Linux, checks for Clang 16+ (`x86_64`) or Clang 18+ (`arm64`) and mentions `lld` when absent.
-- Pin a release with `| sh -s -- --version v0.8.0` (or `GDBLOOD_VERSION=v0.8.0`).
+- Pin a release with `| sh -s -- --version v0.8.1` (or `GDBLOOD_VERSION=v0.8.1`).
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -169,7 +169,7 @@ on:
   pull_request:
 
 env:
-  GDBLOOD_VERSION: v0.8.0
+  GDBLOOD_VERSION: v0.8.1
   GODOT_VERSION: 4.7.2-stable
 
 jobs:
