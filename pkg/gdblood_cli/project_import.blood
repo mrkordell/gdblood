@@ -38,7 +38,8 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>, required_
         let godot = program_from("GODOT", "godot", "Put Godot $required_godot or newer on your PATH as `godot`")?
         check_godot_version(godot, required_godot)?
         let cache_root = import_cache_root()
-        let godot_ver = if cache_root is .Some(_) { godot_full_version(godot) ?? "" } else { "" }
+        let has_asset_work = !missing_asset_sources(missing).is_empty()
+        let godot_ver = if has_asset_work && cache_root is .Some(_) { godot_full_version(godot) ?? "" } else { "" }
         let cache_target: Option<ImportCacheTarget> = if cache_root is .Some(dir) && godot_ver != "" {
             .Some(ImportCacheTarget { root: root.clone(), project: project.clone(), godot_version: godot_ver.clone(), cache_root: dir.clone() })
         } else {

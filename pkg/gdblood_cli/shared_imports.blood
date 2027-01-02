@@ -214,10 +214,12 @@ priv fn last_dot_in_name(path: str) -> Option<u64> {
 }
 
 /// Returns the full trimmed first line from `<godot> --version`, or `.None` if unavailable.
+/// Binds the child to parent death via `tied_to_us` so killing `gdblood` never leaves a launcher
+/// or Godot child process orphaned.
 pub fn godot_full_version(godot: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let command = command_in(".", godot, ["--version"])
     command.env = .Some(godot_environment(godot, []))
-    let output = (try std.sys.Process.run_status(command)).ok() ?? return .None
+    let output = (try std.sys.Process.run_status(tied_to_us(command))).ok() ?? return .None
     if !(output.status is .Code { code: 0 }) { return .None }
     for raw in output.stdout.lines() {
         let line: str = raw.trim().clone()
@@ -266,7 +268,7 @@ pub fn copy_file_cow_atomic(src: str, dst: str) needs { std.sys.Env, std.sys.Fs,
                 } else {
                     ["-c", src.clone(), tmp.clone()]
                 }
-                let ran = (try std.sys.Process.run_status(command_in(".", cp_bin, args))).ok()
+                let ran = (try std.sys.Process.run_status(tied_to_us(command_in(".", cp_bin, args)))).ok()
                 if ran is .Some(out) && out.status is .Code { code: 0 } && is_regular_non_symlink(tmp) {
                     if (try std.sys.Fs.rename(tmp, dst)).is_ok() { return }
                 }
